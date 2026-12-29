@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_gp_models}
 \alias{diagnose_gp_models}
-\title{Validate GP Model Workflow}
+\title{Diagnose GP Model Workflow}
 \usage{
 diagnose_gp_models(
   gp_models,
@@ -12,18 +12,23 @@ diagnose_gp_models(
 )
 }
 \arguments{
-\item{gp_models}{GP models from gp_modeling module}
+\item{gp_models}{GP models from \code{\link[=fit_depth_gp_models]{fit_depth_gp_models()}}.}
 
-\item{training_data}{Original training data}
+\item{training_data}{Original training data (\code{cokey}, \code{hzdept_r} and one column per property); may be \code{NULL}.}
 
-\item{config}{GP validation configuration}
+\item{config}{GP validation configuration; \code{NULL} uses \code{default_config("gp_models")} (the full default
+configuration). Optional keys: \code{data_quality_thresholds}, \code{performance_criteria}, \code{prediction_criteria},
+\code{realism_criteria}, \code{cv_criteria}.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-GP model validation results
+List with \code{model_performance}, \code{prediction_quality}, \code{depth_trend_realism}, \code{cross_validation},
+\code{training_data_quality}.
 }
 \description{
-Validate GP Model Workflow
+Runs four guarded checks on a fitted GP depth-model set: training performance, prediction smoothness,
+depth-trend realism and k-fold cross-validation. Only properties whose model \code{type} is
+\code{"stratified_grouped"} are assessed.
 }
 \keyword{internal}

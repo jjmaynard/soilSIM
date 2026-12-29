@@ -18,8 +18,10 @@ column per property in \code{gp_models}.}
 List with \code{cv_rmse}, \code{cv_r_squared}, \code{cv_quality}, \code{cv_method}.
 }
 \description{
-Runs real k-fold cross-validation (reusing the shared \code{\link[=k_fold_gp_cv]{k_fold_gp_cv()}}
-helper from \code{core-gp.R}) for each property in \code{gp_models} against the
-matching column of \code{training_data}, aggregating mean CV RMSE and an
-R-squared derived from it.
+Runs k-fold cross-validation (with the shared \code{k_fold_gp_cv()} helper from \code{core-gp.R}) for each property
+of \code{gp_models} that is also a column of \code{training_data}, using depths rescaled to \verb{[0, 1]} and a fixed
+exponential kernel; aggregates the mean CV RMSE and an R-squared derived from it. This re-fits models on
+\code{training_data} rather than validating the fitted \code{gp_models}, and fold assignment uses the random number
+generator (no seed is set).
 }
+\keyword{internal}

@@ -21,3 +21,4 @@ Compares \code{simulated_values} against a reference sample drawn from the
 fitted distribution (\code{param_info$family}/\code{param_info$fit}, via
 \code{\link[=quantile_from_fit]{quantile_from_fit()}}) using a two-sample Kolmogorov-Smirnov test.
 }
+\keyword{internal}

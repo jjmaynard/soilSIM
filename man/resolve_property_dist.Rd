@@ -36,6 +36,8 @@ overrides an explicit (non-"auto") \code{dist} value.
 }
 \seealso{
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

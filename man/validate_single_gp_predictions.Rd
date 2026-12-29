@@ -21,3 +21,4 @@ Predicts a depth trend from \code{group_model} and measures its smoothness as
 one minus the normalized mean absolute second difference of the
 predicted curve (a roughness measure).
 }
+\keyword{internal}

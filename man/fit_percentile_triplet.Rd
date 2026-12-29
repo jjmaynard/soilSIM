@@ -37,7 +37,13 @@ is \code{NULL}, else \code{"b"}.}
 }
 \description{
 The single dispatcher \code{extract_property_parameters()} (\code{core-montecarlo.R})
-calls to turn a SSURGO \verb{_l/_r/_h} triplet into a family-appropriate fit.
+calls to turn a SSURGO \verb{_l/_r/_h} triplet into a family-appropriate fit. A
+zero-width interval (\code{l == h}, e.g. an exact \verb{(0, 0, 0)} rock-fragment triplet) is
+returned as a degenerate triangular fit (\code{min = mode = max = r}) whatever family was
+requested. \code{"normal"}, \code{"beta"}, and \code{"triangular"} fits do not pass through \code{l}/\code{h}
+at \code{lh_probs} (see \code{\link[=fit_normal_triplet]{fit_normal_triplet()}}, \code{\link[=fit_beta_mle_newton]{fit_beta_mle_newton()}},
+\code{\link[=quantile_triangular]{quantile_triangular()}}); \code{"linear_cdf"} and \code{"metalog"} do. Pair the result with
+\code{\link[=quantile_from_fit]{quantile_from_fit()}} to evaluate quantiles.
 }
 \seealso{
 Other distributions: 

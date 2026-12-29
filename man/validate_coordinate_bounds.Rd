@@ -21,9 +21,9 @@ Check if coordinates fall within expected bounds
 }
 \section{Usage note}{
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package (confirmed by source grep) - standalone public API,
-not dead/broken code. \code{\link{validate_wkt_geometry}} (the package's
+Fully implemented but internal (\verb{@keywords internal}, not exported) and not currently
+called from anywhere else in the package (confirmed by source grep) - a standalone
+helper, not dead/broken code. \code{\link{validate_wkt_geometry}} (the package's
 live WKT validation entry point) does its own bounds check inline rather
 than delegating here: this function treats an out-of-bounds geometry as
 an error (\code{valid = FALSE}), while the live path treats it as a

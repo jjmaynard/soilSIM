@@ -14,7 +14,8 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height
 ## Overview
 
 `raster-fusion-ssurgo-solus.Rmd` shows the *pipeline* view of soilSIM's multi-source raster fusion:
-call `run_fusion()`/`run_fusion_group()` and get back a fused posterior. This
+call `run_fusion()`/`run_fusion_group()` and get back a fused posterior (both are internal, so
+called as `soilSIM:::run_fusion()`). This
 vignette opens the hood. `run_fusion()` is a thin fetch-and-cache wrapper around a handful
 of small, composable, raster-native building blocks - distribution fitting functions
 (`R/core-distributions-raster.R`), a fusion core (`R/core-fusion.R`), and a disk cache
@@ -39,11 +40,11 @@ function below runs on real percentile rasters rather than synthetic ones. The r
 that originally produced this cached object are shown for reference only and not evaluated here:
 
 ```{r, eval = FALSE}
-# Reference only - not run in this vignette.
+# Reference only - not run in this vignette. run_fusion() is internal (not exported).
 salinas_wkt <- "POLYGON((-121.66 36.60, -121.64 36.60, -121.64 36.62, -121.66 36.62, -121.66 36.60))"
 aoi <- terra::project(terra::vect(salinas_wkt, crs = "epsg:4326"), "epsg:5070")
 property_config <- list(id = "clay", solus_variable = "claytotal", dist = "normal")
-fusion_clay <- run_fusion(aoi, property_config, top_depth = 0, bottom_depth = 5)
+fusion_clay <- soilSIM:::run_fusion(aoi, property_config, top_depth = 0, bottom_depth = 5)
 ```
 
 ```{r}
@@ -193,7 +194,7 @@ only 4 of the 5 available percentiles to a family with no correction step of its
 `quantile_metalog_linear_with_fallback_raster()` is the function every real caller should use instead of
 `quantile_metalog_linear_raster()` directly: it evaluates the raw metalog quantile function, and for
 whichever cells `check_metalog_feasibility_raster()` flagged, blends in
-`quantile_linear_cdf_raster()`'s nonparametric interpolation (evaluated against the *full*
+the internal `quantile_linear_cdf_raster()`'s nonparametric interpolation (evaluated against the *full*
 percentile set, not just the interior ones used to fit the metalog) instead:
 
 ```{r, fig.width = 9, fig.height = 3.5}
@@ -210,7 +211,8 @@ terra::plot(blend_stack, col = grDevices::hcl.colors(50, "viridis"), nc = 3)
 
 ## 4. Fitting a Gamma distribution
 
-`fit_gamma_mom_raster()` is a thin raster wrapper: it computes mean/variance rasters across a list
+`fit_gamma_mom_raster()` (which lives in `R/core-fusion.R`, not `R/core-distributions-raster.R`) is a
+thin raster wrapper: it computes mean/variance rasters across a list
 of percentile-value rasters (the only genuinely raster-specific step, via `Reduce(+, ...)`), then
 delegates to `R/core-fusion.R`'s existing scalar `convert_moments_to_gamma()`, which is pure
 elementwise arithmetic and therefore already works unchanged on `SpatRaster` inputs:
@@ -239,7 +241,7 @@ length(aligned$lik_value_rasters)    # SOLUS reinterpolated onto aligned$probs -
 `align_percentile_probs()` picks whichever side's probabilities span the *narrower* range as the
 shared target (`diff(range(prior_probs))` = `r round(diff(range(prior_probs)), 3)` vs.
 `diff(range(lik_probs))` = `r round(diff(range(lik_probs)), 3)`, so the SSURGO side's probabilities
-win here) and reinterpolates the other side onto it via `quantile_linear_cdf_raster()` - never the
+win here) and reinterpolates the other side onto it via the internal `quantile_linear_cdf_raster()` - never the
 reverse, since interpolating requires the target probability to fall within the source's own range,
 and the narrower side is always safely interpolatable from the wider one. The reinterpolated side
 comes back as a plain (unnamed) list in `aligned$probs`' order, so pick the layer to compare by
@@ -293,7 +295,8 @@ closed-form route built directly on the fitting functions from Sections 1-4 abov
 
 This AOI is small (`r terra::ncell(aligned$prior_value_rasters[[1]])` cells), so it naturally takes
 the general route. Forcing `threshold_cells = 0` shows the alternate closed-form route on the exact
-same inputs, with `verbose = TRUE` (the pipeline default is quiet - this is a deliberate log demo):
+same inputs, with `verbose = TRUE` (`fuse_adaptive()`'s default, so each call prints the chosen route;
+`run_fusion_multiproperty()` is the pipeline entry point that defaults to quiet):
 
 ```{r}
 fused_general <- fuse_adaptive(
@@ -408,7 +411,7 @@ SOLUS100's raw 95% prediction interval (`P025`-`P975`) implies a mean `sigma` ro
 `r round(sigma_compare$mean_sigma[2] / sigma_compare$mean_sigma[1], 0)`x wider than SSURGO's 5th-95th
 percentile spread for this AOI - a real, known characteristic of SOLUS100's output (its stated
 prediction intervals are often wide), not an artifact of this pipeline. Since fusion weights each
-side by *precision* (`1/sigma^2`, see `core-fusion.Rmd`'s worked scalar examples of this exact
+side by *precision* (`1/sigma^2`, see `bayesian-updating.Rmd`'s worked scalar examples of this exact
 tug-of-war), a `r round(sigma_compare$mean_sigma[2] / sigma_compare$mean_sigma[1], 0)`x wider sigma
 means roughly a `r round((sigma_compare$mean_sigma[2] / sigma_compare$mean_sigma[1])^2, 0)`x lower
 precision - so the posterior mean above (`r round(means$value[3], 2)`) landing close to the prior's
@@ -473,7 +476,7 @@ pixel_df
 Evaluating each pixel's three Normal curves (`stats::dnorm()`) is the simplest thing to plot, but
 it's also the *most* reduced view available - `mu`/`sigma` are a 2-number moment-match of whatever
 the real per-cell distribution actually is. `run_fusion()` took this AOI's small cell count through
-`fuse_general_kde()` (`fusion_clay$route` is `"bayesian_update_general"`), which fuses via a real
+the internal `fuse_general_kde()` (`fusion_clay$route` is `"bayesian_update_general"`), which fuses via a real
 nonparametric KDE update and *also* reads 9 posterior percentiles (`P1`-`P99`) directly off that
 fused density's CDF before ever moment-matching it down to `mu`/`sigma` - `fusion_clay$posterior`
 carries both. The prior and likelihood sides only ever have their own raw percentile-value rasters
@@ -496,7 +499,7 @@ solve can itself be singular for some *fixed probability grids* regardless of th
 that solves cleanly can still overfit into a non-monotonic quantile function (equivalent to a
 negative density somewhere). Every fit here is guarded against both failure modes and falls back to
 `quantile_linear_cdf()` (plain linear interpolation between the percentile knots) whenever either
-happens - the same fallback `quantile_metalog_linear_fallback()` uses internally for the second case,
+happens - the same fallback the internal `quantile_metalog_linear_fallback()` uses for the second case,
 reimplemented inline here (with the extra solve-failure guard) since that helper isn't exported:
 
 ```{r, fig.width = 9, fig.height = 6.5}
@@ -607,12 +610,20 @@ CACHE_TTL_SECONDS / 86400  # cache max-age, in days
 
 `cache_get(key, ttl_seconds)`/`cache_set(key, kind, value)` are the generic get/set pair every
 fetch step above uses - a miss (absent, or older than `ttl_seconds`) returns `NULL` rather than
-erroring:
+erroring. The cache lives on disk, so the demo below uses a throw-away id/kind (not the real
+`clay`/`ssurgo` key above, which would overwrite a genuine cached prior) and removes its file
+afterwards:
 
 ```{r}
-cache_get(key)  # NULL: nothing has been cached under this exact key in this session
-cache_set(key, "ssurgo", value = list(hello = "world"))
-cache_get(key)
+demo_key <- build_cache_key(aoi, id = "vignette_demo", top_depth = 0, bottom_depth = 5, kind = "demo")
+demo_file <- file.path(tools::R_user_dir("soilSIM", "cache"), paste0(demo_key, ".rds"))
+unlink(demo_file)                 # start clean
+
+cache_get(demo_key)  # NULL: nothing cached under this key yet
+cache_set(demo_key, "demo", value = list(hello = "world"))
+cache_get(demo_key)
+
+unlink(demo_file)                 # leave the user's cache untouched
 ```
 
 ### Why `SpatRaster`s need `terra::wrap()` before caching
@@ -648,16 +659,16 @@ identical(terra::values(r), terra::values(r_restored))  # values round-tripped e
 ```
 
 Since `cache_get()`/`cache_set()` themselves don't wrap/unwrap automatically (not every cached value
-is a raster - e.g. cached SSURGO Monte Carlo draws are a plain data frame), every caller that caches
-raster values has to do this manually. Two helpers cover the two result shapes this pipeline
-actually caches:
+is a raster), every caller that caches raster values has to do this manually. Two internal
+helpers (`soilSIM:::`; only `unwrap_nested_rasters()` is exported) cover the two result shapes this
+pipeline actually caches:
 
 - `wrap_percentile_list()`/`unwrap_percentile_list()` - for the fixed `list(values = <SpatRasters>,
   probs = )` percentile shape `fetch_ssurgo_percentiles()`/`fetch_solus_percentiles()` return.
 - `wrap_nested_rasters()`/`unwrap_nested_rasters()` - a fully generic version for result structures
-  whose shape isn't that fixed form, e.g. `run_fusion()`'s own return value, which nests
+  whose shape isn't that fixed form, e.g. a `run_fusion()`/`run_fusion_group()` result, which nests
   `SpatRaster`s at `prior$values`, `likelihood$values`, and inside `posterior` (whose shape varies
-  by `dist`). It recurses into every list element, replacing each `SpatRaster` it finds with its
+  by `dist`); `run_fusion_group()` caches its group result this way. It recurses into every list element, replacing each `SpatRaster` it finds with its
   wrapped/unwrapped equivalent and leaving everything else untouched - which is exactly how this
   vignette's own `fusion_clay` object was loaded, back in Section "Reusing real data instead of
   fetching":

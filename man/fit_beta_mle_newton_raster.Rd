@@ -3,8 +3,7 @@
 \name{fit_beta_mle_newton_raster}
 \alias{fit_beta_mle_newton_raster}
 \alias{quantile_beta_mle_newton_raster}
-\title{Fit a Beta distribution's (alpha, beta) rasters via vectorized
-Newton-Raphson MLE.}
+\title{Vectorized Newton-Raphson Beta MLE (Raster)}
 \usage{
 fit_beta_mle_newton_raster(value_rasters, bounds, n_iter = 15, eps = 1e-06)
 
@@ -24,18 +23,29 @@ quantile_beta_mle_newton_raster(fit, q)
 \item{q}{Target quantile probability.}
 }
 \value{
-list(alpha = SpatRaster, beta = SpatRaster)
+\code{fit_beta_mle_newton_raster()}: \code{list(alpha = SpatRaster, beta = SpatRaster)}
+in the \code{bounds}-rescaled \verb{[0, 1]} space. \code{quantile_beta_mle_newton_raster()}: a \code{SpatRaster}
+of \code{qbeta(q, alpha, beta)} in that same rescaled space (callers rescale back to physical units).
 }
 \description{
+Fits a Beta distribution's (alpha, beta) rasters via vectorized
+Newton-Raphson MLE. Each percentile-value raster is rescaled to \verb{[0, 1]}
+within \code{bounds} and treated as one equally-weighted observation; the
+method-of-moments fit (floored at 0.1) seeds \code{n_iter} fixed Newton-Raphson
+steps whose updates are floored at 0.01.
+}
+\details{
 If a percentile value lands exactly on \code{bounds} (rescaled x = 0 or 1
 exactly), \code{log(x)}/\code{log(1-x)} in the score equations would be \code{-Inf},
 degenerating the fit to the clamp floor for every cell uniformly -
 unlikely with real empirical percentiles but a real risk for synthetic or
-explicitly bound-recorded data. Clamped away from the exact boundary by a
+explicitly bound-recorded data. Values are clamped away from the exact boundary by a
 tiny epsilon - a no-op for realistic input.
 }
 \seealso{
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},
@@ -63,6 +73,8 @@ Other raster-fusion:
 \code{\link{wrap_nested_rasters}()}
 
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

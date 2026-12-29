@@ -20,3 +20,4 @@ List with \code{valid_distributions}, \code{total_distributions}, \code{validity
 Real validity-rate computation over \code{distributions} (see
 \code{\link[=summarize_distributions]{summarize_distributions()}} for the expected shape).
 }
+\keyword{internal}

@@ -16,5 +16,7 @@ List with \code{total_outliers}, \code{property_outlier_counts},
 }
 \description{
 Aggregates \code{\link[=detect_comprehensive_outliers]{detect_comprehensive_outliers()}}'s \code{property_outliers} (per
-property, per method) and \code{multivariate_outliers} into overall counts.
+property, per method) and \code{multivariate_outliers} into overall counts. \code{total_outliers} adds the
+maximum over methods for each property to the multivariate count.
 }
+\keyword{internal}

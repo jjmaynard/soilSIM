@@ -18,3 +18,4 @@ Dependency-free renderer that turns the nested list produced by
 \code{\link[=generate_markdown_report]{generate_markdown_report()}}, \code{\link[=generate_html_report]{generate_html_report()}}, and
 \code{\link[=generate_pdf_report]{generate_pdf_report()}}'s dependency-free fallback paths.
 }
+\keyword{internal}

@@ -14,5 +14,12 @@ The SOLUS100 half of the raster fusion prior/likelihood pipeline (see
 \code{soilDB::fetchSOLUS()} call for \code{output_type} \code{"prediction"} / \code{"95\% low prediction interval"} / \code{"95\% high prediction interval"} (suffixes \code{p}/\code{l}/\code{h}).
 
 \code{solus_variable} is a direct per-call argument (there is no global property registry).
-Note that \code{awc} is not a valid \code{fetchSOLUS()} variable.
+Note that \code{awc} is not a valid \code{fetchSOLUS()} variable. SOLUS100's native depth slices are the
+single depths \code{c(0, 5, 15, 30, 60, 100, 150)} cm; a requested \verb{[top, bottom]} window is reduced
+to a trapezoidal depth-average over them (\code{solus_depth_window_weights()}).
+
+Exported: \code{closest_solus_depth_slice()}, \code{solus_depth_window_weights()},
+\code{fetch_solus_low_pred_high()}, \code{fetch_solus_percentiles()},
+\code{fetch_solus_percentiles_multiproperty()}. Internal: \code{fetch_solus_low_pred_high_multiproperty()},
+\code{fetch_solus_site_level()}, \code{fetch_solus_restriction_depth()}, \code{SOLUS_RESTRICTION_CENSOR_CM}.
 }

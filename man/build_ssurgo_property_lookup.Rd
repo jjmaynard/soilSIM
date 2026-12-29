@@ -2,14 +2,20 @@
 % Please edit documentation in R/adapter-ssurgo-acquire.R
 \name{build_ssurgo_property_lookup}
 \alias{build_ssurgo_property_lookup}
-\title{Create SSURGO Property Lookup Table (Working Version)}
+\title{Create SSURGO Property Lookup Table}
 \usage{
 build_ssurgo_property_lookup()
 }
 \value{
-Data frame with property mappings for low, representative, and high values
+Data frame with 15 rows and columns \code{Property}, \code{SSURGO_Label_Low},
+\code{SSURGO_Label_Rep}, \code{SSURGO_Label_High} (rows: \code{sandtotal}, \code{claytotal}, \code{silttotal},
+\code{dbovendry}, \code{ph1to1h2o}, \code{cec7}, \code{om}, \code{wthirdbar}, \code{wfifteenbar}, \code{caco3}, \code{ec}, \code{ecec},
+\code{gypsum}, \code{sar}, \code{rfv}).
 }
 \description{
-Creates lookup table exactly as used in the working soil_infill_functions.R
+Builds the property lookup that \code{execute_ssurgo_query_working()} pastes into its SQL
+\code{SELECT}: one row per supported property, giving the SDA column expression for the low,
+representative and high value. Rock-fragment volume (\code{rfv}) is backed by the \code{chfrags} child
+table (\verb{chf.fragvol_l/r/h AS rfv_l/r/h}); every other property is a plain \code{chorizon} column.
 }
 \keyword{internal}

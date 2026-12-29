@@ -2,7 +2,7 @@
 % Please edit documentation in R/adapter-ssurgo-acquire.R
 \name{add_restriction_indicators_working}
 \alias{add_restriction_indicators_working}
-\title{Add Restriction Indicators (Working Version)}
+\title{Add Restriction Indicators}
 \usage{
 add_restriction_indicators_working(ssurgo_data, verbose = FALSE)
 }
@@ -12,8 +12,15 @@ add_restriction_indicators_working(ssurgo_data, verbose = FALSE)
 \item{verbose}{Logical; provide progress messages}
 }
 \value{
-Data frame with restriction indicators and unsuitable horizon flags
+\code{ssurgo_data} with added columns \code{missing_required_properties}, \code{restriction_top},
+\code{hz_below_restriction}, \code{has_reskind_restriction}, \code{is_cemented},
+\code{horizon_suggests_restriction}, \code{organic_horizon}, \code{texture_suggests_restriction},
+\code{is_potentially_restrictive} and \code{unsuitable_horizon}.
 }
 \description{
-Adds restriction analysis exactly as in working code plus unsuitable_horizon flag
+Derives restriction/suitability indicator columns from the restriction (\code{reskind},
+\verb{resdept_*}), texture (\code{texcl}, \code{lieutex}) and horizon-name (\code{hzname}, \code{desgnmaster}) fields,
+then sets \code{unsuitable_horizon} from \code{is_unsuitable()} with its default \code{exclude_organic = FALSE}, so organic (O) horizons are flagged unsuitable at this stage (the infilling stage
+recomputes the flag with \code{exclude_organic = TRUE}). Requires the columns the
+\code{include_restrictions = TRUE} query returns.
 }

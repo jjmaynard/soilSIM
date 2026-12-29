@@ -2,7 +2,7 @@
 % Please edit documentation in R/core-montecarlo.R
 \name{check_data_sufficiency}
 \alias{check_data_sufficiency}
-\title{Check Data Sufficiency (FIXED VERSION)}
+\title{Check Data Sufficiency}
 \usage{
 check_data_sufficiency(soil_data, properties, config)
 }
@@ -14,8 +14,11 @@ check_data_sufficiency(soil_data, properties, config)
 \item{config}{Configuration object}
 }
 \value{
-Data sufficiency results
+\code{list(sufficient, message, details)}
 }
 \description{
-Fixed version with safe configuration access and robust error handling
+A property counts as sufficient when at least \code{config$monte_carlo$min_data_points}
+(default 5) finite \verb{_r} values exist; the data are sufficient overall when at least
+\code{max(1, floor(0.5 * length(properties)))} properties are.
 }
+\keyword{internal}

@@ -12,18 +12,24 @@ handle_workflow_error(
 )
 }
 \arguments{
-\item{error}{Error object}
+\item{error}{Error (condition) object}
 
-\item{context}{Context information}
+\item{context}{Context label used in the message}
 
 \item{recovery_action}{Recovery action ("stop", "warn", "continue", "retry")}
 
-\item{max_retries}{Maximum number of retries}
+\item{max_retries}{Maximum number of retries, echoed back for \code{"retry"}}
 }
 \value{
-Recovery action result
+For \code{"warn"}, \code{"continue"} and \code{"retry"}: a list with \code{status} (\code{"warning"},
+\code{"error_ignored"}, \code{"retry"}), \code{message} and, for \code{"retry"}, \code{max_retries}. \code{"stop"} does not
+return.
 }
 \description{
-Comprehensive error handling and recovery for workflow components.
+Logs the error (level \code{"ERROR"}, plus the deparsed call at \code{"DEBUG"}) and then acts on
+\code{recovery_action}: \code{"stop"} raises a fresh error (the original condition class is not kept),
+\code{"warn"} raises a warning AND returns a status list, \code{"continue"} returns a status list,
+\code{"retry"} returns a status list asking the caller to retry (this function never retries
+itself), and any other value logs and stops like \code{"stop"}.
 }
 \keyword{internal}

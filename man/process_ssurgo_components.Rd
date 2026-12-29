@@ -2,7 +2,7 @@
 % Please edit documentation in R/adapter-ssurgo-process.R
 \name{process_ssurgo_components}
 \alias{process_ssurgo_components}
-\title{Process Component Data (Working Compatible)}
+\title{Process Component Data}
 \usage{
 process_ssurgo_components(
   raw_data,
@@ -21,10 +21,15 @@ process_ssurgo_components(
 \item{verbose}{Logical; provide progress messages}
 }
 \value{
-List with processed component data and processing statistics
+List with \code{processed_data} (component data frame; empty when no known component column
+is present) and \code{processing_stats} (\code{initial_rows}, \code{removed_invalid}, \code{final_rows},
+\code{rows_retained}, \code{unique_cokeys}, \code{component_percent_range}, \code{avg_component_percent}).
 }
 \description{
-Process Component Data (Working Compatible)
+Component-level (one row per \code{cokey}) view used by \code{\link[=process_ssurgo_data]{process_ssurgo_data()}}: selects the known
+component columns present in \code{raw_data} as distinct rows, optionally standardizes names and
+drops invalid records (missing \code{cokey}, \code{comppct_r} outside 0-100), and adds
+\code{is_major_component} (\code{comppct_r >= 15}) and \code{has_taxonomic_classification}.
 }
 \seealso{
 Other ssurgo-adapter: 

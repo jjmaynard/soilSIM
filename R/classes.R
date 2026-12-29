@@ -36,8 +36,11 @@ summary.soilSIM_result <- function(object, ...) {
 
 #' Monte Carlo simulation result
 #'
-#' Wraps the list returned by [simulate_monte_carlo()]. Nothing
-#' about the contents changes; the class only adds `print`/`summary`.
+#' Wraps the list returned by [simulate_monte_carlo()]. The contents do not change; the class
+#' adds `print()` (properties, realizations, horizons, success rate, quality score, processing
+#' time), `summary()` (adds the dimensions of `simulation_data`), `as.data.frame()` (returns
+#' `simulation_data`, flattening an array to long form) and `plot()` (histogram of one
+#' property's simulated values; needs ggplot2).
 #'
 #' @param x A list produced by the Monte Carlo engine.
 #' @return An object of class `soilSIM_simulation`.
@@ -83,7 +86,8 @@ as.data.frame.soilSIM_simulation <- function(x, ...) {
 
 #' Descriptive-statistics result
 #'
-#' Wraps the list returned by [analyze_soil_statistics()].
+#' Wraps the list returned by [analyze_soil_statistics()]. Adds a `print()` method (number of
+#' properties analyzed, quality score, number of correlation groups).
 #'
 #' @param x A list produced by [analyze_soil_statistics()].
 #' @return An object of class `soilSIM_statistics`.
@@ -106,7 +110,9 @@ print.soilSIM_statistics <- function(x, ...) {
 
 #' Stratified GP depth-model set
 #'
-#' Wraps the list returned by [fit_depth_gp_models()].
+#' Wraps the list returned by [fit_depth_gp_models()] (one entry per property, plus
+#' `model_summary`). Adds `print()`, `predict()` ([predict.soilSIM_gp_models()]) and `plot()`
+#' (fitted depth trend; needs ggplot2).
 #'
 #' @param x A list produced by [fit_depth_gp_models()].
 #' @return An object of class `soilSIM_gp_models`.
@@ -129,7 +135,11 @@ print.soilSIM_gp_models <- function(x, ...) {
 
 #' Multi-source raster fusion result
 #'
-#' Wraps the list returned by [run_fusion()] / [run_fusion_group()].
+#' Wraps the per-property result list returned by the raster-fusion orchestrator `run_fusion()`
+#' (an internal function; elements include `prior` and `likelihood`, each `list(values =,
+#' probs =)` of rasters, and `posterior`, plus `dist`, `route`, `n_fallback_cells`). Adds a
+#' `plot()` method that draws the prior, likelihood and posterior rasters with
+#' `terra::plot()`; `print()` uses the generic `soilSIM_result` method.
 #'
 #' @param x A list produced by a fusion orchestrator.
 #' @return An object of class `soilSIM_fusion`.
@@ -140,7 +150,9 @@ new_soilSIM_fusion <- function(x) .new_soilSIM(x, "soilSIM_fusion")
 
 #' Diagnostic report
 #'
-#' Wraps the list a `diagnose_*()` / master `validate_*()` reporter returns.
+#' Wraps the list returned by [diagnose_workflow()]. Adds `print()` (status, quality score,
+#' section names) and `summary()` (adds component scores, the number of critical issues and up to
+#' ten recommendations).
 #'
 #' @param x A diagnostic-report list.
 #' @return An object of class `soilSIM_diagnostics`.
@@ -186,7 +198,7 @@ summary.soilSIM_diagnostics <- function(object, ...) {
 #' Property configuration object
 #'
 #' Wraps a property-configuration list ([default_property_config()],
-#' [create_custom_property_config()]).
+#' [create_custom_property_config()]). Adds a `print()` method (number and names of properties).
 #'
 #' @param x A property-configuration list.
 #' @return An object of class `soilSIM_property_config`.
@@ -204,7 +216,7 @@ print.soilSIM_property_config <- function(x, ...) {
   invisible(x)
 }
 
-# --- predict/plot methods (D6.4) -------------------------------------------
+# --- predict/plot methods --------------------------------------------------
 #
 # ggplot2 stays a Suggests dependency: every plot method below checks
 # requireNamespace("ggplot2") and degrades to a message + invisible(NULL) if it
@@ -217,10 +229,9 @@ print.soilSIM_property_config <- function(x, ...) {
 
 #' Predict a fitted GP depth-trend model at new depths
 #'
-#' A convenience wrapper over [predict_gp_depth_trends()] (unchanged - this does not replace it,
-#' since that function's real callers throughout the package operate on one leaf model at a time,
-#' not the whole `soilSIM_gp_models` collection) that looks up the requested property/group's
-#' fitted model inside a [fit_depth_gp_models()] result.
+#' A convenience wrapper over [predict_gp_depth_trends()], which operates on one leaf model at a
+#' time: it looks up the requested property/group's fitted model inside a
+#' [fit_depth_gp_models()] result and predicts with it.
 #'
 #' @param object A `soilSIM_gp_models` object from [fit_depth_gp_models()].
 #' @param new_depths Numeric vector of depths (cm) to predict at.

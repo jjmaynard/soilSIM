@@ -2,7 +2,7 @@
 % Please edit documentation in R/adapter-solus.R
 \name{fetch_solus_percentiles_multiproperty}
 \alias{fetch_solus_percentiles_multiproperty}
-\title{Fetch SOLUS100 Percentile-Value Rasters for Multiple Variables, One Depth Window (S1)}
+\title{Fetch SOLUS100 Percentile-Value Rasters for Multiple Variables, One Depth Window}
 \usage{
 fetch_solus_percentiles_multiproperty(
   aoi_vect,
@@ -32,6 +32,8 @@ packaging over \code{fetch_solus_low_pred_high_multiproperty()}'s one-call fetch
 \code{fetch_solus_percentiles()}, \code{fetch_solus_low_pred_high_multiproperty()}
 
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

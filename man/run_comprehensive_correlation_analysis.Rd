@@ -12,19 +12,30 @@ run_comprehensive_correlation_analysis(
 )
 }
 \arguments{
-\item{data}{Input data}
+\item{data}{Input data frame.}
 
-\item{methods}{Correlation methods}
+\item{methods}{Character vector of correlation methods (e.g. \code{c("pearson", "spearman")}).}
 
-\item{config}{Analysis configuration}
+\item{config}{Analysis configuration, flat or nested under \code{statistical_analysis}. Keys read (defaults):
+\code{handle_constant_variables} (\code{"warn"}), \code{stratify_by_horizon} (\code{TRUE}), \code{include_texture_analysis}
+(\code{TRUE}), \code{minimum_observations} (10).}
 
-\item{available_properties}{Available soil properties}
+\item{available_properties}{Character vector of numeric property columns to correlate.}
 }
 \value{
-correlation analysis results
+\code{list(matrices, stratified, texture_analysis, validation, summary)}.
+\code{matrices[[method]]} is \code{list(matrix, method, n_variables, n_observations, eigenvalues, condition_number)};
+\code{stratified} is present only when \code{stratify_by_horizon} is on and a \code{genhz} column exists;
+\code{texture_analysis} only when at least two of \code{sandtotal_r}, \code{silttotal_r}, \code{claytotal_r} are available;
+\code{validation} is \code{list(valid, errors, warnings)}; \code{summary} is \code{list(n_matrices)}.
 }
 \description{
-Run Comprehensive Correlation Analysis
+Enhanced correlation step, selected by \code{analyze_soil_statistics(use_enhanced_chain = TRUE)} and usable
+standalone. For every method it computes a global correlation matrix with eigenvalues and condition
+number; optionally adds horizon-stratified correlations (\code{\link[=compute_stratified_correlations]{compute_stratified_correlations()}}) and
+texture correlations in raw and ILR space (\code{\link[=analyze_texture_correlations]{analyze_texture_correlations()}}); then validates the
+matrices and summarizes. Unlike the \verb{_safe} variant it does not guard against fewer than two
+properties or filter rows.
 }
 \seealso{
 Other statistics: 

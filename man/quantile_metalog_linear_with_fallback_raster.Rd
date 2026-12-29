@@ -2,9 +2,7 @@
 % Please edit documentation in R/core-distributions-raster.R
 \name{quantile_metalog_linear_with_fallback_raster}
 \alias{quantile_metalog_linear_with_fallback_raster}
-\title{Metalog quantile with automatic fallback to \code{linear_cdf} for infeasible
-cells - zero effect on feasible cells, exact
-\code{linear_cdf} match on infeasible ones.}
+\title{Metalog Quantile with Linear-CDF Fallback (Raster)}
 \usage{
 quantile_metalog_linear_with_fallback_raster(
   fit,
@@ -33,12 +31,21 @@ benefits from every available knot.}
 list(value = blended quantile raster, used_fallback = infeasible_r verbatim)
 }
 \description{
+Metalog quantile with automatic fallback to \code{linear_cdf} for infeasible
+cells - zero effect on feasible cells, exact
+\code{linear_cdf} match on infeasible ones.
+}
+\details{
 Feasibility is computed ONCE per fit (via \code{check_metalog_feasibility_raster()})
 and passed in rather than recomputed per call, since it depends only on
-the fitted coefficients, not on which quantile \code{q} is being evaluated.
+the fitted coefficients, not on which quantile \code{q} is being evaluated. Not called by the
+package's own fusion routes (\code{fuse_metalog_adapter()} uses moment-matched Normal-equivalents
+instead); provided as a building block.
 }
 \seealso{
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

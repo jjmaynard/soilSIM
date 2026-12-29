@@ -17,17 +17,17 @@ names (e.g. a subset/all of \code{c("sandtotal_r","silttotal_r","claytotal_r")})
 \item{config}{Unused; kept for interface compatibility with callers.}
 }
 \value{
-\code{list(raw_correlations=, ilr_correlations=, n_observations=, note=)}.
+\code{list(raw_correlations=, ilr_correlations=, n_observations=, note=)}; \code{ilr_correlations} and
+\code{n_observations} are absent/\code{NULL} when the ILR view could not be computed.
 }
 \description{
 Raw Pearson correlations among compositional (simplex-constrained) parts
 like sand/silt/clay percentages are spuriously negative due to the
-sum-to-100 constraint - \code{ilr_correlations} (isometric log-ratio space, via
+sum-to-100 constraint. \code{ilr_correlations} (isometric log-ratio space, via
 the dependency-free \code{ilr_forward()} in \code{core-distributions.R}) avoids that
 artifact and is the statistically defensible view for compositional data.
-Both are reported: \code{raw_correlations} for continuity with prior behavior,
-\code{ilr_correlations} as the added analytical value (only computed when all
-three fractions are present with at least 5 complete observations).
+Both are reported: \code{raw_correlations} (requires at least two texture columns) and
+\code{ilr_correlations} (only computed when all three fractions are present with more than 4 complete observations).
 }
 \seealso{
 Other statistics: 

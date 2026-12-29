@@ -10,11 +10,13 @@
 Named list, one 3x3 correlation matrix per genhz key (\code{O},\code{A},\code{E},\code{B},\code{C},\code{Cr},\code{R}).
 }
 \description{
-Unused by \code{build_kssl_fallback_matrix()} in this version - \code{ilr1}/\code{ilr2}
-are sourced from \code{.kssl_property_matrices()}'s bundled columns instead,
-since that matrix has solid eigenvalues (0.08-0.22) across every genhz
-group, unlike this standalone 3x3 matrix (exactly singular for \code{E}/\code{Cr}/\code{R},
-marginally positive-definite for the rest). Kept available for any future
-use.
+Not used by \code{build_kssl_fallback_matrix()}: \code{ilr1}/\code{ilr2} are sourced from
+\code{.kssl_property_matrices()}'s bundled columns instead, since that matrix has solid
+eigenvalues (0.08-0.22) across every genhz group, unlike this standalone 3x3 matrix
+(exactly singular for \code{E}/\code{Cr}/\code{R}, marginally positive-definite for the rest). It is
+used by \code{simulate_ssurgo_mapunit_draws()} (\code{adapter-ssurgo-simulate.R}), which hands
+it to \code{simulate_cokey_generalized()} (\code{core-simulation.R}) as its per-genhz texture
+correlation matrices (made positive definite there via
+\code{ensure_positive_definite_matrix()}).
 }
 \keyword{internal}

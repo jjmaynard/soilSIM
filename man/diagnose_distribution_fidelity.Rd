@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_distribution_fidelity}
 \alias{diagnose_distribution_fidelity}
-\title{Validate Distribution Fidelity}
+\title{Diagnose Distribution Fidelity}
 \usage{
 diagnose_distribution_fidelity(
   simulation_data,
@@ -12,18 +12,22 @@ diagnose_distribution_fidelity(
 )
 }
 \arguments{
-\item{simulation_data}{Simulation results}
+\item{simulation_data}{Simulation results (long data frame).}
 
-\item{simulation_metadata}{Metadata from Monte Carlo generation}
+\item{simulation_metadata}{Metadata with \code{distribution_parameters[[prop]]} = \code{list(family, fit)}.}
 
-\item{criteria}{Distribution validation criteria}
+\item{criteria}{Distribution criteria; default \code{ks_test_alpha = 0.05}, \code{moment_tolerance = 0.1},
+\code{quantile_tolerance = 0.05} (optional \code{outlier_threshold}, default 0.05).}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Distribution fidelity assessment
+List with \code{distribution_tests}, \code{moment_comparisons}, \code{quantile_comparisons},
+\code{outlier_assessment} (all empty when no \code{distribution_parameters} are supplied).
 }
 \description{
-Validate Distribution Fidelity
+For each property in \code{simulation_metadata$distribution_parameters}, compares the simulated values with
+the fitted distribution (two-sample KS test, mean/variance and 10/50/90th percentile differences) and
+reports the IQR outlier share.
 }
 \keyword{internal}

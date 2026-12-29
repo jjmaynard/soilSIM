@@ -9,15 +9,32 @@ NULL
 
 #' Process SSURGO Data (Main Entry Point)
 #'
-#' Version that maintains compatibility with working infill_soil_property()
-#' while adding comprehensive processing, validation, and reporting capabilities.
-#' Uses shared utilities for general processing tasks.
+#' Cleans and standardizes the horizon data returned by `download_ssurgo_tabular()` (its
+#' `ssurgo_data` element) and returns horizon-level, component-level and combined views plus a
+#' quality report. Runs [process_ssurgo_horizons()], [process_ssurgo_components()] and
+#' `prepare_ssurgo_for_infill()`; the combined `processed_data` is the input the infilling
+#' functions ([process_soil_properties_comprehensive()]) expect.
 #'
 #' @param raw_data Raw SSURGO data from download functions
-#' @param processing_options List of processing options and parameters
-#' @param validate_results Logical; validate processing results (default: TRUE)
+#' @param processing_options Named list overriding any of the defaults (all `TRUE`):
+#'   `detect_unsuitable`, `advanced_cleaning`, `standardize_names`, `remove_invalid`,
+#'   `calculate_derived`, `validate_logic`, `preserve_compatibility`. Merged over the defaults
+#'   with `merge_configurations()`.
+#' @param validate_results Logical; validate processing results (default: TRUE). Validation also
+#'   runs when `processing_options$validate_logic` is `TRUE` (its default), even if this is `FALSE`.
 #' @param max_depth Maximum depth (cm) for processing (default: 250)
 #' @param verbose Logical; provide detailed progress messages
+#'
+#' @details
+#' `unsuitable_horizon` is computed with [is_unsuitable()] at its default `exclude_organic =
+#' FALSE`, so organic (O) horizons are flagged unsuitable in the output; the infilling functions
+#' recompute the flag with `exclude_organic = TRUE` and treat organic material as real,
+#' infillable soil material. `max_depth` is applied to the horizon view
+#' (`process_ssurgo_horizons()`), whereas the combined `processed_data` is filtered by
+#' `prepare_ssurgo_for_infill()` at `DEFAULT_MAX_DEPTH_CM` (250 cm). Per-property cleaning covers
+#' the properties returned by `identify_soil_property_columns_working()` (texture, bulk density,
+#' pH, CEC, om, rfv, water retention, awc, ksat, fragvol); the chemistry columns `caco3`, `ec`,
+#' `ecec`, `gypsum` and `sar` are cleaned later, inside `infill_soil_property()`.
 #'
 #' @return List containing:
 #'   \itemize{
@@ -159,8 +176,14 @@ process_ssurgo_data <- function(raw_data,
   ))
 }
 
-#' Process Horizon Data (Working Compatible)
+#' Process Horizon Data
 #'
+#' Horizon-level cleaning pipeline used by [process_ssurgo_data()]. Steps run in a fixed order
+#' (each one optional): standardize column names (`standardize_property_names()`), flag
+#' unsuitable horizons ([is_unsuitable()]), clean each known soil-property column with
+#' [clean_property_data()] (`outlier_policy = "soil_aware"`), drop invalid horizon records
+#' (missing/inconsistent depths, missing `cokey`, depths beyond `max_depth`), and add derived
+#' columns (`hzthk_r`, `hz_midpoint`, `awc_r`).
 #'
 #' @param raw_data Raw SSURGO data containing horizon information
 #' @param detect_unsuitable Logical; detect unsuitable horizons
@@ -171,7 +194,10 @@ process_ssurgo_data <- function(raw_data,
 #' @param max_depth Maximum depth for processing
 #' @param verbose Logical; provide progress messages
 #'
-#' @return List with processed horizon data and processing statistics
+#' @return List with `processed_data` (cleaned horizon data frame) and `processing_stats`
+#'   (`initial_rows`, `unsuitable_horizons`, `cleaning_reports`, `removed_invalid`, `final_rows`,
+#'   `rows_retained`, `unique_cokeys`, `depth_range`, `avg_horizon_thickness`,
+#'   `property_completeness`).
 #'
 #' @family ssurgo-adapter
 #' @export
@@ -287,15 +313,21 @@ process_ssurgo_horizons <- function(raw_data,
   ))
 }
 
-#' Process Component Data (Working Compatible)
+#' Process Component Data
 #'
+#' Component-level (one row per `cokey`) view used by [process_ssurgo_data()]: selects the known
+#' component columns present in `raw_data` as distinct rows, optionally standardizes names and
+#' drops invalid records (missing `cokey`, `comppct_r` outside 0-100), and adds
+#' `is_major_component` (`comppct_r >= 15`) and `has_taxonomic_classification`.
 #'
 #' @param raw_data Raw SSURGO data containing component information
 #' @param standardize_names Logical; standardize column names
 #' @param remove_invalid Logical; remove invalid component records
 #' @param verbose Logical; provide progress messages
 #'
-#' @return List with processed component data and processing statistics
+#' @return List with `processed_data` (component data frame; empty when no known component column
+#'   is present) and `processing_stats` (`initial_rows`, `removed_invalid`, `final_rows`,
+#'   `rows_retained`, `unique_cokeys`, `component_percent_range`, `avg_component_percent`).
 #'
 #' @family ssurgo-adapter
 #' @export
@@ -387,16 +419,20 @@ process_ssurgo_components <- function(raw_data,
 
 #' Create Infill-Compatible Dataset
 #'
-#' Creates main processed dataset that's fully compatible with infill_soil_property()
-#' Uses shared utilities for data manipulation
+#' Builds the combined processed data set consumed by the infilling functions. Starts from
+#' `raw_data` (not from the separately processed horizon/component views): flags unsuitable
+#' horizons, cleans each known property column with `outlier_policy = "soil_aware"`, guarantees
+#' essential columns, keeps rows with `hzdepb_r <= max_depth` (or `NA`; `options$max_depth`, which
+#' defaults to `DEFAULT_MAX_DEPTH_CM`) and sorts by `cokey`, `hzdept_r`.
 #'
 #' @param raw_data Original raw data
-#' @param horizon_processing Horizon processing results
-#' @param component_processing Component processing results
+#' @param horizon_processing Horizon processing results (currently unused; kept for the caller's
+#'   statistics)
+#' @param component_processing Component processing results (currently unused)
 #' @param options Processing options
 #' @param verbose Logical; provide progress messages
 #'
-#' @return Data frame compatible with existing infill workflow
+#' @return Data frame ready for [process_soil_properties_comprehensive()]
 #'
 #' @keywords internal
 prepare_ssurgo_for_infill <- function(raw_data,

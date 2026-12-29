@@ -9,19 +9,24 @@ fit_single_distribution(values, dist_name, property_name, config)
 \arguments{
 \item{values}{Numeric vector of observed property values.}
 
-\item{dist_name}{One of "normal", "lognormal", "gamma", "beta" (the
-candidate names returned by distributions_for_properties()).}
+\item{dist_name}{One of "normal", "lognormal", "gamma", "beta", "weibull" (the candidate names returned by
+distributions_for_properties()).}
 
 \item{property_name}{Property name, used only for logging.}
 
-\item{config}{Unused currently; kept for interface compatibility with callers.}
+\item{config}{Unused; kept for interface compatibility with callers.}
 }
 \value{
 A list with distribution/property_name/params/param_sd/loglik/aic/
 bic/convergence/n/scale_info/fit_object, or NULL if fitting isn't
-possible (too little data, wrong domain, or fitdist() failure).
+possible (too little data, wrong domain, or fitdist() failure). Stops with an
+install hint if \code{fitdistrplus} is not available.
 }
 \description{
-Uses a guarded \code{requireNamespace()} dependency, a \code{tryCatch}-wrapped fit, and a
-structured return value rather than a raw fit object.
+Fits one family with \code{fitdistrplus::fitdist()} and returns a structured result. Values are reduced to
+finite ones; fewer than 5 values gives \code{NULL}. \code{lognormal}, \code{gamma} and \code{weibull} need strictly positive
+values (otherwise \code{NULL} with a warning). \code{beta} is fit on values rescaled to (0, 1) using
+\code{lower = min(0, min(values))} and \code{upper = max(100, max(values))} (the percent domain of texture
+fractions), clamped to \verb{[1e-6, 1 - 1e-6]}; the rescaling is returned in \code{scale_info}.
 }
+\keyword{internal}

@@ -26,11 +26,11 @@ raw-draws fusion path; \code{NULL} skips it.}
 \item{mukey_raster_native}{Optional native-grid mukey raster matching \code{draws} - required for the
 raw-draws path.}
 
-\item{verbose}{Passed through to \code{\link[=fuse_property_adaptive]{fuse_property_adaptive()}} (default \code{TRUE}, matching the
-original inline behavior).}
+\item{verbose}{Passed through to \code{\link[=fuse_property_adaptive]{fuse_property_adaptive()}} (default \code{TRUE}: the route
+message prints).}
 
 \item{resampling}{Passed through to \code{\link[=align_prior_likelihood]{align_prior_likelihood()}} - \code{"down"} (default) resamples
-the SSURGO prior onto SOLUS100's coarser grid (today's behavior); \code{"up"} instead resamples
+the SSURGO prior onto SOLUS100's coarser grid; \code{"up"} instead resamples
 SOLUS100 onto SSURGO's finer native grid, preserving SSURGO's map-unit boundary resolution.
 See \code{\link[=align_prior_likelihood]{align_prior_likelihood()}}'s docs for the full discussion.}
 }

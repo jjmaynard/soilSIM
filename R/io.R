@@ -1,4 +1,5 @@
-# Generated from utils.R (P1b split): file I/O & data management
+# File I/O and configuration loading: read_soil_data(), write_soil_data(), backup_data(),
+# load_configuration(). Low-level readers/writers and backup-naming helpers are in utils.R.
 
 
 #' Read Soil Data
@@ -9,13 +10,15 @@
 #' @param file_type File type ("auto", "csv", "xlsx", "rds", "txt")
 #' @param validate_on_load Whether to validate data after loading
 #' @param sheet_name Sheet name for Excel files
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Loaded soil data
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level
+#'   messages print for the duration of this call (default `getOption("ssurgo.verbose", FALSE)`,
+#'   i.e. quiet). See `set_verbose_logging()`.
+#' @return The loaded data frame. With `validate_on_load`, a warning is logged (the data is still
+#'   returned) when [validate_data_quality()] scores it below 0.7.
 #' @section Usage note:
-#' Fully implemented and exported, but not currently called from anywhere
-#' else in the package outside a \code{@seealso} doc link (confirmed by
-#' source grep) - standalone public API for callers who need it, not
-#' dead/broken code. See also \code{\link{write_soil_data}}.
+#' Internal (not exported; reach it with `soilSIM:::read_soil_data()`). No other function in the
+#' package calls it. `"auto"` maps the extensions csv, xlsx/xls, rds and txt (tab-separated) and
+#' treats anything else as csv. Excel needs the `readxl` package. See also [write_soil_data()].
 #' @keywords internal
 read_soil_data <- function(file_path,
                            file_type = "auto",
@@ -79,14 +82,15 @@ read_soil_data <- function(file_path,
 #' @param file_path Output file path
 #' @param file_type Output file type ("csv", "xlsx", "rds")
 #' @param include_metadata Whether to include metadata
-#' @param create_backup Whether to create backup
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Success status
+#' @param create_backup Whether to copy an existing file at `file_path` to a timestamped
+#'   backup before overwriting it
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level
+#'   messages print for the duration of this call (default `getOption("ssurgo.verbose", FALSE)`,
+#'   i.e. quiet). See `set_verbose_logging()`.
+#' @return `TRUE` if the data was written, `FALSE` (after logging an error) otherwise.
 #' @section Usage note:
-#' Fully implemented and exported, but not currently called from anywhere
-#' else in the package outside a \code{@seealso} doc link (confirmed by
-#' source grep) - standalone public API for callers who need it, not
-#' dead/broken code. See also \code{\link{read_soil_data}}.
+#' Internal (not exported; reach it with `soilSIM:::write_soil_data()`). No other function in the
+#' package calls it. Excel output needs the `openxlsx` package. See also [read_soil_data()].
 #' @keywords internal
 write_soil_data <- function(data,
                             file_path,
@@ -135,13 +139,12 @@ write_soil_data <- function(data,
 #' @param source_path Source file path
 #' @param backup_dir Backup directory (NULL = same directory)
 #' @param max_backups Maximum number of backups to keep
-#' @return Backup file path
+#' @return Backup file path (the file is copied to `<base>_backup_<YYYYmmdd_HHMMSS>.<ext>`;
+#'   older backups beyond `max_backups` are deleted; errors if the source is missing).
 #' @section Usage note:
-#' Fully implemented and exported, but not currently called from anywhere
-#' else in the package (confirmed by source grep) - standalone public API
-#' for callers who need standalone/versioned backups (as opposed to
-#' \code{\link{write_soil_data}}'s single-backup-on-overwrite behavior), not
-#' dead/broken code.
+#' Internal (not exported; reach it with `soilSIM:::backup_data()`). No other function in the
+#' package calls it. Unlike [write_soil_data()]'s single backup on overwrite, it keeps a rolling
+#' set of versioned backups.
 #' @keywords internal
 backup_data <- function(source_path, backup_dir = NULL, max_backups = 5) {
 
@@ -178,9 +181,14 @@ backup_data <- function(source_path, backup_dir = NULL, max_backups = 5) {
 #'
 #' @param config_path Path to configuration file
 #' @param config_type Configuration type ("json", "r", "auto")
-#' @param validate_config Whether to validate configuration
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Loaded configuration
+#' @param validate_config Whether to validate the merged configuration (problems are logged as
+#'   warnings; they never stop the load)
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level
+#'   messages print for the duration of this call (default `getOption("ssurgo.verbose", FALSE)`,
+#'   i.e. quiet). See `set_verbose_logging()`.
+#' @return The configuration list, deep-merged over [default_config()]. A missing file returns
+#'   `default_config()` with a warning. `"r"` files are evaluated with `source()` and their last
+#'   value is used.
 #' @keywords internal
 load_configuration <- function(config_path, config_type = "auto", validate_config = TRUE,
                                verbose = getOption("ssurgo.verbose", FALSE)) {

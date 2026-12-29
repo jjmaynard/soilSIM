@@ -7,8 +7,15 @@
 sim_spline(probs, values, n, bounds = NULL)
 }
 \arguments{
+\item{probs, values}{Matching sorted percentile probabilities (0-1) and values.}
+
+\item{n}{Number of draws.}
+
 \item{bounds}{Optional length-2 vector giving the value at prob 0 and prob 1.
 If NULL, extends the observed value range by 5\% on each side.}
+}
+\value{
+Numeric vector of \code{n} draws.
 }
 \description{
 Monotonic-spline inverse-CDF sampler (smoother than linear, still exact at knots)

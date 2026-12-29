@@ -23,9 +23,12 @@ log level so \code{INFO}-level progress messages print for the duration
 of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-validation results
+\code{list(valid, success_rate, property_validation, quality_metrics, issues)}
 }
 \description{
-Validate Simulation Output
+Checks the array dimensions, then per property the finite-value rate
+(\code{min_success_rate}) and IQR-outlier rate (\code{outlier_threshold}, \code{max_outlier_rate}), and an
+overall success rate (finite values / all values); \code{valid} is \code{FALSE} when the overall
+rate is below \code{min_success_rate}.
 }
 \keyword{internal}

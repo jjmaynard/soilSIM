@@ -16,12 +16,10 @@ list, e.g. \code{list(texture = list(members = c("claytotal", "sandtotal", "silt
 Character vector of member property ids, in configured order.
 }
 \description{
-Reuses soilSIM's own \code{config$monte_carlo$composition_groups} convention
-(see \code{R/core-distributions.R}'s \code{resolve_composition_groups()}) rather than
-the original source bundle's separate \code{PROPERTIES}/\code{config.R} global
-registry - order is trusted from the config, not hardcoded to literal
-"clay"/"sand"/"silt" names, exactly like the already-ported
-\code{fuse_texture_group_from_triplets()} (\code{core-fusion.R}) already
-documents ("positional-role placeholders... not an identity requirement").
+Reads soilSIM's own \code{config$monte_carlo$composition_groups} convention
+(see \code{R/core-distributions.R}'s \code{resolve_composition_groups()}) - order is
+trusted from the config, not hardcoded to literal "clay"/"sand"/"silt" names,
+exactly like \code{fuse_texture_group_from_triplets()} documents
+("positional-role placeholders... not an identity requirement").
 }
 \keyword{internal}

@@ -1,12 +1,26 @@
-# Generated from utils.R (P1b split): configuration & parameter management
+# Configuration and parameter management: default_config(), validate_parameters(),
+# merge_configurations(), export_workflow_metadata(). Loading a configuration file is
+# load_configuration() in io.R.
 
 
-#' Get Default Configuration
+#' Default Configuration
 #'
-#' Returns comprehensive default configuration for the soil workflow.
+#' Returns the package-wide baseline configuration list used by the Monte Carlo, statistics,
+#' GP and diagnostics engines.
 #'
-#' @param config_type Configuration type ("full", "minimal", "validation")
-#' @return Default configuration
+#' @param config_type `"full"` (default), `"minimal"` or `"validation"`. Any other string
+#'   returns the full configuration.
+#' @return A list. `"full"`: sections `workflow`, `data_processing` (`max_depth = 250`,
+#'   `exclude_unsuitable_horizons`, `depth_units = "cm"`, `missing_value_strategy =
+#'   "interpolate"`), `monte_carlo` (`n_simulations = 100`, `distribution_type = "triangular"`,
+#'   `confidence_level = 0.95`, `random_seed = 12345`), `correlation` (`method = "pearson"`,
+#'   `minimum_samples = 30`, `handle_missing`), `gp_models` (`grouping_strategy = "auto"`,
+#'   `min_profiles_per_group = 3`, `min_observations_per_group = 15`,
+#'   `optimize_hyperparameters`), `validation` (`run_validation`, `quality_threshold = 0.7`,
+#'   `generate_plots`, `max_outlier_percentage = 5`) and `logging` (`log_level = "INFO"`,
+#'   `log_file`, `include_timestamp`). `"minimal"`: `data_processing`, `monte_carlo`
+#'   (`n_simulations` only) and `validation` (`run_validation` only). `"validation"`: just the
+#'   contents of the `validation` section, not wrapped in a list.
 #' @family utilities
 #' @export
 default_config <- function(config_type = "full") {
@@ -76,12 +90,18 @@ default_config <- function(config_type = "full") {
 
 #' Validate Parameters
 #'
-#' Validates input parameters for workflow functions.
+#' Validates a named parameter list against a specification list. Each spec may contain
+#' `required`, `type` (`"character"`, `"numeric"`, `"integer"`, `"logical"`, `"list"`; other
+#' values are accepted as valid), `range` (`c(min, max)`, numeric only), `choices`, `min_length`
+#' and `max_length`. Absent (`NULL` or zero-length) parameters are skipped unless `required`.
 #'
 #' @param parameters Parameter list to validate
-#' @param parameter_specs Parameter specifications
-#' @param strict_mode Whether to use strict validation
-#' @return Validation results
+#' @param parameter_specs Named list of specifications, keyed by parameter name
+#' @param strict_mode If `TRUE`, out-of-range values and too-long parameters are errors;
+#'   otherwise they are warnings. Type, choices, required and `min_length` violations are always
+#'   errors.
+#' @return List with `valid` (logical), `errors`, `warnings` (character vectors) and
+#'   `corrected_parameters` (currently identical to `parameters`).
 #' @keywords internal
 validate_parameters <- function(parameters, parameter_specs, strict_mode = TRUE) {
 
@@ -207,10 +227,12 @@ validate_parameters <- function(parameters, parameter_specs, strict_mode = TRUE)
 #'
 #' Merges user configuration with default configuration.
 #'
-#' @param default_config Default configuration
-#' @param user_config User-provided configuration
-#' @param deep_merge Whether to perform deep merging
-#' @return Merged configuration
+#' @param default_config Default configuration list
+#' @param user_config User-provided configuration list (`NULL` returns `default_config`)
+#' @param deep_merge If `TRUE` (default), nested lists present on both sides are merged
+#'   recursively and any other user value replaces the default; if `FALSE`, each top-level user
+#'   entry replaces the default entry wholesale.
+#' @return Merged configuration list
 #' @keywords internal
 merge_configurations <- function(default_config, user_config, deep_merge = TRUE) {
 
@@ -249,17 +271,22 @@ merge_configurations <- function(default_config, user_config, deep_merge = TRUE)
 
 #' Export Workflow Metadata
 #'
-#' Exports comprehensive metadata about the workflow execution.
+#' Writes a JSON snapshot of a workflow run: `workflow_info` (timestamp, R version, platform,
+#' versions of key dependencies), `execution_summary`, `configuration`, `quality_assessment` and
+#' optionally `data_summary`. Sections that cannot be found in `workflow_results` are filled
+#' with `"Not available"`.
 #'
-#' @param workflow_results Workflow results
+#' @param workflow_results Workflow results (a list; the extractors look for
+#'   `processing_metadata`, `validation_results`, `quality_report`, `processed_data`)
 #' @param output_path Output file path
 #' @param include_data_summary Whether to include data summaries
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Success status
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level
+#'   messages print for the duration of this call (default `getOption("ssurgo.verbose", FALSE)`,
+#'   i.e. quiet). See `set_verbose_logging()`.
+#' @return `TRUE` if the file was written, `FALSE` (after logging an error) otherwise.
 #' @section Usage note:
-#' Fully implemented and exported, but not currently called from anywhere
-#' else in the package (confirmed by source grep) - standalone public API
-#' for callers who need it, not dead/broken code.
+#' Internal (not exported; reach it with `soilSIM:::export_workflow_metadata()`). No other
+#' function in the package calls it.
 #' @keywords internal
 export_workflow_metadata <- function(workflow_results,
                                      output_path,

@@ -15,17 +15,20 @@ validate_statistical_results_safe(
 \arguments{
 \item{correlation_analysis}{Correlation analysis results.}
 
-\item{distribution_analysis}{Distribution analysis results.}
+\item{distribution_analysis}{Distribution analysis results (unused).}
 
-\item{outlier_analysis}{Outlier analysis results.}
+\item{outlier_analysis}{Outlier analysis results (unused).}
 
 \item{property_statistics}{Property statistics results.}
 
-\item{config}{Analysis configuration.}
+\item{config}{Analysis configuration (unused).}
 }
 \value{
 \code{list(overall_valid=, errors=, warnings=, validation_score=, component_validations=)}.
 }
 \description{
-Safe Statistical Results Validation
+Lightweight validation used when \code{use_enhanced_chain = FALSE}. Only checks that correlation matrices and
+property statistics exist (a warning each if missing); the score is the mean of two components, each 1.0
+if present and 0.5 otherwise. \code{errors} is never populated and \code{overall_valid} is always \code{TRUE}.
 }
+\keyword{internal}

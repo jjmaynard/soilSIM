@@ -15,9 +15,13 @@ process_ssurgo_data(
 \arguments{
 \item{raw_data}{Raw SSURGO data from download functions}
 
-\item{processing_options}{List of processing options and parameters}
+\item{processing_options}{Named list overriding any of the defaults (all \code{TRUE}):
+\code{detect_unsuitable}, \code{advanced_cleaning}, \code{standardize_names}, \code{remove_invalid},
+\code{calculate_derived}, \code{validate_logic}, \code{preserve_compatibility}. Merged over the defaults
+with \code{merge_configurations()}.}
 
-\item{validate_results}{Logical; validate processing results (default: TRUE)}
+\item{validate_results}{Logical; validate processing results (default: TRUE). Validation also
+runs when \code{processing_options$validate_logic} is \code{TRUE} (its default), even if this is \code{FALSE}.}
 
 \item{max_depth}{Maximum depth (cm) for processing (default: 250)}
 
@@ -35,9 +39,21 @@ List containing:
 }
 }
 \description{
-Version that maintains compatibility with working infill_soil_property()
-while adding comprehensive processing, validation, and reporting capabilities.
-Uses shared utilities for general processing tasks.
+Cleans and standardizes the horizon data returned by \code{download_ssurgo_tabular()} (its
+\code{ssurgo_data} element) and returns horizon-level, component-level and combined views plus a
+quality report. Runs \code{\link[=process_ssurgo_horizons]{process_ssurgo_horizons()}}, \code{\link[=process_ssurgo_components]{process_ssurgo_components()}} and
+\code{prepare_ssurgo_for_infill()}; the combined \code{processed_data} is the input the infilling
+functions (\code{\link[=process_soil_properties_comprehensive]{process_soil_properties_comprehensive()}}) expect.
+}
+\details{
+\code{unsuitable_horizon} is computed with \code{\link[=is_unsuitable]{is_unsuitable()}} at its default \code{exclude_organic = FALSE}, so organic (O) horizons are flagged unsuitable in the output; the infilling functions
+recompute the flag with \code{exclude_organic = TRUE} and treat organic material as real,
+infillable soil material. \code{max_depth} is applied to the horizon view
+(\code{process_ssurgo_horizons()}), whereas the combined \code{processed_data} is filtered by
+\code{prepare_ssurgo_for_infill()} at \code{DEFAULT_MAX_DEPTH_CM} (250 cm). Per-property cleaning covers
+the properties returned by \code{identify_soil_property_columns_working()} (texture, bulk density,
+pH, CEC, om, rfv, water retention, awc, ksat, fragvol); the chemistry columns \code{caco3}, \code{ec},
+\code{ecec}, \code{gypsum} and \code{sar} are cleaned later, inside \code{infill_soil_property()}.
 }
 \seealso{
 Other ssurgo-adapter: 

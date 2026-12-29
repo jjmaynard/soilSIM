@@ -2,26 +2,39 @@
 % Please edit documentation in R/config.R
 \name{default_config}
 \alias{default_config}
-\title{Get Default Configuration}
+\title{Default Configuration}
 \usage{
 default_config(config_type = "full")
 }
 \arguments{
-\item{config_type}{Configuration type ("full", "minimal", "validation")}
+\item{config_type}{\code{"full"} (default), \code{"minimal"} or \code{"validation"}. Any other string
+returns the full configuration.}
 }
 \value{
-Default configuration
+A list. \code{"full"}: sections \code{workflow}, \code{data_processing} (\code{max_depth = 250},
+\code{exclude_unsuitable_horizons}, \code{depth_units = "cm"}, \code{missing_value_strategy = "interpolate"}), \code{monte_carlo} (\code{n_simulations = 100}, \code{distribution_type = "triangular"},
+\code{confidence_level = 0.95}, \code{random_seed = 12345}), \code{correlation} (\code{method = "pearson"},
+\code{minimum_samples = 30}, \code{handle_missing}), \code{gp_models} (\code{grouping_strategy = "auto"},
+\code{min_profiles_per_group = 3}, \code{min_observations_per_group = 15},
+\code{optimize_hyperparameters}), \code{validation} (\code{run_validation}, \code{quality_threshold = 0.7},
+\code{generate_plots}, \code{max_outlier_percentage = 5}) and \code{logging} (\code{log_level = "INFO"},
+\code{log_file}, \code{include_timestamp}). \code{"minimal"}: \code{data_processing}, \code{monte_carlo}
+(\code{n_simulations} only) and \code{validation} (\code{run_validation} only). \code{"validation"}: just the
+contents of the \code{validation} section, not wrapped in a list.
 }
 \description{
-Returns comprehensive default configuration for the soil workflow.
+Returns the package-wide baseline configuration list used by the Monte Carlo, statistics,
+GP and diagnostics engines.
 }
 \seealso{
 Other utilities: 
 \code{\link{available_properties}()},
+\code{\link{classify_horizon_material}()},
 \code{\link{default_diagnostics_config}()},
 \code{\link{default_property_synonyms}()},
 \code{\link{is_unsuitable}()},
 \code{\link{predefined_properties}()},
+\code{\link{remove_organic_layer}()},
 \code{\link{validate_data_quality}()}
 }
 \concept{utilities}

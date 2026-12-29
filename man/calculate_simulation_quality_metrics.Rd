@@ -23,3 +23,4 @@ Computes real per-property finite-value and outlier rates from the
 \verb{[horizon, property, realization]} simulation array, and an overall
 quality score combining them.
 }
+\keyword{internal}

@@ -26,7 +26,7 @@ keys.
 Starts from an identity matrix dimnamed by \code{properties}, then overlays the
 \emph{entire} principal submatrix of the matched KSSL property matrix at the
 positions of whichever \code{properties} have a mapping in
-\code{.kssl_property_name_map()}. Properties without a mapping stay at their
+\code{.kssl_property_name_map}. Properties without a mapping stay at their
 identity values (1 on the diagonal, 0 cross-correlation with everything,
 including other mapped properties) - a deliberate, documented partial
 degrade rather than an all-or-nothing failure.
@@ -37,7 +37,7 @@ a positive-definite matrix are positive-definite, and a block-diagonal
 matrix (KSSL block + identity block, zero cross-terms) with
 positive-definite blocks is itself positive-definite. It is still passed
 through \code{\link[=ensure_positive_definite_matrix]{ensure_positive_definite_matrix()}} defensively (cheap, and
-\code{configure_correlation_structure()} already does this again on the final
-matrix regardless).
+\code{configure_correlation_structure()} and \code{simulate_correlated_properties()}
+apply it again to the matrix they use regardless).
 }
 \keyword{internal}

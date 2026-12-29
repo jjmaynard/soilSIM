@@ -1,17 +1,29 @@
-#' @title Percentile-Triplet Distribution Fitting, ILR Composition Utilities, and
-#'   Matrix Utilities
+#' @title Distribution Fitting, ILR Composition Utilities, Correlation-Matrix Utilities,
+#'   and Percentile Sampling
 #'
-#' @description Shared foundation used by both `statistics.R` and
-#'   `core-montecarlo.R` (and, for the ILR pieces, `core-fusion.R`).
+#' @description Data-source-agnostic statistical core shared by `core-montecarlo.R`
+#'   (percentile-triplet fitting, composition groups, correlation-matrix utilities),
+#'   `core-fusion.R` (ILR transforms, percentile sampling), `core-simulation.R`
+#'   (`tri_dist()`, ILR, matrix repair), `core-gp.R` (matrix repair), `statistics.R`
+#'   (`ilr_forward()`, `validate_correlation_matrix()`), and `diagnostics-checks.R`
+#'   (`quantile_from_fit()`).
+#'
+#'   Contents: (1) percentile-triplet fitters and quantile dispatch
+#'   (`fit_percentile_triplet()` / `quantile_from_fit()` and the family-specific
+#'   helpers); (2) the ILR (isometric log-ratio) transform for 3-part compositions;
+#'   (3) correlation-matrix repair, validation, and robust estimation; (4)
+#'   composition-group orchestration used by the Monte Carlo engine; (5)
+#'   arbitrary-percentile-count sampling (`simulate_from_percentiles()`, documented under
+#'   the `percentile_sampling` topic below).
 #'
 #'   The percentile-triplet fitting/quantile functions are closed-form base-R vector
-#'   arithmetic. The Beta fit is a vectorized Newton-Raphson MLE (matches
+#'   arithmetic. The Beta fit is a vectorized Newton-Raphson MLE (agrees with
 #'   `fitdistrplus::fitdist()` to ~1e-3 to 1e-5); the metalog fit is an exact linear solve
-#'   when the number of interior percentiles equals the number of terms (matches
+#'   when the number of interior percentiles equals the number of terms (agrees with
 #'   `rmetalog::metalog()` to ~1e-12), so the `rmetalog` package is not required.
 #'
-#'   The ILR (isometric log-ratio) transform matches `compositions::ilr()` exactly, so the
-#'   `compositions` package is not required either.
+#'   The ILR transform equals `compositions::ilr()`, so the `compositions` package is not
+#'   required either.
 #' @name distributions
 NULL
 
@@ -21,9 +33,14 @@ NULL
 
 #' Fit a Normal distribution from three percentiles (exact closed form)
 #'
+#' `mean` is the median value and `sd` is solved from the low/high spread, so the
+#' fitted Normal reproduces the median exactly but reproduces the low/high values at
+#' `p_lo`/`p_hi` only when the triplet is symmetric about the median.
+#'
 #' @param p_lo_val,p50_val,p_hi_val Values at probabilities `p_lo`, 0.5, `p_hi`.
 #' @param p_lo,p_hi The low/high probabilities `p_lo_val`/`p_hi_val` represent.
-#' @return `list(mean=, sd=)`.
+#' @return `fit_normal_triplet()` returns `list(mean=, sd=)`; `quantile_normal()`
+#'   returns a numeric vector of quantiles, one per element of `q`.
 #' @family distributions
 #' @export
 fit_normal_triplet <- function(p_lo_val, p50_val, p_hi_val, p_lo, p_hi) {
@@ -52,14 +69,15 @@ fit_beta_mom <- function(mean, var) {
   list(shape1 = mean * common, shape2 = (1 - mean) * common)
 }
 
-#' Vectorized Newton-Raphson Beta MLE from raw-scale percentile values
+#' Newton-Raphson Beta MLE from raw-scale percentile values
 #'
 #' Fits a single `(shape1, shape2)` pair from `k` percentile values of one
-#' property at one horizon. The Beta log-likelihood's score/Hessian have a
-#' closed form in `digamma()`/`trigamma()` (standard Beta MLE theory),
-#' iterated for a fixed number of steps rather than via a general-purpose
-#' optimizer - validated (upstream) against `fitdistrplus::fitdist()` to
-#' ~1e-3-1e-5 after 15 iterations.
+#' property at one horizon. The values are rescaled onto `[0,1]` via `bounds` and
+#' treated as a sample, so this is a maximum-likelihood fit to the values (it does not
+#' force the fitted quantiles through them). The Beta log-likelihood's score/Hessian
+#' have a closed form in `digamma()`/`trigamma()`, iterated for a fixed number of
+#' steps (no convergence check) rather than via a general-purpose optimizer; the
+#' result agrees with `fitdistrplus::fitdist()` to ~1e-3-1e-5 after 15 iterations.
 #'
 #' @param values Numeric vector of `k` percentile values (raw units).
 #' @param bounds `c(lower, upper)` physical bounds.
@@ -101,16 +119,18 @@ fit_beta_mle_newton <- function(values, bounds, n_iter = 15, eps = 1e-6) {
   list(shape1 = shape1, shape2 = shape2)
 }
 
-#' @rdname fit_beta_mle_newton
+#' Row-vectorized Newton-Raphson Beta MLE (many horizons at once)
 #'
-#' @description `fit_beta_mle_newton_vec()` runs the identical update across
-#'   every row of `value_matrix` simultaneously (`digamma()`/`trigamma()` are
-#'   already vectorized base-R functions), so it is the version
-#'   `prepare_simulation_parameters()` should call once per property across
-#'   all horizons, rather than looping `fit_beta_mle_newton()` per row.
+#' Runs the identical update as [fit_beta_mle_newton()] across every row of
+#' `value_matrix` simultaneously (`digamma()`/`trigamma()` are already vectorized
+#' base-R functions), so one call fits every horizon of a property. Nothing in the
+#' package calls it yet; the engine fits per horizon through `fit_percentile_triplet()`.
 #'
 #' @param value_matrix Numeric matrix, one row per horizon, one column per
 #'   percentile value (e.g. 3 columns for an l/r/h triplet).
+#' @param bounds `c(lower, upper)` physical bounds.
+#' @param n_iter Fixed Newton-Raphson iteration count.
+#' @param eps Clamp distance from the exact 0/1 rescaled boundary.
 #' @return A data frame with columns `shape1`, `shape2` (one row per horizon).
 #' @keywords internal
 fit_beta_mle_newton_vec <- function(value_matrix, bounds, n_iter = 15, eps = 1e-6) {
@@ -146,8 +166,13 @@ fit_beta_mle_newton_vec <- function(value_matrix, bounds, n_iter = 15, eps = 1e-
 }
 
 #' Evaluate a fitted Beta quantile function on \eqn{[0,1]}
+#'
+#' Returns quantiles on the rescaled unit interval; `quantile_from_fit()` applies the
+#' `lower`/`upper` rescale back to raw units.
+#'
 #' @param fit A fit with `shape1`/`shape2` (e.g. from `fit_beta_mle_newton()`).
 #' @param q Vector of probabilities.
+#' @return Numeric vector of quantiles on `[0,1]`, one per element of `q`.
 #' @family distributions
 #' @export
 quantile_beta <- function(fit, q) {
@@ -158,8 +183,10 @@ quantile_beta <- function(fit, q) {
 #'
 #' Tails are clamped to the min/max value (`rule = 2`) rather than extrapolated.
 #'
-#' @param probs,values Matching, sorted percentile probabilities/values.
+#' @param probs,values Matching percentile probabilities/values (sorted internally
+#'   by `probs`).
 #' @param q Vector of probabilities to evaluate at.
+#' @return Numeric vector of interpolated values, one per element of `q`.
 #' @family distributions
 #' @export
 quantile_linear_cdf <- function(probs, values, q) {
@@ -167,9 +194,16 @@ quantile_linear_cdf <- function(probs, values, q) {
   approxfun(probs[o], values[o], method = "linear", rule = 2)(q)
 }
 
-#' Degenerate quantile function for a min/mode/max triangular fit
+#' Quantile function for a min/mode/max triangular fit
+#'
+#' Closed-form triangular inverse CDF. `min`/`max` are the 0th/100th percentiles, so a
+#' triangular fit built from a low/representative/high triplet does not pass through
+#' the low/high values at their nominal probabilities. A degenerate fit (`max <= min`
+#' or non-finite width) returns the mode for every probability.
+#'
 #' @param fit `list(min=, mode=, max=)`.
 #' @param q Vector of probabilities.
+#' @return Numeric vector of quantiles, one per element of `q`.
 #' @family distributions
 #' @export
 quantile_triangular <- function(fit, q) {
@@ -249,6 +283,12 @@ metalog_basis_matrix <- function(y, term) {
   Y
 }
 
+#' Metalog boundedness transform: raw scale to unconstrained z
+#'
+#' @param x Numeric vector of raw values.
+#' @param bounds `c(lower, upper)`; ignored for `boundedness = "u"`.
+#' @param boundedness One of `"u"`, `"sl"`, `"su"`, `"b"`.
+#' @return Numeric vector of z values, same length as `x`.
 #' @keywords internal
 metalog_to_z <- function(x, bounds, boundedness) {
   switch(boundedness,
@@ -259,6 +299,12 @@ metalog_to_z <- function(x, bounds, boundedness) {
   )
 }
 
+#' Metalog boundedness transform: unconstrained z back to raw scale
+#'
+#' @param z Numeric vector of z values.
+#' @param bounds `c(lower, upper)`; ignored for `boundedness = "u"`.
+#' @param boundedness One of `"u"`, `"sl"`, `"su"`, `"b"`.
+#' @return Numeric vector on the raw scale, same length as `z`.
 #' @keywords internal
 metalog_from_z <- function(z, bounds, boundedness) {
   switch(boundedness,
@@ -273,11 +319,12 @@ metalog_from_z <- function(z, bounds, boundedness) {
 #'
 #' When the number of interior percentiles (`p` strictly in `(0,1)`) equals
 #' the number of metalog terms, the fit is an EXACTLY-DETERMINED linear
-#' system (`solve(Y, z)`), not an optimization - validated (upstream) to
-#' ~1e-12 against `rmetalog::metalog()`. This is the fast path `rmetalog`
-#' itself takes when its solution is already feasible; see
-#' `check_metalog_feasible()`/`quantile_metalog_linear_fallback()` for the
-#' guard `rmetalog`'s own LP feasibility-correction would otherwise provide.
+#' system (`solve(Y, z)`), not an optimization; the coefficients agree with
+#' `rmetalog::metalog()` to ~1e-12. The fitted quantile function passes exactly
+#' through every supplied percentile. A non-monotonic (infeasible) fit is detected by
+#' `check_metalog_feasible()` and handled by
+#' `quantile_metalog_linear_fallback()`, which `fit_percentile_triplet()` /
+#' `quantile_from_fit()` use to fall back to a piecewise-linear CDF.
 #'
 #' @param interior_values,interior_probs Percentile values/probabilities,
 #'   both strictly interior (excluding p=0/p=1 if present).
@@ -297,14 +344,15 @@ fit_metalog_linear <- function(interior_values, interior_probs, bounds = NULL, b
 
 #' Evaluate a metalog quantile function
 #'
-#' Unlike the raster-native original (which evaluates one shared `q` across
-#' many cells' coefficient rasters), here `fit` is a single set of
-#' coefficients and `q` may be a vector - so this multiplies the basis
-#' matrix evaluated at `q` by the coefficient vector directly, rather than
-#' the raster version's "select row 1" pattern.
+#' `fit` is a single set of coefficients and `q` may be a vector: the basis matrix
+#' evaluated at `q` is multiplied by the coefficient vector and mapped back from
+#' z-space according to `fit$boundedness`. (The raster-native
+#' `quantile_metalog_linear_raster()` in `core-distributions-raster.R` evaluates one
+#' shared `q` across many cells' coefficient rasters instead.)
 #'
 #' @param fit Output of `fit_metalog_linear()`.
 #' @param q Vector of probabilities in (0,1).
+#' @return Numeric vector of quantiles, one per element of `q`.
 #' @family distributions
 #' @export
 quantile_metalog_linear <- function(fit, q) {
@@ -351,8 +399,8 @@ quantile_metalog_linear_fallback <- function(fit, infeasible, full_probs, full_v
 #' Resolve a property's distribution family from its own percentile skew
 #'
 #' Computed directly from this row's own l/r/h (no spatial/AOI aggregation in a tabular
-#' context). Deliberately narrow - never resolves to `"metalog"` (that stays an explicit config
-#' choice), matching the reference's own documented restriction.
+#' context) as the skew proxy `((h - r) - (r - l)) / (h - l)`. Deliberately narrow: never
+#' resolves to `"metalog"` (that stays an explicit config choice).
 #'
 #' @param l,r,h Low/representative/high values.
 #' @param bounds Optional `c(lower, upper)`; when supplied, always resolves
@@ -377,7 +425,13 @@ resolve_property_family <- function(l, r, h, bounds = NULL, skew_threshold = 0.1
 #' Fit a distribution to a low/representative/high percentile triplet
 #'
 #' The single dispatcher `extract_property_parameters()` (`core-montecarlo.R`)
-#' calls to turn a SSURGO `_l/_r/_h` triplet into a family-appropriate fit.
+#' calls to turn a SSURGO `_l/_r/_h` triplet into a family-appropriate fit. A
+#' zero-width interval (`l == h`, e.g. an exact `(0, 0, 0)` rock-fragment triplet) is
+#' returned as a degenerate triangular fit (`min = mode = max = r`) whatever family was
+#' requested. `"normal"`, `"beta"`, and `"triangular"` fits do not pass through `l`/`h`
+#' at `lh_probs` (see [fit_normal_triplet()], [fit_beta_mle_newton()],
+#' [quantile_triangular()]); `"linear_cdf"` and `"metalog"` do. Pair the result with
+#' [quantile_from_fit()] to evaluate quantiles.
 #'
 #' @param l,r,h Low/representative/high values.
 #' @param family One of `"triangular"`, `"uniform"`, `"normal"`,
@@ -452,8 +506,10 @@ fit_percentile_triplet <- function(l, r, h, family,
 
 #' Evaluate the quantile function of a fitted percentile-triplet distribution
 #'
-#' Replaces the old `transform_to_distribution()` design: a thin dispatcher
-#' from `family` to the matching `quantile_*()` function.
+#' A thin dispatcher from `family` to the matching `quantile_*()` function
+#' (lognormal is `exp()` of the Normal quantile on the log scale; beta is rescaled
+#' from `[0,1]` to `[lower, upper]`; an infeasible metalog falls back to the
+#' piecewise-linear CDF).
 #'
 #' @param u Vector of probabilities (e.g. correlated uniform draws).
 #' @param family One of `fit_percentile_triplet()`'s resolved families.
@@ -562,8 +618,8 @@ validate_fit_parameters <- function(family, fit) {
 #' `clay`/`sand`/`silt` name positions 1/2/3 of the sequential binary
 #' partition (position 1 vs positions 2 and 3, then 2 vs 3) - which real
 #' property occupies which position is entirely up to the caller (see the
-#' file header comment above); the names are historical, not an identity
-#' requirement.
+#' file header comment above); the argument names denote positional roles, not an
+#' identity requirement.
 #' @param clay,sand,silt Numeric vectors, same units (e.g. percent), same length.
 #' @return A 2-column matrix (`z1`, `z2`).
 #' @family distributions
@@ -598,10 +654,10 @@ ilr_inverse <- function(z1, z2, total = 100) {
 #' draw (renormalizes the 3 draws to sum to 100 - the standard
 #' compositional-data "closure" operation, which is what induces the correct
 #' negative cross-fraction correlation, not an assumption), ILR-transforms,
-#' and takes the empirical mean/covariance. A cheaper closed-form delta-method
-#' shortcut was tried upstream and REJECTED: it underestimates the true
-#' covariance by 5-10x once per-fraction CV exceeds ~30% (common near
-#' boundary fractions) - do not substitute it for this Monte Carlo version.
+#' and takes the empirical mean/covariance. Monte Carlo is used instead of a
+#' closed-form delta-method approximation because the delta method underestimates the
+#' true covariance by 5-10x once per-fraction CV exceeds ~30% (common near boundary
+#' fractions). Consumes the global RNG (no seed argument).
 #'
 #' @param low_clay,rep_clay,high_clay,low_sand,rep_sand,high_sand,low_silt,rep_silt,high_silt
 #'   Low/representative/high values for each fraction.
@@ -630,7 +686,8 @@ estimate_ilr_moments_mc <- function(low_clay, rep_clay, high_clay,
 #' Draw posterior composition samples from a fused/fitted ILR-space (mu, Sigma)
 #'
 #' Guaranteed (by construction, via `ilr_inverse()`) to sum to `total` and
-#' stay within `[0, total]` for every draw.
+#' stay within `[0, total]` for every draw. Consumes the global RNG. Used by
+#' `fuse_texture_group_from_triplets()` in `core-fusion.R`.
 #'
 #' @param mu Length-2 mean vector.
 #' @param Sigma 2x2 covariance matrix.
@@ -718,12 +775,13 @@ validate_correlation_matrix <- function(corr_matrix, properties) {
 
 #' Estimate a correlation matrix robustly from data, with grouped and global fallbacks
 #'
-#' `Hmisc::rcorr()` per group when the group has enough
-#' complete observations, else falling back; forces symmetry; repairs
-#' non-positive-definite matrices via `Matrix::nearPD()`. When `group_var` is
-#' supplied, each qualifying group's empirical matrix is combined into a
-#' single size-weighted average, so stratification information is folded into the
-#' one correlation matrix used for the whole run.
+#' Computes `Hmisc::rcorr()` Pearson correlations per group when the group has
+#' more than `min_group_n` complete observations, else falls back; forces symmetry;
+#' repairs non-positive-definite matrices via `Matrix::nearPD()` (this function has its
+#' own `chol()`/`nearPD()` repair and does not call
+#' `ensure_positive_definite_matrix()`). When `group_var` is supplied, each qualifying
+#' group's matrix is combined into a single size-weighted average, so stratification
+#' information is folded into the one correlation matrix used for the whole run.
 #'
 #' @param data A data frame of numeric property columns (one row per
 #'   horizon), optionally with a grouping column named by `group_var`.
@@ -734,30 +792,27 @@ validate_correlation_matrix <- function(corr_matrix, properties) {
 #'   the identity matrix over the numeric columns found in `data`.
 #' @param group_fallback_matrices Optional named list of correlation
 #'   matrices, keyed by `group_var` value, used in place of dropping a group
-#'   that fails to meet `min_group_n` (today's default behavior when this is
-#'   `NULL`). A substituted group contributes to the same sample-size-weighted
+#'   that fails to meet `min_group_n` (when this is `NULL`, such a group is
+#'   dropped). A substituted group contributes to the same sample-size-weighted
 #'   combination as successfully-estimated groups, with nominal weight
-#'   `n_obs = min_group_n` (these matrices carry no real sample-size
-#'   metadata, so `min_group_n` - the same bar local data must already clear
-#'   to stand alone - is used as a legible, already-plumbed-through stand-in;
-#'   any single successful empirical group already outweighs one substituted
-#'   group, and multiple dominate further). A group with no empirical result
-#'   AND no matching entry here is still dropped, exactly as before.
+#'   `n_obs = min_group_n` (these matrices carry no sample-size metadata, so
+#'   `min_group_n` is used as a stand-in weight; any single successful empirical
+#'   group outweighs one substituted group). A group with no empirical result
+#'   AND no matching entry here is dropped.
 #' @param global_fallback_method Label for the final-tier `method` when
 #'   `global_fallback` is used because no group (empirical or substituted)
-#'   and no pooled fit succeeded. Defaults to `"global_fallback"` (today's
-#'   exact string); callers supplying a non-identity `global_fallback` (e.g.
-#'   a KSSL-derived prior) should override this so the returned `method`
-#'   honestly distinguishes "genuinely uninformative" from "a real borrowed
-#'   prior."
+#'   and no pooled fit succeeded. Defaults to `"global_fallback"`; callers
+#'   supplying a non-identity `global_fallback` (e.g. a KSSL-derived prior)
+#'   override this so the returned `method` distinguishes "genuinely
+#'   uninformative" from "a real borrowed prior" (the engine passes
+#'   `"kssl_global_fallback"`).
 #' @return `list(matrix=, method=, n_obs=)`. `method` is one of
 #'   `"empirical_grouped"`, `"kssl_fallback_grouped"`,
-#'   `"empirical_grouped_kssl_blended"`, `"empirical_pooled"`, or
-#'   `global_fallback_method`'s value (`"global_fallback"` by default). The
-#'   two `kssl_*`-named values are generic outcomes of any
-#'   `group_fallback_matrices` use, not KSSL-specific logic in this function
-#'   - named for the fallback source this function was built to support
-#'   (`core-correlations.R`).
+#'   `"empirical_grouped_kssl_blended"` (grouped path; `n_obs` is then the
+#'   per-group weight vector), `"empirical_pooled"` (`n_obs` is the number of complete
+#'   rows), or `global_fallback_method`'s value (`"global_fallback"` by default;
+#'   `n_obs = 0`). The two `kssl_*`-named values are generic outcomes of any
+#'   `group_fallback_matrices` use, not KSSL-specific logic in this function.
 #' @keywords internal
 estimate_correlation_matrix_robust <- function(data, group_var = NULL, min_group_n = 5,
                                                 global_fallback = NULL,
@@ -920,7 +975,9 @@ resolve_composition_groups <- function(properties, config) {
 #' `properties` vector - non-group properties are copied through unchanged,
 #' group members are filled from the inverse-ILR output (guaranteed
 #' sum-to-`total` and in-bounds for every realization by construction), and
-#' the pseudo-properties are dropped.
+#' the pseudo-properties are dropped. `total` is fixed at 100. A horizon whose ILR
+#' draws are `NA` (its texture triplet was not fully finite, so no ILR parameters were
+#' fitted) yields `NA` for every member in every realization.
 #'
 #' @param simulation_results A `[horizon, property, realization]` array
 #'   dimnamed over `sim_properties`.
@@ -973,24 +1030,26 @@ restore_composition_properties <- function(simulation_results, sim_properties, p
 
 
 # ============================================================================
-# merged from core-distributions.R (P1 file reorg)
 # ============================================================================
 
 #' @title Flexible Percentile-Based Distribution Sampling
 #'
-#' @description Consolidates several "simulate a distribution from summary
-#'   percentiles" approaches (a piecewise-linear inverse-CDF, a monotonic-spline
+#' @description Several "simulate a distribution from summary percentiles"
+#'   approaches (a piecewise-linear inverse-CDF, a monotonic-spline
 #'   inverse-CDF, a KDE/truncated-normal approach, and beta/normal parametric
-#'   fits) behind a single `method` argument, for arbitrary percentile counts
-#'   (not just SSURGO's low/rep/high triplet). Complements
-#'   `R/core-distributions.R`'s `fit_percentile_triplet()`/
-#'   `quantile_from_fit()`, which is the production Monte Carlo engine's
-#'   fixed 3-point fitter.
+#'   fits) behind a single `method` argument of `simulate_from_percentiles()`, for
+#'   arbitrary percentile counts (not just SSURGO's low/rep/high triplet). Complements
+#'   `fit_percentile_triplet()`/`quantile_from_fit()` (section 1 of this file), which
+#'   are the Monte Carlo engine's fixed 3-point fitter/evaluator. Only
+#'   `compare_percentile_methods()` is exported; the other functions here are
+#'   internal (`simulate_from_percentiles()`, `extract_percentile_pairs()`, the
+#'   `sim_*()` samplers, `compute_summary_statistics()`,
+#'   `validate_percentile_methods_synthetic()`).
 #'
-#'   `method = "metalog"` is not provided here: it would need the `rmetalog`
-#'   package, which the package avoids. A dependency-free closed-form metalog fitter
-#'   (`fit_metalog_linear()`/`quantile_metalog_linear()`) that doesn't need
-#'   it.
+#'   `method = "metalog"` is not provided here (it would need the `rmetalog`
+#'   package, which soilSIM does not depend on); the dependency-free metalog fitter
+#'   `fit_metalog_linear()`/`quantile_metalog_linear()` covers that need for the
+#'   fixed-triplet case.
 #' @name percentile_sampling
 NULL
 
@@ -1027,6 +1086,9 @@ extract_percentile_pairs <- function(quantile_df, percentile_cols) {
 }
 
 #' Piecewise-linear inverse-CDF sampler (nonparametric, exact at knots, clamped tails)
+#' @param probs,values Matching sorted percentile probabilities (0-1) and values.
+#' @param n Number of draws.
+#' @return Numeric vector of `n` draws.
 #' @keywords internal
 sim_linear_cdf <- function(probs, values, n) {
   inv_cdf <- stats::approxfun(x = probs, y = values, method = "linear", rule = 2)
@@ -1084,8 +1146,11 @@ sim_linear_cdf_batch <- function(probs, values_mat, n) {
 
 #' Monotonic-spline inverse-CDF sampler (smoother than linear, still exact at knots)
 #'
+#' @param probs,values Matching sorted percentile probabilities (0-1) and values.
+#' @param n Number of draws.
 #' @param bounds Optional length-2 vector giving the value at prob 0 and prob 1.
 #'   If NULL, extends the observed value range by 5% on each side.
+#' @return Numeric vector of `n` draws.
 #' @keywords internal
 sim_spline <- function(probs, values, n, bounds = NULL) {
   if (is.null(bounds)) {
@@ -1106,8 +1171,11 @@ sim_spline <- function(probs, values, n, bounds = NULL) {
 #' KDE sampler: seeds truncated-normal draws around each percentile, then
 #' resamples from their kernel density estimate
 #'
+#' @param probs,values Matching sorted percentile probabilities (0-1) and values.
+#' @param n Number of draws.
 #' @param sample_size Number of truncated-normal draws used to build the KDE
 #'   (higher = smoother density estimate, at more compute cost).
+#' @return Numeric vector of `n` draws. Requires the `truncnorm` package.
 #' @keywords internal
 sim_kde <- function(probs, values, n, sample_size = 10000) {
   if (!requireNamespace("truncnorm", quietly = TRUE)) {
@@ -1140,7 +1208,11 @@ sim_kde <- function(probs, values, n, sample_size = 10000) {
 }
 
 #' Beta distribution sampler (fits a Beta distribution to percentiles rescaled to the unit interval)
+#' @param probs,values Matching sorted percentile probabilities (0-1) and values
+#'   (at least 3 values).
+#' @param n Number of draws.
 #' @param bounds Length-2 vector of (lower, upper) support bounds. Required.
+#' @return Numeric vector of `n` draws. Requires the `fitdistrplus` package.
 #' @keywords internal
 sim_beta <- function(probs, values, n, bounds) {
   if (!requireNamespace("fitdistrplus", quietly = TRUE)) {
@@ -1163,6 +1235,10 @@ sim_beta <- function(probs, values, n, bounds) {
 }
 
 #' Normal distribution sampler (P50 as mean; SD from the widest available percentile pair)
+#' @param probs,values Matching sorted percentile probabilities (0-1) and values;
+#'   must include probability 0.5 and at least two other interior percentiles.
+#' @param n Number of draws.
+#' @return Numeric vector of `n` draws.
 #' @keywords internal
 sim_normal <- function(probs, values, n) {
   if (length(values) < 3) {
@@ -1229,10 +1305,11 @@ simulate_from_percentiles <- function(quantile_df,
 
 #' Build a piecewise-linear inverse-CDF sampler from percentile columns
 #'
-#' Backwards-compatible wrapper around `simulate_from_percentiles(..., method
-#' = "linear_cdf")`.
+#' Thin wrapper around `simulate_from_percentiles(..., method = "linear_cdf")`
+#' (no callers inside the package).
 #'
 #' @inheritParams simulate_from_percentiles
+#' @return A numeric vector of `n` simulated values.
 #' @keywords internal
 generate_inverse_cdf_distribution <- function(quantile_df,
                                               percentile_cols = c("P0","P5","P50","P95","P100"),

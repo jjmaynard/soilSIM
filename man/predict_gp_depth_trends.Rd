@@ -11,17 +11,20 @@ predict_gp_depth_trends(
 )
 }
 \arguments{
-\item{gp_model_info}{GP model information from fit_individual_gp_model()}
+\item{gp_model_info}{Leaf model from \code{\link[=fit_individual_gp_model]{fit_individual_gp_model()}} (\code{result$model}), i.e. a list with
+\code{gp_model} and \code{depth_scaling}}
 
 \item{new_depths}{Vector of depths for prediction}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Vector of predictions
+Numeric vector of fitted means (\code{Y_hat}, no uncertainty) of length \code{length(new_depths)};
+all \code{NA} when \code{gp_model_info} is invalid or prediction fails. Depths are rescaled with the
+model's stored \code{depth_scaling} and clamped to the training range.
 }
 \description{
-Predict GP Depth Trends
+Predicts a fitted GP depth-trend model at new depths.
 }
 \seealso{
 Other gp-modeling: 
@@ -33,10 +36,10 @@ Other gp-modeling:
 \code{\link{extract_depth_length_scale}()},
 \code{\link{fit_depth_gp_models}()},
 \code{\link{fit_individual_gp_model}()},
-\code{\link{fit_local_gp_model_single}()},
 \code{\link{predict.soilSIM_gp_models}()},
 \code{\link{prepare_nrcs_training_data}()},
 \code{\link{select_optimal_grouping}()},
-\code{\link{validate_gp_models}()}
+\code{\link{validate_gp_models}()},
+\code{\link{validate_joint_correlation_structure}()}
 }
 \concept{gp-modeling}

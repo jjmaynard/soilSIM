@@ -9,14 +9,20 @@ validate_parameters(parameters, parameter_specs, strict_mode = TRUE)
 \arguments{
 \item{parameters}{Parameter list to validate}
 
-\item{parameter_specs}{Parameter specifications}
+\item{parameter_specs}{Named list of specifications, keyed by parameter name}
 
-\item{strict_mode}{Whether to use strict validation}
+\item{strict_mode}{If \code{TRUE}, out-of-range values and too-long parameters are errors;
+otherwise they are warnings. Type, choices, required and \code{min_length} violations are always
+errors.}
 }
 \value{
-Validation results
+List with \code{valid} (logical), \code{errors}, \code{warnings} (character vectors) and
+\code{corrected_parameters} (currently identical to \code{parameters}).
 }
 \description{
-Validates input parameters for workflow functions.
+Validates a named parameter list against a specification list. Each spec may contain
+\code{required}, \code{type} (\code{"character"}, \code{"numeric"}, \code{"integer"}, \code{"logical"}, \code{"list"}; other
+values are accepted as valid), \code{range} (\code{c(min, max)}, numeric only), \code{choices}, \code{min_length}
+and \code{max_length}. Absent (\code{NULL} or zero-length) parameters are skipped unless \code{required}.
 }
 \keyword{internal}

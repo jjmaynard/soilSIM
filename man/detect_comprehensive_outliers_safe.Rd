@@ -11,13 +11,18 @@ detect_comprehensive_outliers_safe(data, properties, config, verbose = FALSE)
 
 \item{properties}{Character vector of properties to check.}
 
-\item{config}{Analysis configuration.}
+\item{config}{Analysis configuration (reads \code{minimum_observations} from the top level only).}
 
 \item{verbose}{Logical; provide detailed progress messages.}
 }
 \value{
-\code{list(property_outliers=, summary=)}.
+\code{list(property_outliers=, summary=)}; \code{property_outliers[[prop]]} is
+\code{list(n_outliers, outlier_rate, total_observations)} and \code{summary} is
+\code{list(total_outliers, properties_analyzed)}.
 }
 \description{
-Safe Outlier Detection
+Lightweight outlier step used when \code{use_enhanced_chain = FALSE}: IQR method only (threshold 1.5),
+applied to the finite values of each property with at least \code{config$minimum_observations} (flat key,
+default 10) values.
 }
+\keyword{internal}

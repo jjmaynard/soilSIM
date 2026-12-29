@@ -18,3 +18,4 @@ at least one non-realistic trend), \code{overall_compliance}.
 Aggregates the nested property -> group -> \code{\link[=assess_trend_realism]{assess_trend_realism()}}
 results into an overall violation count and compliance rate.
 }
+\keyword{internal}

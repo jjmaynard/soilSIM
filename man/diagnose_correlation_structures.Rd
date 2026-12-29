@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_correlation_structures}
 \alias{diagnose_correlation_structures}
-\title{Validate Correlation Structures}
+\title{Diagnose Correlation Structures}
 \usage{
 diagnose_correlation_structures(
   correlation_matrices,
@@ -12,18 +12,25 @@ diagnose_correlation_structures(
 )
 }
 \arguments{
-\item{correlation_matrices}{Correlation matrices from correlation_structure module}
+\item{correlation_matrices}{List of correlation matrices; a \code{global_correlation_matrix} entry enables the
+preservation check, every matrix entry is checked for quality and Cholesky decomposition.}
 
-\item{simulation_data}{Final simulation data}
+\item{simulation_data}{Final simulation data (long data frame with \code{cokey}, \code{simulation_number},
+\code{hzdept_r}).}
 
-\item{config}{Correlation validation configuration}
+\item{config}{Correlation configuration; \code{NULL} uses \code{default_config("correlation")} (the full default
+configuration). Optional keys: \code{matrix_criteria}, \code{preservation_criteria}, \code{depth_criteria},
+\code{cholesky_criteria}.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Correlation validation results
+List with \code{matrix_quality}, \code{preservation}, \code{depth_specific}, \code{cholesky}, \code{data_quality} (and the
+empty scaffold slots \code{preservation_assessment}, \code{depth_specific_validation}, \code{cholesky_validation}).
 }
 \description{
-Validate Correlation Structures
+Runs four guarded checks: matrix quality, preservation of the correlation structure in the simulated
+data, within-depth-bin correlations, and Cholesky decomposability. Step results are stored under
+\code{matrix_quality}, \code{preservation}, \code{depth_specific} and \code{cholesky}.
 }
 \keyword{internal}

@@ -4,17 +4,20 @@
 \alias{percentile_sampling}
 \title{Flexible Percentile-Based Distribution Sampling}
 \description{
-Consolidates several "simulate a distribution from summary
-percentiles" approaches (a piecewise-linear inverse-CDF, a monotonic-spline
+Several "simulate a distribution from summary percentiles"
+approaches (a piecewise-linear inverse-CDF, a monotonic-spline
 inverse-CDF, a KDE/truncated-normal approach, and beta/normal parametric
-fits) behind a single \code{method} argument, for arbitrary percentile counts
-(not just SSURGO's low/rep/high triplet). Complements
-\code{R/core-distributions.R}'s \code{fit_percentile_triplet()}/
-\code{quantile_from_fit()}, which is the production Monte Carlo engine's
-fixed 3-point fitter.
+fits) behind a single \code{method} argument of \code{simulate_from_percentiles()}, for
+arbitrary percentile counts (not just SSURGO's low/rep/high triplet). Complements
+\code{fit_percentile_triplet()}/\code{quantile_from_fit()} (section 1 of this file), which
+are the Monte Carlo engine's fixed 3-point fitter/evaluator. Only
+\code{compare_percentile_methods()} is exported; the other functions here are
+internal (\code{simulate_from_percentiles()}, \code{extract_percentile_pairs()}, the
+\verb{sim_*()} samplers, \code{compute_summary_statistics()},
+\code{validate_percentile_methods_synthetic()}).
 
-\code{method = "metalog"} is not provided here: it would need the \code{rmetalog}
-package, which the package avoids. A dependency-free closed-form metalog fitter
-(\code{fit_metalog_linear()}/\code{quantile_metalog_linear()}) that doesn't need
-it.
+\code{method = "metalog"} is not provided here (it would need the \code{rmetalog}
+package, which soilSIM does not depend on); the dependency-free metalog fitter
+\code{fit_metalog_linear()}/\code{quantile_metalog_linear()} covers that need for the
+fixed-triplet case.
 }

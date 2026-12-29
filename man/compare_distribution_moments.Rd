@@ -21,3 +21,4 @@ List with \code{mean_difference}, \code{variance_difference} (relative),
 Compares \code{simulated_values}' mean/variance against a reference sample
 drawn from the fitted distribution.
 }
+\keyword{internal}

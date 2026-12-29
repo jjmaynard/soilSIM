@@ -7,13 +7,15 @@
 identify_numeric_soil_properties(data)
 }
 \arguments{
-\item{data}{Input data}
+\item{data}{Input data frame.}
 }
 \value{
-Vector of numeric soil property column names
+Character vector of numeric soil-property column names.
 }
 \description{
-Identify numeric soil properties in data using improved logic
+Finds numeric columns whose names end in \verb{_r} (SSURGO representative values). Sixteen well-known
+properties (texture, bulk density, pH, CEC, organic matter, rock fragments, water content, AWC, Ksat,
+EC, SAR, ESP) are listed first when present, followed by the remaining \verb{_r} columns in column order.
 }
 \seealso{
 Other statistics: 

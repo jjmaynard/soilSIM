@@ -36,7 +36,7 @@ save_step <- function(label, path, expr) {
 ssurgo_amador <- save_step(
   "ssurgo_amador",
   file.path(extdata_dir, "ssurgo_amador.rds"),
-  download_and_prepare_ssurgo(
+  fetch_ssurgo_data(
     aoi_wkt = amador_wkt,
     properties = c("sandtotal", "claytotal", "silttotal", "dbovendry", "ph1to1h2o",
                    "cec7", "om", "wthirdbar", "wfifteenbar"),
@@ -46,7 +46,7 @@ ssurgo_amador <- save_step(
 )
 
 # ---------------------------------------------------------------------------
-# 2. A real mukey for the Amador-area AOI, and get_aws_data_by_mukey() for it
+# 2. A real mukey for the Amador-area AOI, and fetch_ssurgo_aws_data() for it
 #    (vignette 2's raw input)
 # ---------------------------------------------------------------------------
 mukey_info <- tryCatch(
@@ -64,12 +64,12 @@ depth_sim_mukey_data <- if (!is.na(real_mukey)) {
   save_step(
     "depth_sim_mukey_data",
     file.path(extdata_dir, "depth_sim_mukey_data.rds"),
-    list(mukey = real_mukey, data = get_aws_data_by_mukey(real_mukey))
+    list(mukey = real_mukey, data = fetch_ssurgo_aws_data(real_mukey))
   )
 } else NULL
 
 # ---------------------------------------------------------------------------
-# 3. Full simulate_profile_depths_by_mukey() result for that real mukey
+# 3. Full simulate_profile_depths() result for that real mukey
 #    (vignette 2's demonstration output - this function always live-fetches
 #    internally, both SDA and OSD, so its final output is cached rather than
 #    re-run at vignette build time)
@@ -78,7 +78,7 @@ if (!is.na(real_mukey)) {
   save_step(
     "depth_sim_profiles_amador",
     file.path(extdata_dir, "depth_sim_profiles_amador.rds"),
-    simulate_profile_depths_by_mukey(real_mukey, n_simulations = 25, seed = 123)
+    simulate_profile_depths(real_mukey, n_simulations = 25, seed = 123)
   )
 }
 
@@ -109,7 +109,7 @@ if (!is.null(ssurgo_amador)) {
     aws_result <- save_step(
       "aws_rosetta_example",
       file.path(extdata_dir, "aws_rosetta_example.rds"),
-      list(input = rosetta_input, result = calculate_aws_df(rosetta_input))
+      list(input = rosetta_input, result = compute_aws(rosetta_input))
     )
   } else {
     cat("No complete ROSETTA input rows available - skipping AWS example.\n")
@@ -127,7 +127,7 @@ aoi <- terra::project(aoi, "epsg:5070")
 # live SSURGO/SOLUS data itself being unchanged between runs.
 VIGNETTE_SEED <- 20260903L
 
-# property_to_sim_column() (R/ssurgo-simulation.R) only recognizes a fixed set of short
+# property_to_sim_column() (R/adapter-ssurgo-simulate.R) only recognizes a fixed set of short
 # property-id codes (clay/sand/silt/ph/bulk_density/soc/cec/rock_fragments) for the SSURGO
 # prior side - "claytotal" (the SSURGO/SOLUS long-form name, correct for solus_variable) isn't
 # one of them and errors here.
@@ -225,7 +225,7 @@ pp_posteriors <- save_step(
   file.path(extdata_dir, "perpixel_posteriors_salinas.rds"),
   {
     # One SSURGO simulation for all pp_solus properties x all pp_windows (was a
-    # run_stage1_fusion() loop that re-ran the full simulation once per property x window).
+    # run_fusion() loop that re-ran the full simulation once per property x window).
     pp_configs <- stats::setNames(
       lapply(names(pp_solus), function(nm) list(id = nm, solus_variable = pp_solus[[nm]], dist = "auto")),
       names(pp_solus)

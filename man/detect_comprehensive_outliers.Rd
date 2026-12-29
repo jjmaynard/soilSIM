@@ -7,17 +7,26 @@
 detect_comprehensive_outliers(data, properties, config)
 }
 \arguments{
-\item{data}{Input data}
+\item{data}{Input data frame.}
 
-\item{properties}{Properties to analyze}
+\item{properties}{Character vector of properties to analyze.}
 
-\item{config}{Configuration}
+\item{config}{Analysis configuration, flat or nested. Keys read (defaults): \code{minimum_observations} (10),
+\code{outlier_methods} (\code{c("iqr","zscore","modified_zscore")}), \code{outlier_thresholds}
+(\code{list(iqr = 1.5, zscore = 3, modified_zscore = 3.5)}), \code{detect_multivariate_outliers} (\code{TRUE}),
+\code{mahalanobis_alpha} (0.975).}
 }
 \value{
-outlier analysis results
+\code{list(property_outliers, multivariate_outliers, summary)}. \code{property_outliers[[prop]][[method]]} is
+\code{list(outliers, n_outliers, outlier_rate)}, where \code{outliers} is a logical vector aligned with the rows of
+\code{data}. \code{multivariate_outliers} is \code{list(outliers, n_outliers, method, threshold)}. \code{summary} is
+\code{list(total_outliers, property_outlier_counts, multivariate_outlier_count)}; \code{total_outliers} adds the
+per-property maximum over methods to the multivariate count.
 }
 \description{
-Detect Comprehensive Outliers
+Enhanced outlier step: runs every method in \code{outlier_methods} on each property with at least
+\code{minimum_observations} non-missing values, and, when at least two properties are supplied and
+\code{detect_multivariate_outliers} is on, a Mahalanobis-distance multivariate check.
 }
 \seealso{
 Other statistics: 

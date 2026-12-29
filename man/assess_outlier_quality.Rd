@@ -13,6 +13,8 @@ assess_outlier_quality(outlier_analysis)
 List with \code{quality_score}, \code{total_outliers}, \code{outlier_rate}.
 }
 \description{
-Real score based on the overall outlier rate implied by
-\code{\link[=detect_comprehensive_outliers]{detect_comprehensive_outliers()}}'s \code{summary}/\code{property_outliers} shape.
+Score \code{max(0, 1 - outlier_rate)}, where the rate is the overall outlier count implied by
+\code{\link[=detect_comprehensive_outliers]{detect_comprehensive_outliers()}}'s \code{summary} divided by the number of observations in its
+\code{property_outliers}.
 }
+\keyword{internal}

@@ -4,10 +4,16 @@
 #'   distribution with a likelihood (e.g. an SSURGO-derived prior against
 #'   field-measured data).
 #'
-#'   These are standalone building blocks. The raster fusion pipeline in
-#'   `core-fusion.R` supplies the equivalent primitives used in the
-#'   production SSURGO x SOLUS100 workflow; the tabular Monte Carlo pipeline
-#'   in `core-montecarlo.R` does not call these functions directly.
+#'   These are pure-math building blocks with no dependence on any data
+#'   source. They are vectorized, so the raster-native fusion pipeline later
+#'   in this file (see `?raster_fusion`) applies them unchanged to
+#'   `terra::SpatRaster` inputs. The tabular Monte Carlo pipeline reaches
+#'   them through exactly one bridge: `fuse_observed_data_into_priors()`
+#'   (and its helper `fuse_one_property_prior()`) in `core-montecarlo.R`,
+#'   which fuses observed data into per-horizon priors via `fuse_property()`,
+#'   `fuse_normal_normal()`, `fuse_beta()`, the `convert_*()` helpers, and
+#'   `fuse_texture_group_from_triplets()`. Nothing in this section calls
+#'   back into `core-montecarlo.R`.
 #'
 #'   Three tiers, in increasing order of generality/cost:
 #'   1. `fuse_normal_normal()` - exact, closed-form, Normal-only.
@@ -41,7 +47,7 @@ NULL
 #'   length as the prior args).
 #' @return `list(mu = posterior mean, sigma = posterior sd)`.
 #'
-#' @details Invariants (see `tests/testthat/test-bayesian-updating.R`):
+#' @details Invariants (see `tests/testthat/test-core-fusion.R`):
 #'   posterior `sigma <= min(prior_sigma, lik_sigma)`; posterior `mu` is
 #'   bounded between `prior_mu` and `lik_mu`; symmetric under swapping
 #'   `(prior_mu, prior_sigma)` <-> `(lik_mu, lik_sigma)`.
@@ -215,56 +221,50 @@ fuse_distribution <- function(prior_params, lik_params, family = c("normal", "be
 #' @param n Number of posterior samples to draw.
 #' @param winsorize_probs Optional length-2 vector `c(lower, upper)` (e.g. `c(0.01, 0.99)`). When
 #'   supplied, each side's sample is independently clipped to its OWN `quantile()` range at these
-#'   probabilities before the `stats::density(bw = "nrd0")` call. `NULL` (default) preserves this
-#'   function's original behavior exactly.
+#'   probabilities before the `stats::density(bw = "nrd0")` call. `NULL` (default) applies no
+#'   clipping.
 #' @param posterior_probs Optional numeric vector of probabilities (0-1) at which to report
-#'   posterior percentiles (e.g. `c(0.05, 0.5, 0.95)`). `NULL` (default) preserves this function's
-#'   original return shape EXACTLY - a plain numeric vector of `n` posterior samples - so every
-#'   existing caller (`fuse_property()`, `R/core-montecarlo.R`'s `fuse_observed_data_into_priors()`,
-#'   this file's own tests) is completely unaffected. When supplied, the return shape changes to
-#'   the richer list described below (see `@return`); see `@section Grid-based percentiles` for why
-#'   this is the primary use case for `posterior_probs`, not `quantile()` on the resampled vector.
+#'   posterior percentiles (e.g. `c(0.05, 0.5, 0.95)`). `NULL` (default) returns a plain numeric
+#'   vector of `n` posterior samples, which is the shape every scalar caller (`fuse_property()`,
+#'   `core-montecarlo.R`'s `fuse_observed_data_into_priors()`) uses. When supplied, the return
+#'   value is the richer list described in `@return`; see the "Grid-based percentiles" section for
+#'   why percentiles are read off the discretized posterior rather than from `quantile()` on the
+#'   resampled vector.
 #' @return When `posterior_probs` is `NULL` (default): a numeric vector of `n` samples drawn from
-#'   the posterior distribution (unchanged from this function's original contract). When
-#'   `posterior_probs` is supplied: a list with -
+#'   the posterior distribution. When `posterior_probs` is supplied: a list with -
 #'   - `samples`: the same `n`-length resampled vector as the `NULL` case (still available for
 #'     callers that want actual posterior draws, e.g. downstream Monte Carlo propagation).
 #'   - `mean`, `var`: the posterior mean/variance computed EXACTLY from the discretized
 #'     `posterior_prob`/`value_grid` distribution (`sum(value_grid * posterior_prob)` and its
 #'     variance analogue) - zero resampling noise, strictly at least as accurate as `mean(samples)`/
 #'     `var(samples)` for any `n`.
-#'   - `percentiles`: a named numeric vector (names `"P5"`, `"P50"`, ... matching `posterior_probs`),
-#'     read directly off `cumsum(posterior_prob)` - also zero resampling noise, accurate to within
-#'     `grid_resolution`.
+#'   - `percentiles`: a named numeric vector (names `paste0("P", round(posterior_probs * 100))`,
+#'     e.g. `"P5"`, `"P50"`), read directly off `cumsum(posterior_prob)` - also zero resampling
+#'     noise, accurate to within `grid_resolution`.
 #'   - `value_grid`, `posterior_prob`: the underlying discretized distribution itself, for callers
 #'     that want to compute something these three summaries don't cover.
 #'
 #' @section Grid-based percentiles have zero resampling noise:
-#' This function already computes the FULL discretized posterior distribution
-#' (`posterior_prob` over `value_grid`) before its final step, which historically only existed to
-#' hand back a plain vector (`sample(value_grid, size = n, prob = posterior_prob, replace = TRUE)`).
-#' Reading percentiles/moments directly off `posterior_prob`'s cumulative distribution - finding
-#' where `cumsum(posterior_prob)` crosses each target probability - is exact relative to
-#' `grid_resolution` and has no resampling noise at all, unlike `quantile(samples, probs = ...)`
-#' would have. No amount of increasing `n` improves on reading percentiles directly off an
-#' already-fully-known discrete distribution, so this is `posterior_probs`' primary computation
-#' path, not a convenience wrapper around the resampled `samples` vector.
+#' This function computes the FULL discretized posterior distribution (`posterior_prob` over
+#' `value_grid`) before its final `sample(value_grid, size = n, prob = posterior_prob,
+#' replace = TRUE)` step. Reading percentiles/moments directly off `posterior_prob`'s cumulative
+#' distribution - finding where `cumsum(posterior_prob)` crosses each target probability - is exact
+#' relative to `grid_resolution` and has no resampling noise at all, unlike
+#' `quantile(samples, probs = ...)`. No amount of increasing `n` improves on reading percentiles
+#' directly off an already-fully-known discrete distribution, so this is `posterior_probs`' primary
+#' computation path, not a convenience wrapper around the resampled `samples` vector.
 #'
 #' @section Known limitation (raw-draws fusion vs. percentile-reconstruction fusion):
-#' A dedicated adversarial test found that for
-#' a skewed prior fused against a weak/wide likelihood, `soilSIM`'s `prior_fusion_method =
-#' "raw_draws"` route (a genuine empirical resample as the prior side) can produce a fused posterior
-#' mean measurably *less* close to the prior population's true mean than the default
-#' percentile-reconstruction route, in a way that first looked like a bandwidth-selection bug. Task
-#' P3.1's follow-up investigation ruled that out directly (forcing both routes onto the exact same
-#' `stats::density()` bandwidth left the gap essentially unchanged) and traced the real mechanism to
-#' `R/core-distributions.R`'s `sim_linear_cdf_batch()`: reconstructing a distribution from only 5
-#' percentile knots is an inherent information-loss approximation for skewed shapes (confirmed
-#' method-agnostic - `linear_cdf`/`spline`/`kde` reconstruction all show a comparable P75-P95
-#' overshoot on the same synthetic scenario), not a defect in this function or in raw_draws. See
-#' that task's write-up for the full investigation; `winsorize_probs` remains available below as a
-#' harmless, independently-useful safety net for genuine extreme-outlier inputs, not as a fix for
-#' this finding (there was nothing here to fix).
+#' For a skewed prior fused against a weak/wide likelihood, the raster pipeline's
+#' `prior_fusion_method = "raw_draws"` route (a genuine empirical resample as the prior side) can
+#' produce a fused posterior mean measurably *less* close to the prior population's true mean than
+#' the default percentile-reconstruction route. This is not a bandwidth-selection problem (forcing
+#' both routes onto the same `stats::density()` bandwidth leaves the gap essentially unchanged); it
+#' comes from `core-distributions.R`'s `sim_linear_cdf_batch()`: reconstructing a distribution from
+#' only 5 percentile knots is an inherent information-loss approximation for skewed shapes (all of
+#' `linear_cdf`/`spline`/`kde` reconstruction show a comparable P75-P95 overshoot on the same
+#' synthetic scenario), not a defect in this function or in raw_draws. `winsorize_probs` remains
+#' available as a safety net for genuine extreme-outlier inputs, not as a fix for this behavior.
 #' @family bayesian-fusion
 #' @export
 update_prior <- function(prior_distribution, likelihood_distribution, grid_range = NULL,
@@ -350,11 +350,13 @@ fuse_bivariate_normal <- function(mu1, Sigma1, mu2, Sigma2) {
 #' Fuse two full clay/sand/silt low-rep-high triplets jointly via ILR fusion
 #'
 #' Wraps `core-distributions.R`'s `estimate_ilr_moments_mc()` (once per side) +
-#' `fuse_bivariate_normal()` + `sample_ilr_posterior()` for future joint
-#' texture-prior updating. Independent per-fraction fusion (e.g. three
-#' separate `fuse_beta()` calls) measurably breaks sum-to-100 (documented
-#' upstream: up to 10.5 percentage points on realistic synthetic data) -
-#' this is why the fusion happens jointly, in ILR space, instead.
+#' `fuse_bivariate_normal()` + `sample_ilr_posterior()` for joint
+#' texture-prior updating; `core-montecarlo.R`'s `fuse_observed_data_into_priors()`
+#' calls it once per horizon. Independent per-fraction fusion (e.g. three
+#' separate `fuse_beta()` calls) measurably breaks sum-to-100 (up to 10.5
+#' percentage points on realistic synthetic data) - this is why the fusion
+#' happens jointly, in ILR space, instead. Internal: reach it with
+#' `soilSIM:::fuse_texture_group_from_triplets()`.
 #'
 #' @param prior_triplets,lik_triplets Named list with elements `clay`,
 #'   `sand`, `silt`, each a length-3 numeric vector `c(low, rep, high)`. These
@@ -398,20 +400,29 @@ fuse_texture_group_from_triplets <- function(prior_triplets, lik_triplets, z_pri
 # Tabular dispatch entry point
 # ==============================================================================
 
-#' Fuse a prior and likelihood belief distribution, dispatching by input shape
+#' Fuse a prior and likelihood belief distribution (S3 generic)
 #'
-#' Unlike the raster-native reference (`fuse_adaptive()`), which dispatches
-#' between the general and closed-form routes by AOI cell count - a concept
-#' with no tabular analogue - this dispatches on the SHAPE of `prior`/
-#' `likelihood`: atomic numeric vectors (raw samples) route to the fully
-#' general `update_prior()`; named lists of family-native parameters
-#' route to the closed-form `fuse_distribution()`. This removes the "which
-#' heuristic" ambiguity entirely, since the caller's input shape already
-#' determines which route applies.
+#' `fuse_property()` is an S3 generic that dispatches on the CLASS of `prior`:
+#' \itemize{
+#'   \item a plain numeric vector or plain list goes to `fuse_property.default()`
+#'     (scalar/vector fusion, documented below);
+#'   \item a list tagged by [new_percentile_rasters()] goes to
+#'     `fuse_property.percentile_rasters()` (raster-native fusion, forwarding to the
+#'     internal `fuse_property_adaptive()`).
+#' }
+#'
+#' The default method dispatches on the SHAPE of `prior`/`likelihood`, unlike the
+#' raster-native reference (`fuse_adaptive()`), which dispatches between the general and
+#' closed-form routes by AOI cell count - a concept with no tabular analogue: atomic numeric
+#' vectors (raw samples) route to the fully general `update_prior()`; named lists of
+#' family-native parameters route to the closed-form `fuse_distribution()`. This removes the
+#' "which heuristic" ambiguity entirely, since the caller's input shape already determines which
+#' route applies.
 #'
 #' @param prior,likelihood Either numeric vectors of raw samples (both sides
 #'   must be vectors), or named lists of family-native parameters matching
-#'   `family` (both sides must be lists).
+#'   `family` (both sides must be lists). For the raster method, `new_percentile_rasters()`
+#'   lists of percentile-value `SpatRaster`s.
 #' @param family Required when `prior`/`likelihood` are parameter lists; one
 #'   of `"normal"`, `"beta"`, `"gamma"`. Ignored (and inferred as "general")
 #'   when `prior`/`likelihood` are raw-sample vectors.
@@ -422,12 +433,15 @@ fuse_texture_group_from_triplets <- function(prior_triplets, lik_triplets, z_pri
 #'   silently overriding it.
 #' @param n_samples,grid_resolution Passed to `update_prior()` for the
 #'   general route.
-#' @return For the general route: a numeric vector of posterior samples
-#'   (`update_prior()`'s native output). For the closed-form route: the
+#' @return For the default method's general route: a numeric vector of posterior samples
+#'   (`update_prior()`'s native output). For its closed-form route: the
 #'   family-native posterior parameter list (`fuse_distribution()`'s native output).
 #'   These are NOT the same shape - documented deliberately rather than
 #'   forced into a fake-uniform contract, since the caller already knows
-#'   which shape it's passing in and therefore which shape it gets back.
+#'   which shape it's passing in and therefore which shape it gets back. For the
+#'   `percentile_rasters` method: the list returned by `fuse_property_adaptive()`
+#'   (`posterior`, `route`, `route_detail`, `n_fallback_cells`, `dist`, `dist_source`,
+#'   `skew_proxy`).
 #' @family bayesian-fusion
 #' @export
 fuse_property <- function(prior, likelihood, ...) UseMethod("fuse_property")
@@ -493,7 +507,6 @@ fuse_property.percentile_rasters <- function(prior, likelihood, prior_probs, lik
 
 
 # ============================================================================
-# merged from core-fusion.R (P1 file reorg)
 # ============================================================================
 
 #' @title Raster-Native Bayesian Fusion (Prior x Likelihood, per Cell)
@@ -502,24 +515,28 @@ fuse_property.percentile_rasters <- function(prior, likelihood, prior_probs, lik
 #'   (e.g. an SSURGO-derived percentile raster set) with a likelihood (e.g.
 #'   an independent percentile raster set from another source), across a
 #'   whole `terra::SpatRaster` AOI at once. This is the raster-native
-#'   counterpart of `R/core-fusion.R`.
+#'   counterpart of the scalar toolkit at the top of this file (`?bayesian_updating`).
 #'
-#'   Uses `core-fusion.R`'s scalar/vector fusion functions
-#'   directly - `fuse_normal_normal()`,
-#'   `fuse_beta()`, `fuse_gamma()`, `convert_moments_to_gamma()`/`convert_moments_to_beta()`/
-#'   `convert_beta_to_moments()`/`convert_gamma_to_moments()`, `convert_normal_to_lognormal()`/
-#'   `convert_lognormal_to_normal()`, `update_prior()`, and
-#'   `R/core-distributions.R`'s `estimate_ilr_moments_mc()`/`ilr_inverse()`, plus
-#'   `fuse_bivariate_normal()` - are all pure elementwise arithmetic, so they
-#'   work unchanged on `SpatRaster` inputs.
+#'   The scalar/vector fusion functions - `fuse_normal_normal()`, `fuse_beta()`,
+#'   `fuse_gamma()`, `convert_moments_to_gamma()`/`convert_moments_to_beta()`/
+#'   `convert_beta_to_moments()`/`convert_gamma_to_moments()`,
+#'   `convert_normal_to_lognormal()`/`convert_lognormal_to_normal()` - are pure
+#'   elementwise arithmetic, so the closed-form routes apply them unchanged to
+#'   `SpatRaster` inputs. `update_prior()` (the grid-KDE update) is called once per cell by the
+#'   general route, and the texture group route reuses
+#'   `R/core-distributions.R`'s `ilr_forward()`/`ilr_inverse()` with a vectorized 2x2 version of
+#'   `fuse_bivariate_normal()`.
 #'
 #' @section Entry points:
-#' `run_fusion()`/`run_fusion_group()` are the top-level
+#' `run_fusion()`/`run_fusion_group()`/`run_fusion_multiproperty()` are the top-level
 #' orchestrators, wiring the fetch-and-cache layer (`R/cache.R`,
-#' `R/adapter-ssurgo-simulate.R`, `R/adapter-solus.R`) to the fusion core.
-#' `fuse_property_adaptive()` is the lower-level entry point for callers
+#' `R/adapter-ssurgo-simulate.R`, `R/adapter-solus.R`) to the fusion core. They are internal
+#' (`@keywords internal`, not exported): call them as `soilSIM:::run_fusion()` etc.
+#' `fuse_property_adaptive()` (also internal) is the lower-level entry point for callers
 #' who already have their own pre-fetched `prior_value_rasters`/
-#' `lik_value_rasters` and want to skip the fetch-and-cache wrapper.
+#' `lik_value_rasters` and want to skip the fetch-and-cache wrapper; the exported route to it is
+#' `fuse_property()` on a [new_percentile_rasters()] list. `fuse_adaptive()` (exported) fuses one
+#' normal/beta/gamma family directly.
 #'
 #' @section Configuration:
 #' `group_members()`/`fuse_property_adaptive()` take a per-call config
@@ -535,8 +552,8 @@ NULL
 
 #' Method-of-moments Gamma fit from a list of percentile-value rasters
 #'
-#' Thin raster wrapper around the existing scalar `convert_moments_to_gamma()`
-#' (`core-fusion.R`) - the mean/variance computation is the only
+#' Thin raster wrapper around the scalar `convert_moments_to_gamma()` - the
+#' mean/variance computation (population variance across the percentile layers) is the only
 #' genuinely raster-specific part (combining a *list* of rasters via `Reduce()`).
 #' @param value_rasters List of percentile-value SpatRasters.
 #' @return `list(shape = SpatRaster, rate = SpatRaster)`.
@@ -572,21 +589,25 @@ percentile_interior <- function(probs) {
   list(idx = idx, probs = probs[idx])
 }
 
-#' Re-express one side's percentile-value rasters onto the other side's
+#' Align two sides' percentile-value rasters onto one shared probability grid
+#'
+#' Re-expresses one side's percentile-value rasters onto the other side's
 #' probability grid when they differ (e.g. one source's 5th/95th percentiles
-#' vs another's 2.5th/97.5th) - every fusion route below fits both sides
+#' vs another's 2.5th/97.5th). Every fusion route fits both sides
 #' using ONE shared `probs` vector, so passing mismatched probabilities
 #' through unchanged would silently mis-fit whichever side's actual
 #' percentiles don't match the assumed labels.
 #'
-#' Uses `quantile_linear_cdf_raster()` to reinterpolate the wider-ranging
-#' side onto the narrower side's exact probabilities (the narrower side is
-#' always safely interpolatable FROM the wider one, never the reverse,
-#' since `quantile_linear_cdf_raster()` requires the target probability to
-#' fall within the source's own range).
+#' The side whose probabilities span the NARROWER range (`diff(range(probs))`) supplies the
+#' target probabilities; the other side is reinterpolated onto them with the internal
+#' `quantile_linear_cdf_raster()` (the narrower side is always safely interpolatable FROM the
+#' wider one, never the reverse, since `quantile_linear_cdf_raster()` requires the target
+#' probability to fall within the source's own range). When the two probability vectors are
+#' `identical()`, both sides are returned unchanged.
 #' @param prior_value_rasters,lik_value_rasters Lists of percentile-value SpatRasters.
 #' @param prior_probs,lik_probs Matching probability vectors.
-#' @return `list(prior_value_rasters=, lik_value_rasters=, probs=)`.
+#' @return `list(prior_value_rasters=, lik_value_rasters=, probs=)`. A reinterpolated side is
+#'   returned as an unnamed list in `probs` order.
 #' @family raster-fusion
 #' @export
 align_percentile_probs <- function(prior_value_rasters, prior_probs, lik_value_rasters, lik_probs) {
@@ -665,17 +686,18 @@ closed_form_percentiles_raster <- function(param1, param2, qfun, posterior_probs
 #' broadcasts the result onto every cell sharing that mukey via one vectorized categorical lookup
 #' (`terra::subst()`) - not a per-cell computation, unlike `fuse_general_kde()`'s raw_draws branch
 #' (which needs a per-cell `density()` call and so is meaningfully slower). Verified cheap
-#': at 100,172 synthetic cells and 150
+#' at 100,172 synthetic cells and 150
 #' unique mukeys, the whole precompute+broadcast pipeline measured ~0.18s total - negligible next
 #' to the existing family-specific fit costs it complements (beta's Newton-Raphson fit alone
 #' measured ~20s at the same cell count), because cost here scales with mukey CARDINALITY, not
 #' cell count.
 #'
 #' @param mukey_raster Categorical mukey SpatRaster, aligned to the target grid.
-#' @param mukey_draws A `lookup_mukey_draws()` result - named list keyed by mukey (character), each
+#' @param mukey_draws A `lookup_mukey_draws()` result (internal, `R/adapter-ssurgo-simulate.R`) -
+#'   named list keyed by mukey (character), each
 #'   element a numeric vector of real simulated draws for that mukey.
-#' @param family One of "normal", "beta", "gamma", "lognormal". `"lognormal"` (added
-#') fits `mu`/`sigma` directly from
+#' @param family One of "normal", "beta", "gamma", "lognormal". `"lognormal"` fits `mu`/`sigma`
+#'   directly from
 #'   `log(draws)` - the same LOG-SPACE parameterization `fuse_lognormal_adaptive()`'s large-AOI
 #'   branch already uses internally (`convert_normal_to_lognormal()`'s output shape), so the merge
 #'   there is a drop-in replacement of the percentile-triplet-derived log-space fit, not a new
@@ -807,10 +829,13 @@ mukey_draws_percentiles_raster <- function(mukey_raster, mukey_draws, probs) {
 #'   whose mukey has no draws entry fall back to the percentile-based fit for that cell only, same
 #'   convention as `fuse_general_kde()`'s raw_draws branch. The LIKELIHOOD (SOLUS) side is
 #'   unaffected either way - no raw-draws equivalent exists for it. `NULL` (default) for either
-#'   parameter preserves the original percentile-only behavior exactly.
-#' @return `list(posterior=, route_detail=, n_fallback_cells=)`. `posterior` carries a new
-#'   `percentiles` field (named list of `SpatRaster`s) alongside the existing family-native
-#'   parameters.
+#'   parameter uses the percentile-only fit.
+#' @return `list(posterior=, route_detail=, n_fallback_cells=)`. `posterior` holds the
+#'   family-native parameters (`mu`/`sigma`; `alpha`/`beta` on the bounds-scaled `[0, 1]` space;
+#'   `shape`/`rate`) plus `percentiles` (named list of `SpatRaster`s, `"P<pct>"` per
+#'   `posterior_probs` entry, in raw units). `route_detail` is `NULL` for `"normal"`, otherwise a
+#'   `SpatRaster` of 1 (native same-family fusion) / 0 (per-cell Normal-moment fallback), and
+#'   `n_fallback_cells` counts the 0 cells.
 #' @keywords internal
 fuse_closed_form <- function(prior_value_rasters, lik_value_rasters, percentile_probs, family, bounds,
                               posterior_probs = NULL, mukey_raster = NULL, mukey_draws = NULL) {
@@ -978,8 +1003,8 @@ FUSE_POSTERIOR_DEFAULT_PROBS <- c(0.01, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95
 #' @param grid_resolution Passed to `update_prior()`. `NULL` (the caller-facing default from
 #'   `fuse_adaptive()`) resolves to [FUSE_GENERAL_KDE_DEFAULT_GRID_RESOLUTION], not
 #'   `update_prior()`'s own standalone default of `0.01` - see that constant's docs for why.
-#' @param mukey_raster,mukey_draws Optional - opts into `prior_fusion_method = "raw_draws"` (see
-#'). `mukey_raster` must already be
+#' @param mukey_raster,mukey_draws Optional - opts into `prior_fusion_method = "raw_draws"`
+#'   (see `run_fusion()`'s "Fusion fidelity" section). `mukey_raster` must already be
 #'   aligned to the same grid as `prior_value_rasters`/`lik_value_rasters` (nearest-neighbor
 #'   resampled, since it's categorical - bilinear would fabricate nonsensical mukey codes).
 #'   `mukey_draws` is a `lookup_mukey_draws()` result. When both are supplied, the PRIOR side's
@@ -988,16 +1013,22 @@ FUSE_POSTERIOR_DEFAULT_PROBS <- c(0.01, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95
 #'   percentile-reconstructed approximation - a genuine fidelity improvement, not just a speed one,
 #'   since the real draws carry information the 5-percentile summary lost. The LIKELIHOOD (SOLUS)
 #'   side is unaffected either way, since it has no raw-draws equivalent (see that function's own
-#'   docs). `NULL` (default) for either parameter preserves the original percentile-reconstruction
-#'   behavior for the prior side exactly - bit-identical output to before this parameter existed.
+#'   docs). `NULL` (default) for either parameter uses the percentile-reconstruction route for the
+#'   prior side.
 #' @param posterior_probs Numeric vector of probabilities (0-1) at which to report posterior
 #'   percentiles, computed via `update_prior()`'s grid-based exact percentile machinery (see
 #'   that function's docs). `NULL` (default) resolves to [FUSE_POSTERIOR_DEFAULT_PROBS] - unlike
-#'   `update_prior()`'s own `NULL` default (which means "no percentiles, preserve the original
-#'   plain-vector return"), this is an internal orchestration parameter with no external
+#'   `update_prior()`'s own `NULL` default (which means "no percentiles, return a plain
+#'   sample vector"), this is an internal orchestration parameter with no external
 #'   plain-vector consumers, so its `NULL` means "use the standard rich default" instead. Also used
-#'   to compute `mu`/`sigma` (via the exact grid-based mean/var, not `mean()`/`var()` on a resampled
-#'   vector - a strictly more accurate replacement for the previous computation, at no extra cost).
+#'   to compute `mu`/`sigma` (from the exact grid-based mean/var, not `mean()`/`var()` on a
+#'   resampled vector).
+#' @return `list(posterior = , route_detail = NULL, n_fallback_cells = 0)`. `posterior` holds the
+#'   requested family's parameter rasters (`mu`/`sigma`; `alpha`/`beta` on the bounds-scaled
+#'   `[0, 1]` space; `shape`/`rate`), moment-matched from the grid-exact posterior mean/variance,
+#'   plus `percentiles` (named list of `SpatRaster`s, `"P<pct>"` per `posterior_probs` entry).
+#'   Cells that fail (too many NA percentile values, or an `update_prior()` error) are `NA`
+#'   rather than aborting the raster.
 #' @keywords internal
 fuse_general_kde <- function(prior_value_rasters, lik_value_rasters, percentile_probs,
                               family, bounds, n_samples, grid_resolution,
@@ -1188,11 +1219,12 @@ fuse_general_kde <- function(prior_value_rasters, lik_value_rasters, percentile_
 #'   standalone default of `0.01`.
 #' @param verbose If TRUE (default), print the chosen route and why.
 #' @param mukey_raster,mukey_draws Optional - opts into `prior_fusion_method = "raw_draws"` on
-#'   whichever route runs (`fuse_general_kde()` for the general route -;
-#'   `fuse_closed_form()` for the closed-form route -, added at negligible cost since
-#'   that route's raw_draws fit is a per-mukey precompute + `terra::subst()` broadcast, not a
-#'   per-cell computation - see `mukey_draws_closed_form_fit_raster()`'s docs). `NULL` (default)
-#'   preserves original behavior exactly on both routes.
+#'   whichever route runs (`fuse_general_kde()` for the general route; `fuse_closed_form()` for
+#'   the closed-form route, at negligible cost since that route's raw_draws fit is a per-mukey
+#'   precompute + `terra::subst()` broadcast, not a per-cell computation - see
+#'   `mukey_draws_closed_form_fit_raster()`'s docs). `mukey_raster` is a categorical mukey
+#'   `SpatRaster` on the same grid as the value rasters; `mukey_draws` is a `lookup_mukey_draws()`
+#'   result. `NULL` (default) uses the percentile-only prior on both routes.
 #' @param posterior_probs Passed through to whichever route runs (`fuse_general_kde()` for the
 #'   general route, `fuse_closed_form()` for the closed-form route - see [FUSE_POSTERIOR_DEFAULT_PROBS]).
 #'   `NULL` (default) resolves to the same rich default on both routes. The general route computes
@@ -1204,10 +1236,11 @@ fuse_general_kde <- function(prior_value_rasters, lik_value_rasters, percentile_
 #'   - `posterior`: family-native parameter list (`mu`/`sigma` for "normal",
 #'     `alpha`/`beta` for "beta", `shape`/`rate` for "gamma") - always this
 #'     shape regardless of which route ran. Also carries `percentiles`: a named list of
-#'     `SpatRaster`s (`"P01"`..`"P99"` by default), one per `posterior_probs` entry, on both
+#'     `SpatRaster`s (`"P1"`, `"P5"`, `"P10"`, ..., `"P99"` by default - names are
+#'     `paste0("P", round(p * 100))`, not zero-padded), one per `posterior_probs` entry, on both
 #'     routes.
-#'   - `route`: one of `"bayesian_update_general"`, `"closed_form_normal"`,
-#'     `"closed_form_beta"`, `"closed_form_gamma"`.
+#'   - `route`: one of `"bayesian_update_general"` (at or below `threshold_cells`),
+#'     `"closed_form_normal"`, `"closed_form_beta"`, `"closed_form_gamma"`.
 #'   - `route_detail`: for `family %in% c("beta","gamma")` on the
 #'     closed-form route, a `SpatRaster` of 1 (native same-family fusion) /
 #'     0 (per-cell fallback). `NULL` for "normal" and for the general route.
@@ -1273,7 +1306,23 @@ fuse_adaptive <- function(prior_value_rasters, lik_value_rasters, percentile_pro
 
 #' Lognormal adapter for `fuse_property_adaptive()`: size-adaptive general/closed-form route on
 #' log-transformed values.
+#'
+#' Small AOI (`ncell <= threshold_cells`): `fuse_adaptive(family = "normal", threshold_cells = Inf)`
+#' on the raw values (the general KDE route makes no distributional assumption, so it needs no
+#' log-space detour). Large AOI: both sides are fit Normal, moved to log space with
+#' `convert_normal_to_lognormal()`, fused with `fuse_normal_normal()`, and moment-matched back with
+#' `convert_lognormal_to_normal()`.
 #' @keywords internal
+#' @param prior_value_rasters,lik_value_rasters Lists of percentile-value SpatRasters.
+#' @param prior_probs,lik_probs Probability vectors matching each side's value-raster list (already
+#'   aligned to one shared vector by `fuse_property_adaptive()`).
+#' @param ncell AOI cell count (`terra::ncell()` of the first prior layer).
+#' @param threshold_cells AOI cell count at or below which the small-AOI general branch runs.
+#' @param n_samples,grid_resolution,verbose Small-AOI branch only; passed to `fuse_adaptive()`.
+#' @return `list(posterior = , route = , route_detail = NULL, n_fallback_cells = 0)`. `route` is
+#'   `"closed_form_lognormal"` on the large-AOI branch, or `fuse_adaptive()`'s route name
+#'   (`"bayesian_update_general"`) on the small-AOI branch. `posterior` is `list(mu, sigma,
+#'   percentiles)` in raw space.
 #' @param posterior_probs Numeric probabilities (0-1) at which to report posterior percentiles.
 #'   `NULL` (default) resolves to [FUSE_POSTERIOR_DEFAULT_PROBS]. Small-AOI branch: forwarded to
 #'   `fuse_adaptive()`'s general route unchanged (see that function's docs). Large-AOI closed-form
@@ -1282,8 +1331,8 @@ fuse_adaptive <- function(prior_value_rasters, lik_value_rasters, percentile_pro
 #'   lognormal family than deriving percentiles from the raw-space Normal-moment approximation
 #'   (`posterior$mu`/`sigma`) would be.
 #' @param mukey_raster,mukey_draws Optional raw-draws inputs (see `fuse_adaptive()`'s docs). Small-AOI
-#'   branch: forwarded to `fuse_adaptive()`'s general route unchanged. Large-AOI closed-form branch
-#'   Raw-draws inputs: each mukey's real draws are fit
+#'   branch: forwarded to `fuse_adaptive()`'s general route unchanged. Large-AOI closed-form branch:
+#'   each mukey's real draws are fit
 #'   directly in log-space (`mukey_draws_closed_form_fit_raster(..., family = "lognormal")`) and
 #'   merged over the percentile-triplet-derived log-space fit wherever a mukey has draws coverage -
 #'   the same merge pattern used for normal/beta/gamma on the closed-form route.
@@ -1335,10 +1384,9 @@ fuse_lognormal_adaptive <- function(prior_value_rasters, prior_probs, lik_value_
 #' Q(p)^2 dp - mean^2`).
 #'
 #' @section Known limitation:
-#' This is new glue code with no prior validated version (unlike the rest of
-#' this file's math, which was validated against `fitdistrplus`/
-#' closed-form references) - spot-check against real data before trusting it
-#' in production, per the original source bundle's own caveat.
+#' This quadrature glue has not been validated against an independent reference (unlike the
+#' rest of this file's math, which is checked against `fitdistrplus`/closed-form references) -
+#' spot-check against real data before trusting it in production.
 #'
 #' Uses `quantile_metalog_linear_raster()` (valid for any `p` in `(0,1)`)
 #' rather than the `_with_fallback()` wrapper for the quadrature itself:
@@ -1353,7 +1401,9 @@ fuse_lognormal_adaptive <- function(prior_value_rasters, prior_probs, lik_value_
 #'   `check_metalog_feasibility_raster()`'s arguments/output for this `fit`.
 #' @param full_value_rasters,full_probs The FULL percentile set (including
 #'   p=0/p=1 if available) - used only for the infeasible-cell Normal fallback.
-#' @param p_grid Probability grid for the quadrature.
+#' @param p_grid Probability grid for the quadrature (default `seq(0.001, 0.999, by = 0.005)`).
+#' @return `list(mu = SpatRaster, sigma = SpatRaster)` - the metalog's mean/sd, or the Normal
+#'   fallback's `mu`/`sigma` in infeasible cells.
 #' @keywords internal
 metalog_moments_raster <- function(fit, infeasible_r, full_value_rasters, full_probs, bounds, boundedness,
                                     p_grid = seq(0.001, 0.999, by = 0.005)) {
@@ -1379,6 +1429,14 @@ metalog_moments_raster <- function(fit, infeasible_r, full_value_rasters, full_p
 #' Metalog adapter for `fuse_property_adaptive()`: closed-form route via metalog-fitted
 #' Normal-equivalent moments, used regardless of AOI size.
 #' @keywords internal
+#' @param prior_value_rasters,lik_value_rasters Lists of percentile-value SpatRasters (the FULL
+#'   set, including p=0/p=1 if present; only the interior percentiles are used for the metalog fit).
+#' @param prior_probs,lik_probs Probability vectors matching each side's value-raster list.
+#' @param property_config List with `bounds` and optionally `boundedness` (default `"b"`).
+#' @param verbose If TRUE (default), print the chosen route.
+#' @return `list(posterior = , route = "closed_form_metalog_adapter", route_detail = list(prior_infeasible
+#'   = , lik_infeasible = ), n_fallback_cells = )`. `posterior` is `list(mu, sigma, percentiles)`;
+#'   `n_fallback_cells` counts cells infeasible on either side.
 #' @param posterior_probs Numeric probabilities (0-1) at which to report posterior percentiles.
 #'   `NULL` (default) resolves to [FUSE_POSTERIOR_DEFAULT_PROBS]. Computed via
 #'   `qnorm_percentiles_raster()` on the final fused `(mu, sigma)` - this route already reduces
@@ -1391,9 +1449,8 @@ metalog_moments_raster <- function(fit, infeasible_r, full_value_rasters, full_p
 #'   `fuse_closed_form()`'s normal/beta/gamma/lognormal routes (its fit is an exact linear
 #'   interpolation through fixed percentile knots) - the real extension is interpolating through
 #'   each mukey's REAL empirical percentiles (`mukey_draws_percentiles_raster()`) instead of the
-#'   percentile-reconstruction values, wherever a mukey has draws coverage. `NULL` (default, or
-#'   absorbed via `...` if passed positionally-incompatible) preserves the original
-#'   percentile-reconstruction behavior exactly.
+#'   percentile-reconstruction values, wherever a mukey has draws coverage. `NULL` (default) uses the
+#'   percentile-reconstruction values.
 #' @param ... Absorbed and ignored - lets this function sit behind `fuse_property_adaptive()`'s
 #'   `...` passthrough (which also forwards `n_samples`/`grid_resolution` meant for other routes)
 #'   without erroring on arguments this route doesn't use.
@@ -1484,12 +1541,16 @@ resolve_property_dist <- function(property_config, prior_value_rasters, prior_pr
 #' Fuse one property's prior and likelihood, dispatching to the right
 #' family/route automatically from `property_config`.
 #'
-#' The raster-native counterpart of `core-fusion.R`'s `fuse_property()`,
-#' and this toolkit's top-level entry point for non-compositional properties
-#' (see `fuse_texture_group()` for the compositional/texture case) - the
-#' raster analogue of `run_fusion()` minus the SSURGO/SOLUS
-#' fetch-and-cache wrapper (see this file's `@section Deliberately out of
-#' scope:` above).
+#' The raster-native counterpart of the scalar `fuse_property()` (which forwards here for a
+#' [new_percentile_rasters()] input), and this toolkit's top-level fusion entry point for
+#' non-compositional properties (see `fuse_texture_group()` for the compositional/texture case).
+#' It is `run_fusion()` minus the SSURGO/SOLUS fetch-and-cache wrapper. Internal: call it as
+#' `soilSIM:::fuse_property_adaptive()`, or through `fuse_property()`.
+#'
+#' Steps: `align_percentile_probs()` reconciles the two sides' probability vectors,
+#' `resolve_property_dist()` resolves `dist = "auto"`, then the family dispatches to
+#' `fuse_adaptive()` (`"normal"`/`"beta"`/`"gamma"`), `fuse_lognormal_adaptive()` (`"lognormal"`),
+#' or `fuse_metalog_adapter()` (`"metalog"`); any other `dist` is an error.
 #'
 #' @param prior_value_rasters,lik_value_rasters Named lists of percentile-value SpatRasters.
 #' @param prior_probs,lik_probs Matching probability vectors (reconciled via
@@ -1550,13 +1611,11 @@ fuse_property_adaptive <- function(prior_value_rasters, prior_probs,
 
 #' Look up a compositional group's member property ids, in configured order
 #'
-#' Reuses soilSIM's own `config$monte_carlo$composition_groups` convention
-#' (see `R/core-distributions.R`'s `resolve_composition_groups()`) rather than
-#' the original source bundle's separate `PROPERTIES`/`config.R` global
-#' registry - order is trusted from the config, not hardcoded to literal
-#' "clay"/"sand"/"silt" names, exactly like the already-ported
-#' `fuse_texture_group_from_triplets()` (`core-fusion.R`) already
-#' documents ("positional-role placeholders... not an identity requirement").
+#' Reads soilSIM's own `config$monte_carlo$composition_groups` convention
+#' (see `R/core-distributions.R`'s `resolve_composition_groups()`) - order is
+#' trusted from the config, not hardcoded to literal "clay"/"sand"/"silt" names,
+#' exactly like `fuse_texture_group_from_triplets()` documents
+#' ("positional-role placeholders... not an identity requirement").
 #'
 #' @param group Composition group name (e.g. `"texture"`).
 #' @param composition_groups A `config$monte_carlo$composition_groups`-shaped
@@ -1611,12 +1670,12 @@ group_members <- function(group, composition_groups) {
 #'   chunk failed with "cannot allocate vector of size 4.5 Gb". Sub-chunking
 #'   here, in cell order, doesn't change the RNG stream order (still
 #'   cell-major) so results are unaffected.
-#' @param mukey_prior_texture_samples Optional - opts into `prior_fusion_method = "raw_draws"`
-#'. A named list, keyed by mukey (as
+#' @param mukey_prior_texture_samples Optional - opts into `prior_fusion_method = "raw_draws"`.
+#'   A named list, keyed by mukey (as
 #'   character), each element an `n_mc x 3` matrix (columns `clay_total`/`sand_total`/
 #'   `silt_total`) of real joint texture draws for that mukey - see
 #'   `lookup_mukey_texture_draws()`. When supplied, `row_mat`'s last column must be the per-cell
-#'   mukey code. `NULL` (default) preserves original behavior exactly.
+#'   mukey code. `NULL` (default) uses the percentile-reconstruction path.
 #' @return A `nrow(row_mat) x 5` matrix, columns `mu1, mu2, S11, S12, S22`.
 #' @keywords internal
 fuse_texture_group_batch <- function(row_mat, clay_id, sand_id, silt_id, prior_z, lik_z, n_mc = 2000,
@@ -1853,13 +1912,16 @@ texture_group_percentiles_raster <- function(ilr_mu_r, ilr_Sigma_r, posterior_pr
   list(clay = fraction_percentiles(0), sand = fraction_percentiles(np), silt = fraction_percentiles(2 * np))
 }
 
-#' Fuse a compositional group's members JOINTLY via ILR fusion
-#' (`R/core-distributions.R`'s `estimate_ilr_moments_mc()`/`ilr_inverse()`,
-#' `R/core-fusion.R`'s `fuse_bivariate_normal()`), rather than
+#' Fuse a compositional group JOINTLY via ILR fusion (raster-native)
+#'
+#' Fuses a compositional group's members jointly via ILR fusion
+#' (a vectorized version of `R/core-distributions.R`'s `estimate_ilr_moments_mc()` moment
+#' estimation and `fuse_bivariate_normal()`'s algebra, with `ilr_forward()`/`ilr_inverse()`
+#' for the transforms - see `fuse_texture_group_batch_core()`), rather than
 #' independently via `fuse_beta()` per member - independent fusion
 #' measurably breaks sum-to-100 (up to 10.5 percentage points on realistic
-#' synthetic data). The raster counterpart of the
-#' already-ported scalar `fuse_texture_group_from_triplets()`.
+#' synthetic data). The raster counterpart of the scalar
+#' `fuse_texture_group_from_triplets()`.
 #'
 #' @param fetched A list (one entry per group member, in `group_members()`'s
 #'   order) of `list(id=, prior=<named list of ALIGNED percentile-value
@@ -1939,7 +2001,7 @@ fuse_texture_group <- function(fetched, mukey_raster = NULL, mukey_texture_draws
   # same thing for a whole chunk of cells at once via vectorized matrix arithmetic, with the
   # rnorm() draws ordered to consume the RNG stream in EXACTLY the same
   # cell-then-(prior/lik)-then-(clay/sand/silt)-then-mc-draw order the old per-cell loop did,
-  # so results are bit-for-bit identical (see test-raster-fusion.R's regression test), not just
+  # so results are bit-for-bit identical (see test-core-fusion.R's regression test), not just
   # statistically similar. (This guarantee only applies to the default, non-raw_draws path.)
   fun <- function(row_mat) {
     row_mat <- if (is.matrix(row_mat)) row_mat else matrix(row_mat, nrow = 1, dimnames = list(NULL, col_names))
@@ -2027,7 +2089,7 @@ resolve_want_raw_draws <- function(prior_fusion_method, dist) {
 #'
 #' @param prior_values,lik_values Named lists of percentile `SpatRaster`s (a `prior$values` /
 #'   `likelihood$values`-shaped list, as `run_fusion()` etc. hold them).
-#' @param resampling `"down"` (default, matches all prior behavior exactly) resamples the prior
+#' @param resampling `"down"` (default) resamples the prior
 #'   DOWN onto the likelihood's grid via bilinear interpolation - the fused output sits at the
 #'   likelihood's own resolution, which for the SSURGO/SOLUS100 pipeline means SSURGO's finer
 #'   native grid (~30 m) is blurred/averaged into SOLUS100's coarser 100 m cells.
@@ -2075,10 +2137,10 @@ align_prior_likelihood <- function(prior_values, lik_values, resampling = c("dow
 #'   raw-draws fusion path; `NULL` skips it.
 #' @param mukey_raster_native Optional native-grid mukey raster matching `draws` - required for the
 #'   raw-draws path.
-#' @param verbose Passed through to [fuse_property_adaptive()] (default `TRUE`, matching the
-#'   original inline behavior).
+#' @param verbose Passed through to [fuse_property_adaptive()] (default `TRUE`: the route
+#'   message prints).
 #' @param resampling Passed through to [align_prior_likelihood()] - `"down"` (default) resamples
-#'   the SSURGO prior onto SOLUS100's coarser grid (today's behavior); `"up"` instead resamples
+#'   the SSURGO prior onto SOLUS100's coarser grid; `"up"` instead resamples
 #'   SOLUS100 onto SSURGO's finer native grid, preserving SSURGO's map-unit boundary resolution.
 #'   See [align_prior_likelihood()]'s docs for the full discussion.
 #' @return `run_fusion()`'s return list
@@ -2134,49 +2196,57 @@ stage1_fuse_from_prior_solus <- function(property_config, prior, solus,
 
 #' Run Stage 1 Fusion for One Property/Depth over an AOI
 #'
-#' Fetches the (cached) SSURGO prior (`R/adapter-ssurgo-simulate.R`'s `fetch_ssurgo_percentiles()`) and
-#' SOLUS likelihood (`R/adapter-solus.R`'s `fetch_solus_percentiles()`) percentiles, aligns the
-#' SSURGO grid onto the SOLUS grid via `terra::resample()`, then fuses via
-#' `fuse_property_adaptive()`.
+#' Gets the SSURGO prior and SOLUS likelihood percentile lists for one property and depth window,
+#' aligns them onto one grid (`align_prior_likelihood()`), then fuses via
+#' `fuse_property_adaptive()`. Each side is disk-cached (`R/cache.R`; kinds `"ssurgo"` and
+#' `"solus"`). The SSURGO prior is built from `fetch_ssurgo_mukey_raster()` +
+#' `simulate_ssurgo_mapunit_draws()` + `percentiles_from_draws()` (all in
+#' `R/adapter-ssurgo-simulate.R`); the SOLUS likelihood from `fetch_solus_percentiles()`
+#' (`R/adapter-solus.R`).
 #'
 #' Compositional properties (`property_config$composition_group` set) are detected up front and
 #' delegated to `run_fusion_group()` instead, since they must be fetched/fit jointly.
 #'
+#' Internal (not exported): call it as `soilSIM:::run_fusion()`.
+#'
 #' @param aoi_vect A `terra::SpatVector` AOI (projected, e.g. EPSG:5070).
-#' @param property_config A list with `id` (used as `fetch_ssurgo_percentiles()`'s property id and
-#'   as the cache key), `solus_variable` (a `soilDB::fetchSOLUS()`-recognized variable name), and
-#'   `dist`/`bounds`/`boundedness`/`auto_skew_threshold`/`composition_group` as needed by
-#'   `fuse_property_adaptive()`.
+#' @param property_config A list with `id` (used as the cache key, and as the SSURGO property id
+#'   when `solus_variable` is absent), `solus_variable` (a `soilDB::fetchSOLUS()`-recognized
+#'   variable name, also used as the SSURGO property id), and
+#'   `dist`/`bounds`/`boundedness`/`auto_skew_threshold`/`composition_group`/`prior_fusion_method`
+#'   as needed by `fuse_property_adaptive()`.
 #' @param top_depth,bottom_depth Numeric depth bounds in cm.
 #' @param composition_groups,property_configs Only needed when `property_config$composition_group`
 #'   is set - passed through to `run_fusion_group()` (see its docs).
 #' @param parallel,n_cores Passed through to `simulate_ssurgo_mapunit_draws()`'s
-#'   `parallel`/`n_cores` (via `fetch_ssurgo_percentiles()` or `run_fusion_group()`,
-#'   whichever path this call takes) - the SSURGO adapter's per-cokey depth-trend GP fitting is
-#'   this pipeline's dominant cost for AOIs with many cokeys. Default `parallel = FALSE` matches
-#'   prior behavior exactly.
+#'   `parallel`/`n_cores` (directly, or via `run_fusion_group()` when the property belongs to a
+#'   composition group) - the SSURGO adapter's per-cokey depth-trend GP fitting is
+#'   this pipeline's dominant cost for AOIs with many cokeys. Default `parallel = FALSE`.
 #' @param seed Optional integer for opt-in determinism. `NULL` (default) keeps the current
 #'   stochastic behavior. When set, `set.seed(seed)` runs once at the top of this call and `seed`
 #'   is forwarded to `simulate_ssurgo_mapunit_draws()`, so the whole call (SSURGO simulation,
 #'   depth-trend GP fit, and the posterior-sampling fusion step) is reproducible given identical
 #'   upstream SSURGO/SOLUS data. See `simulate_ssurgo_mapunit_draws()`'s `seed` docs for the
 #'   conditional-determinism caveats.
-#' @param resampling `"down"` (default, matches all prior behavior exactly) resamples the SSURGO
+#' @param resampling `"down"` (default) resamples the SSURGO
 #'   prior onto SOLUS100's coarser 100 m grid before fusing. `"up"` instead resamples SOLUS100
 #'   onto SSURGO's finer native grid (nearest-neighbor block replication, not interpolation),
 #'   so the fused output preserves SSURGO's real map-unit boundary resolution instead of blurring
 #'   it away - at the cost of ~(100/native_res)^2 more output cells and no gain in SOLUS100's own
 #'   information content (its real resolving power stays 100 m either way). See
 #'   [align_prior_likelihood()]'s docs for the full discussion.
-#' @return `list(prior=, likelihood=, posterior=, dist=, dist_source=, skew_proxy=, route=,
+#' @return A `soilSIM_fusion` object (a list; `$`-access unchanged, see `new_soilSIM_fusion()`):
+#'   `list(prior=, likelihood=, posterior=, dist=, dist_source=, skew_proxy=, route=,
 #'   route_detail=, n_fallback_cells=)`, or `NULL` if the SSURGO or SOLUS side failed.
-#'   `posterior`'s shape depends on `dist` - see `fuse_property_adaptive()`'s docs. As of
-#', `posterior` also carries a
-#'   `percentiles` field (a named list of `SpatRaster`s, `"P01"`..`"P99"` by default - see
+#'   `posterior`'s shape depends on `dist` - see `fuse_property_adaptive()`'s docs. `posterior`
+#'   also carries a `percentiles` field (a named list of `SpatRaster`s named
+#'   `paste0("P", round(p * 100))`, i.e. `"P1"`, `"P5"`, ..., `"P99"` by default - see
 #'   [FUSE_POSTERIOR_DEFAULT_PROBS]) regardless of `dist`, for every non-compositional property -
-#'   this function doesn't expose its own `posterior_probs` parameter (matching the existing
+#'   this function doesn't expose its own `posterior_probs` parameter (matching the
 #'   convention that `n_samples`/`grid_resolution` also aren't threaded this far down; the
-#'   underlying `fuse_*()` route's own default applies).
+#'   underlying `fuse_*()` route's own default applies). For a compositional property the
+#'   returned object is that member's slice of `run_fusion_group()`'s result (see
+#'   `fuse_texture_group()`), whose `posterior` is `list(value, ilr_mu, ilr_Sigma, percentiles)`.
 #' @section SSURGO simulation scope:
 #' The SSURGO prior simulation is restricted to just this call's own property (plus the full
 #' sand/silt/clay draw for any texture member) via `simulate_ssurgo_mapunit_draws()`'s
@@ -2299,9 +2369,8 @@ run_fusion <- function(aoi_vect, property_config, top_depth, bottom_depth,
 #' @param reference_grid The grid every `fetched` member's prior/likelihood was already aligned
 #'   onto (i.e. `align_prior_likelihood()`'s `reference_grid` from aligning the first member) -
 #'   the mukey raster is aligned onto this same grid, regardless of which side (prior or
-#'   likelihood) it came from. Defaults to `fetched[[1]]$lik[[1]]` for backward compatibility
-#'   with callers that haven't been updated to pass it explicitly (matches the original
-#'   `resampling = "down"`-only behavior).
+#'   likelihood) it came from. Defaults to `fetched[[1]]$lik[[1]]`, i.e. the SOLUS grid of the
+#'   default `resampling = "down"` alignment.
 #' @return `fuse_texture_group()`'s return value - a named list keyed by member id.
 #' @keywords internal
 stage1_fuse_texture_group_from_fetched <- function(fetched, want_raw_draws = FALSE,
@@ -2342,8 +2411,8 @@ stage1_fuse_texture_group_from_fetched <- function(fetched, want_raw_draws = FAL
 #' @param composition_groups A `config$monte_carlo$composition_groups`-shaped list (see
 #'   `group_members()`) giving this group's member ids in order.
 #' @param property_configs A named list, keyed by each member id `composition_groups` lists,
-#'   of per-member config lists (each needs at least `id`/`solus_variable`) - the per-call
-#'   replacement for the original bundle's global `PROPERTIES` registry.
+#'   of per-member config lists (each needs at least `id`/`solus_variable`; `prior_fusion_method`
+#'   is read here too).
 #' @param top_depth,bottom_depth Numeric depth bounds in cm.
 #' @param parallel,n_cores Passed through to `simulate_ssurgo_mapunit_draws()`'s
 #'   `parallel`/`n_cores` for the shared draws computation below (only relevant when at least one
@@ -2362,9 +2431,10 @@ stage1_fuse_texture_group_from_fetched <- function(fetched, want_raw_draws = FAL
 #'   `run_fusion()`'s own dispatch slices this down to the single requested member
 #'   (`group_result[[property_config$id]]`) to keep its own per-property return contract
 #'   consistent regardless of `dist`. `percentiles` is THIS member's own fraction's
-#'   percentiles (a named list of `SpatRaster`s) - see `fuse_texture_group()`'s `@section
-#'   Sum-to-100 caveat`: unlike `value`, these do NOT generally sum to 100 across the group's three
-#'   members.
+#'   percentiles (a named list of `SpatRaster`s) - see `texture_group_percentiles_raster()`'s
+#'   "Sum-to-100 caveat" section: unlike `value`, these do NOT generally sum to 100 across the
+#'   group's three members. The group result is a plain list (not a `soilSIM_fusion` object);
+#'   `run_fusion()` wraps its single-member slice.
 #' @section Higher-fidelity fusion (opt-in):
 #' Set `prior_fusion_method = "raw_draws"` on ANY member's `property_configs` entry to fuse the
 #' whole group against the real joint (clay, sand, silt) Monte Carlo draws instead of independent
@@ -2519,10 +2589,12 @@ run_fusion_group <- function(aoi_vect, group, composition_groups, property_confi
 #' @param resampling Passed through to [align_prior_likelihood()] for every leaf's
 #'   prior/likelihood alignment - `"down"` (default) matches all prior behavior; `"up"`
 #'   preserves SSURGO's native grid instead. See [align_prior_likelihood()]'s docs.
-#' @return A nested named list `result[[config_id]][["<top>-<bottom>"]]`. Each leaf is a
-#'   [run_fusion()] return list (or, for group members, the `texture_ilr`-shaped list from
-#'   [run_fusion_group()]), or `NULL` on that leaf's own failure; the whole call returns
-#'   `NULL` only if the shared simulation itself fails.
+#' @return A nested named list `result[[config_id]][["<top>-<bottom>"]]`. Each leaf is a plain list
+#'   (not a `soilSIM_fusion` object) shaped like [run_fusion()]'s return value (or, for group members,
+#'   the `texture_ilr`-shaped member list from [run_fusion_group()], whose `posterior` is
+#'   `list(value, ilr_mu, ilr_Sigma, percentiles)`), or `NULL` on that leaf's own failure; the whole
+#'   call returns `NULL` only if the shared simulation (or the mukey-raster fetch) fails. With
+#'   `simplify = TRUE` each leaf is `list(percentiles = )`.
 #' @seealso [run_fusion()], [run_fusion_group()], [extract_mukey_joint_ensemble()]
 #' @keywords internal
 run_fusion_multiproperty <- function(aoi_vect, property_configs, depth_windows,
@@ -2731,7 +2803,6 @@ run_fusion_multiproperty <- function(aoi_vect, property_configs, depth_windows,
 
 
 # ============================================================================
-# merged from core-fusion.R (P1 file reorg)
 # ============================================================================
 
 #' @title Per-Pixel Ensemble Re-Marginalization (raster-fusion <-> tabular MC bridge)
@@ -2747,7 +2818,8 @@ run_fusion_multiproperty <- function(aoi_vect, property_configs, depth_windows,
 #'   `observed_data_by_mukey` in `simulate_monte_carlo()`); `remarginalize_ensemble_to_posterior()`
 #'   is the per-pixel transform; `remarginalize_awc()` is the first derived-quantity consumer
 #'   (available water capacity, via `saxton_rawls_raster()` since SOLUS100 has no water-retention
-#'   variable). Nothing here touches either existing pipeline - purely additive.
+#'   variable). Only `remarginalize_ensemble_to_posterior()` and `remarginalize_awc()` are
+#'   exported; the remaining helpers are internal.
 #' @name raster_fusion_bridge
 NULL
 
@@ -2765,18 +2837,17 @@ posterior_percentile_probs <- function(posterior) {
   p
 }
 
-#' Zonal (per-mukey) Reduction of a Fused Posterior Raster - Benchmark Baseline
+#' Zonal (per-mukey) Reduction of a Fused Posterior Raster
 #'
 #' Collapses `run_fusion()`'s per-pixel posterior to one distribution per mukey by taking
 #' `terra::zonal()` means of its percentile layers, in the `low`/`rep`/`high` shape
 #' `fuse_observed_data_into_priors()`'s `observed_data_by_mukey` accepts. **Percentile-based only -
 #' there is deliberately no point-estimate ("mean") path**, which would narrow the fed-back prior
-#' and understate uncertainty (see the design doc's Problem A redraft).
+#' and understate uncertainty.
 #'
-#' Its sole purpose is the A.6 benchmark: the mukey-collapsed comparison arm for
-#' `remarginalize_ensemble_to_posterior()`, run through the *same* tabular Monte Carlo machinery
-#' via `observed_data_by_mukey`. Kept `@keywords internal` until that benchmark says whether the
-#' cheap path is adequate for production (then promote) or not (then delete).
+#' It is the mukey-collapsed comparison arm for `remarginalize_ensemble_to_posterior()` (which
+#' keeps per-pixel marginals), run through the *same* tabular Monte Carlo machinery via
+#' `observed_data_by_mukey`. Internal (`@keywords internal`); no other package code calls it.
 #'
 #' @param posterior A `run_fusion()`-style `list(percentiles = , ...)`.
 #' @param mukey_raster A categorical mukey `terra::SpatRaster` (any grid - resampled to the
@@ -3009,7 +3080,7 @@ remarginalize_ensemble_to_posterior <- function(mukey_ensemble, posterior_by_pro
 #' per (pixel, realization).
 #'
 #' @section Method:
-#' - **`"saxton_rawls"`** (default): `SOLUS100 publishes no water-retention variable`, so `wr_3b`/
+#' - **`"saxton_rawls"`** (default): SOLUS100 publishes no water-retention variable, so `wr_3b`/
 #'   `wr_15b` can never be fused directly. Instead the fusable
 #'   `sand_total`/`silt_total`/`clay_total`/`db` (plus optional `soc`, `rfv`) are re-marginalized
 #'   to their per-pixel fused posteriors, then `saxton_rawls_raster()` derives field capacity /
@@ -3056,7 +3127,7 @@ remarginalize_ensemble_to_posterior <- function(mukey_ensemble, posterior_by_pro
 #' @param restriction_depth Optional single-layer `terra::SpatRaster` of restriction depth in cm -
 #'   typically `fetch_solus_restriction_depth(aoi_vect)`,
 #'   already right-censoring-guarded (cells with no detected restriction are `Inf`, never
-#'   `SOLUS_RESTRICTION_CENSOR_CM` itself). `NULL` (default) preserves today's behavior exactly -
+#'   `SOLUS_RESTRICTION_CENSOR_CM` itself). `NULL` (default) applies no truncation -
 #'   every window contributes its full nominal thickness, regardless of bedrock. When supplied,
 #'   resampled once (bilinear - a continuous depth value, not a category) onto the working grid,
 #'   and each window's contribution is scaled by its **effective** thickness
@@ -3149,6 +3220,18 @@ remarginalize_awc <- function(mukey_ensemble, posterior_by_property_window,
        windows_used = blocks[[1]]$windows_used, n_tiles = length(starts))
 }
 
+#' One-block (whole-grid) AWC core for `remarginalize_awc()`
+#'
+#' Called directly, or once per row-strip when `tile_rows` is set. Re-marginalizes the ensemble to
+#' the posteriors (`summarize = FALSE`), then per depth window derives per-realization AWC
+#' (`saxton_rawls_raster()` or `wr_3b`/`wr_15b`) times thickness, sums over windows, clamps at 0
+#' and summarizes per pixel with `terra::quantile()`.
+#' @param mukey_ensemble,n_out,probs,soc_to_om,restriction_depth As in `remarginalize_awc()`;
+#'   `restriction_depth`, if supplied, is already resampled onto the working grid and `NA` -> `Inf`.
+#' @param pbpw Filtered `posterior_by_property_window` (only the keys the method needs).
+#' @param method `"saxton_rawls"` or `"direct"`.
+#' @return `list(awc_cm = <named P.. SpatRasters>, n_kept =, windows_used =)`.
+#' @noRd
 # One-block (whole-grid) AWC core; called directly, or once per row-strip when tile_rows is set.
 # restriction_depth (S2): NULL (default) = today's unchanged behavior, every window uses its full
 # nominal thickness `th`. Otherwise a single-layer SpatRaster (already resampled onto the working

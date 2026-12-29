@@ -19,13 +19,13 @@ generate_statistical_quality_report_safe(
 \arguments{
 \item{original_data}{Original input data.}
 
-\item{processed_data}{Processed data.}
+\item{processed_data}{Processed data (unused).}
 
 \item{correlation_analysis}{Correlation analysis results.}
 
-\item{distribution_analysis}{Distribution analysis results.}
+\item{distribution_analysis}{Distribution analysis results (unused).}
 
-\item{outlier_analysis}{Outlier analysis results.}
+\item{outlier_analysis}{Outlier analysis results (unused).}
 
 \item{property_statistics}{Property statistics results.}
 
@@ -33,11 +33,14 @@ generate_statistical_quality_report_safe(
 
 \item{data_validation}{Data validation results.}
 
-\item{config}{Analysis configuration.}
+\item{config}{Analysis configuration (unused).}
 }
 \value{
 \code{list(overall_quality_score=, data_quality=, analysis_quality=, validation_summary=, recommendations=)}.
 }
 \description{
-Safe Quality Report Generation
+Lightweight report used when \code{use_enhanced_chain = FALSE}. \code{overall_quality_score} is the input
+data-validation score (default 0.8), \code{missing_data_handled} is a fixed \code{TRUE}, and \code{recommendations}
+is always empty.
 }
+\keyword{internal}

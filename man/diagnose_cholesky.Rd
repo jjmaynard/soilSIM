@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_cholesky}
 \alias{diagnose_cholesky}
-\title{Assess Cholesky Decomposition}
+\title{Diagnose Cholesky Decomposition}
 \usage{
 diagnose_cholesky(
   correlation_matrices,
@@ -11,16 +11,19 @@ diagnose_cholesky(
 )
 }
 \arguments{
-\item{correlation_matrices}{Correlation matrices and decompositions}
+\item{correlation_matrices}{Named list; non-matrix entries are skipped.}
 
-\item{criteria}{Cholesky validation criteria}
+\item{criteria}{Cholesky criteria; default \code{reconstruction_tolerance = 1e-10} (used),
+\code{condition_number_threshold = 1e12} and \code{eigenvalue_threshold = 1e-8} (unused).}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Cholesky decomposition assessment
+List with \code{decomposition_quality} (per matrix), and the never-populated \code{numerical_stability} and
+\code{reconstruction_accuracy}.
 }
 \description{
-Assess Cholesky Decomposition
+Attempts a Cholesky decomposition of every matrix in \code{correlation_matrices} and measures the
+reconstruction error.
 }
 \keyword{internal}

@@ -18,13 +18,16 @@ apply_depth_gp_to_simulation(
 )
 }
 \arguments{
-\item{simulation_results}{Results from simulate_monte_carlo()}
+\item{simulation_results}{A list whose \code{simulation_data} element is a LONG-format data frame with
+\code{cokey}, \code{hzdept_r}, \code{simulation_number} and property columns (optionally \code{metadata})}
 
-\item{gp_models}{Optional fitted NRCS GP depth models (from fit_depth_gp_models())}
+\item{gp_models}{Optional fitted NRCS GP depth models (from \code{\link[=fit_depth_gp_models]{fit_depth_gp_models()}})}
 
-\item{cokey_mapping}{Optional mapping from simulations to NRCS GP groups}
+\item{cokey_mapping}{Optional cokey-to-GP-group mapping (from \code{match_soils_to_gp_models()})}
 
-\item{integration_method}{Method: "nrcs_gp", "local_gp", or "hybrid" (default = "hybrid")}
+\item{integration_method}{\code{"nrcs_gp"} (regional models only), \code{"local_gp"} (per-cokey local GP
+only) or \code{"hybrid"} (NRCS step, then local GP fitted on the adjusted data; default). The NRCS
+step needs both \code{gp_models} and \code{cokey_mapping}; without them \code{"nrcs_gp"} adjusts nothing.}
 
 \item{preserve_correlations}{Whether to preserve within-depth correlations (default = TRUE)}
 
@@ -34,14 +37,21 @@ apply_depth_gp_to_simulation(
 
 \item{n_cores}{Number of cores for parallel processing}
 
-\item{config}{Integration configuration (uses the package default configuration if NULL)}
+\item{config}{Integration configuration (\code{default_config("full")} if NULL). \code{config$validation}
+supplies data-quality thresholds; the whole list is passed to the per-cokey GP steps, where
+\code{config$monte_carlo$vertical_correlation_method} selects \code{"joint_copula"} (default) or
+\code{"gp_quantile_retrofit"}.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so
 \code{INFO}-level progress messages print for the duration of this call (default
 \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Integrated simulation results with realistic depth trends
+List with \code{integrated_data} (adjusted long-format data), \code{original_simulation_data},
+\code{integration_metadata} (method, properties processed, cokey counts, success rate, processing
+time, versions), \code{validation_results} (from \code{validate_integration_results()}) and
+\code{original_metadata}; attributes \code{success_rate}, \code{processing_time}, \code{validation_passed}. Cokeys
+with fewer than two rows or whose processing fails are absent from \code{integrated_data}.
 }
 \description{
 Master function that integrates Monte Carlo simulation results with GP models

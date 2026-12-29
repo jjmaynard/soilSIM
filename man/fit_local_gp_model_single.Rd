@@ -25,25 +25,10 @@ Pass \code{c(200, 80, 2)} (or larger) to restore \code{GP_fit()}'s own default s
 future property/dataset needs a more thorough search.}
 }
 \value{
-A list with the fitted GP model, depth scaling info, training data, and \code{prop}.
+A list with \code{gp_model}, \code{depth_scaling} (\code{min}, \code{max}, \code{range}), \code{training_data},
+\code{n_training_points} and \code{property}, or \code{NULL} when all depths are identical.
 }
 \description{
 Fit a Single Local GP Model
 }
-\seealso{
-Other gp-modeling: 
-\code{\link{adjust_simulation_depthwise}()},
-\code{\link{apply_gp_depth_trends}()},
-\code{\link{apply_local_gp_adjustments}()},
-\code{\link{apply_nrcs_trend_adjustments}()},
-\code{\link{convert_to_property_matrices}()},
-\code{\link{extract_depth_length_scale}()},
-\code{\link{fit_depth_gp_models}()},
-\code{\link{fit_individual_gp_model}()},
-\code{\link{predict.soilSIM_gp_models}()},
-\code{\link{predict_gp_depth_trends}()},
-\code{\link{prepare_nrcs_training_data}()},
-\code{\link{select_optimal_grouping}()},
-\code{\link{validate_gp_models}()}
-}
-\concept{gp-modeling}
+\keyword{internal}

@@ -16,12 +16,17 @@ load_configuration(
 
 \item{config_type}{Configuration type ("json", "r", "auto")}
 
-\item{validate_config}{Whether to validate configuration}
+\item{validate_config}{Whether to validate the merged configuration (problems are logged as
+warnings; they never stop the load)}
 
-\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
+\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level
+messages print for the duration of this call (default \code{getOption("ssurgo.verbose", FALSE)},
+i.e. quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Loaded configuration
+The configuration list, deep-merged over \code{\link[=default_config]{default_config()}}. A missing file returns
+\code{default_config()} with a warning. \code{"r"} files are evaluated with \code{source()} and their last
+value is used.
 }
 \description{
 Loads configuration from JSON or R files with validation and defaults.

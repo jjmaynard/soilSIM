@@ -22,3 +22,4 @@ within realistic property ranges (\code{criteria$realistic_ranges}, defaulting
 to \code{get_realistic_property_ranges()}), and measures the smoothness of the
 depth transition for the first available property.
 }
+\keyword{internal}

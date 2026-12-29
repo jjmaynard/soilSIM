@@ -27,42 +27,38 @@ the identity matrix over the numeric columns found in \code{data}.}
 
 \item{group_fallback_matrices}{Optional named list of correlation
 matrices, keyed by \code{group_var} value, used in place of dropping a group
-that fails to meet \code{min_group_n} (today's default behavior when this is
-\code{NULL}). A substituted group contributes to the same sample-size-weighted
+that fails to meet \code{min_group_n} (when this is \code{NULL}, such a group is
+dropped). A substituted group contributes to the same sample-size-weighted
 combination as successfully-estimated groups, with nominal weight
-\code{n_obs = min_group_n} (these matrices carry no real sample-size
-metadata, so \code{min_group_n} - the same bar local data must already clear
-to stand alone - is used as a legible, already-plumbed-through stand-in;
-any single successful empirical group already outweighs one substituted
-group, and multiple dominate further). A group with no empirical result
-AND no matching entry here is still dropped, exactly as before.}
+\code{n_obs = min_group_n} (these matrices carry no sample-size metadata, so
+\code{min_group_n} is used as a stand-in weight; any single successful empirical
+group outweighs one substituted group). A group with no empirical result
+AND no matching entry here is dropped.}
 
 \item{global_fallback_method}{Label for the final-tier \code{method} when
 \code{global_fallback} is used because no group (empirical or substituted)
-and no pooled fit succeeded. Defaults to \code{"global_fallback"} (today's
-exact string); callers supplying a non-identity \code{global_fallback} (e.g.
-a KSSL-derived prior) should override this so the returned \code{method}
-honestly distinguishes "genuinely uninformative" from "a real borrowed
-prior."}
+and no pooled fit succeeded. Defaults to \code{"global_fallback"}; callers
+supplying a non-identity \code{global_fallback} (e.g. a KSSL-derived prior)
+override this so the returned \code{method} distinguishes "genuinely
+uninformative" from "a real borrowed prior" (the engine passes
+\code{"kssl_global_fallback"}).}
 }
 \value{
 \code{list(matrix=, method=, n_obs=)}. \code{method} is one of
 \code{"empirical_grouped"}, \code{"kssl_fallback_grouped"},
-\code{"empirical_grouped_kssl_blended"}, \code{"empirical_pooled"}, or
-\code{global_fallback_method}'s value (\code{"global_fallback"} by default). The
-two \verb{kssl_*}-named values are generic outcomes of any
-\code{group_fallback_matrices} use, not KSSL-specific logic in this function
-\itemize{
-\item named for the fallback source this function was built to support
-(\code{core-correlations.R}).
-}
+\code{"empirical_grouped_kssl_blended"} (grouped path; \code{n_obs} is then the
+per-group weight vector), \code{"empirical_pooled"} (\code{n_obs} is the number of complete
+rows), or \code{global_fallback_method}'s value (\code{"global_fallback"} by default;
+\code{n_obs = 0}). The two \verb{kssl_*}-named values are generic outcomes of any
+\code{group_fallback_matrices} use, not KSSL-specific logic in this function.
 }
 \description{
-\code{Hmisc::rcorr()} per group when the group has enough
-complete observations, else falling back; forces symmetry; repairs
-non-positive-definite matrices via \code{Matrix::nearPD()}. When \code{group_var} is
-supplied, each qualifying group's empirical matrix is combined into a
-single size-weighted average, so stratification information is folded into the
-one correlation matrix used for the whole run.
+Computes \code{Hmisc::rcorr()} Pearson correlations per group when the group has
+more than \code{min_group_n} complete observations, else falls back; forces symmetry;
+repairs non-positive-definite matrices via \code{Matrix::nearPD()} (this function has its
+own \code{chol()}/\code{nearPD()} repair and does not call
+\code{ensure_positive_definite_matrix()}). When \code{group_var} is supplied, each qualifying
+group's matrix is combined into a single size-weighted average, so stratification
+information is folded into the one correlation matrix used for the whole run.
 }
 \keyword{internal}

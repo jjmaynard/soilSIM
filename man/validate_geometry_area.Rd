@@ -21,9 +21,9 @@ Validate geometry area against specified limits
 }
 \section{Usage note}{
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package (confirmed by source grep) - standalone public API,
-not dead/broken code. \code{\link{validate_wkt_geometry}} (the package's
+Fully implemented but internal (\verb{@keywords internal}, not exported) and not currently
+called from anywhere else in the package (confirmed by source grep) - a standalone
+helper, not dead/broken code. \code{\link{validate_wkt_geometry}} (the package's
 live WKT validation entry point) does its own area check inline rather
 than delegating here, since its area calculation intentionally differs
 from this function's bounding-box approximation for geographic

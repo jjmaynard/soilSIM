@@ -18,7 +18,11 @@ columns (e.g. "P0", "P5", "P50", "P95", "P100").}
 
 \item{n}{Number of samples to draw.}
 }
+\value{
+A numeric vector of \code{n} simulated values.
+}
 \description{
-Backwards-compatible wrapper around \code{simulate_from_percentiles(..., method = "linear_cdf")}.
+Thin wrapper around \code{simulate_from_percentiles(..., method = "linear_cdf")}
+(no callers inside the package).
 }
 \keyword{internal}

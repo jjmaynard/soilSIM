@@ -14,15 +14,18 @@ simulate_correlated_properties(
 )
 }
 \arguments{
-\item{simulation_params}{List containing simulation parameters for each horizon}
+\item{simulation_params}{List containing simulation parameters for each horizon
+(each element a named list of \code{list(family, fit, source)} per property)}
 
-\item{correlation_matrix}{Correlation matrix for the properties}
+\item{correlation_matrix}{Correlation matrix for the properties (identity if \code{NULL})}
 
 \item{n_realizations}{Number of realizations to generate}
 
-\item{properties}{Character vector of property names}
+\item{properties}{Character vector of property names (dimension order of the result and
+of \code{correlation_matrix})}
 
-\item{config}{Configuration settings}
+\item{config}{Configuration settings (only passed to the finite-value check; each
+property's family travels with its own fitted parameters)}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's
 log level so \code{INFO}-level progress messages print for the duration
@@ -32,6 +35,12 @@ of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 Array of simulated values, dimensioned horizons by properties by realizations
 }
 \description{
-Core simulation function
+Core Gaussian-copula simulation kernel. The correlation matrix (identity when \code{NULL})
+is made positive definite with \code{ensure_positive_definite_matrix()} and checked with
+\code{validate_correlation_matrix()} (invalid -> WARN and identity), then Cholesky-factored
+once. For each horizon independently, uniform draws are turned into correlated normals
+(\code{qnorm()}, \code{chol} product), back to correlated uniforms (\code{pnorm()}), and mapped through
+each property's own fitted quantile function with \code{quantile_from_fit()}. A property with
+no fitted parameters for a horizon is \code{NA} there. Uses the global RNG.
 }
 \keyword{internal}

@@ -11,12 +11,15 @@ quantile_metalog_linear(fit, q)
 
 \item{q}{Vector of probabilities in (0,1).}
 }
+\value{
+Numeric vector of quantiles, one per element of \code{q}.
+}
 \description{
-Unlike the raster-native original (which evaluates one shared \code{q} across
-many cells' coefficient rasters), here \code{fit} is a single set of
-coefficients and \code{q} may be a vector - so this multiplies the basis
-matrix evaluated at \code{q} by the coefficient vector directly, rather than
-the raster version's "select row 1" pattern.
+\code{fit} is a single set of coefficients and \code{q} may be a vector: the basis matrix
+evaluated at \code{q} is multiplied by the coefficient vector and mapped back from
+z-space according to \code{fit$boundedness}. (The raster-native
+\code{quantile_metalog_linear_raster()} in \code{core-distributions-raster.R} evaluates one
+shared \code{q} across many cells' coefficient rasters instead.)
 }
 \seealso{
 Other distributions: 

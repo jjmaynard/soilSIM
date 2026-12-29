@@ -9,14 +9,14 @@ detect_distribution_anomalies(simulation_data, distribution_checks)
 \arguments{
 \item{simulation_data}{Simulation data.}
 
-\item{distribution_checks}{Unused (no per-check configuration is
-currently defined upstream - reserved for future per-property checks).}
+\item{distribution_checks}{Unused (reserved for per-property checks).}
 }
 \value{
 List with \code{anomalies_detected} (count), \code{anomaly_types},
-\code{anomaly_severity}.
+\code{anomaly_severity} ("none", "minor" below 5\% of rows, "major").
 }
 \description{
-Runs IQR-based outlier detection (reusing the already-real
-\code{\link[=detect_outliers]{detect_outliers()}}) across \code{simulation_data}'s numeric property columns.
+Runs IQR-based outlier detection (\code{\link[=detect_outliers]{detect_outliers()}}) across \code{simulation_data}'s numeric property
+columns (excluding \code{simulation_number}, \code{hzdept_r}, \code{hzdepb_r}).
 }
+\keyword{internal}

@@ -26,27 +26,34 @@ that operates on any low/representative/high triplet or prior/likelihood
 pair regardless of where the numbers came from, and a set of
 source-specific \strong{adapters} that acquire, process, and shape a given soil
 data product's output into that generic form. SSURGO
-(\code{adapter-ssurgo-acquire.R}, \code{adapter-ssurgo-process.R}, \code{adapter-ssurgo-simulate.R}) and
-SOLUS100 (\code{adapter-solus.R}) are the two adapters shipped today; new
-data sources are intended to plug in as additional adapters alongside
-them, reusing the same core rather than duplicating it.
+(\code{adapter-ssurgo-acquire.R}, \code{adapter-ssurgo-process.R}, \code{adapter-ssurgo-infill.R},
+\code{adapter-ssurgo-simulate.R}) and SOLUS100 (\code{adapter-solus.R}) are the two adapters shipped
+today; new data sources are intended to plug in as additional adapters alongside
+them, reusing the same core rather than duplicating it. A shared support layer
+(logging, configuration, validation, caching, S3 result classes) sits beneath both.
+
+Only the user-facing entry points are exported. Many pipeline orchestrators named below
+(for example \code{fetch_ssurgo_data()}, \code{run_fusion()}, \code{compute_aws()}) are documented but
+internal: call them as \code{soilSIM:::name()}, or through the exported functions that wrap them.
 }
 
 \section{Data acquisition & processing}{
 
-The SSURGO adapter: \code{\link[=download_ssurgo_tabular]{download_ssurgo_tabular()}}/
-\code{\link[=fetch_ssurgo_data]{fetch_ssurgo_data()}} acquire and cache tabular SSURGO data for
+The SSURGO adapter: \code{download_ssurgo_tabular()}/
+\code{fetch_ssurgo_data()} (internal) acquire and cache tabular SSURGO data for
 an area of interest; \code{\link[=process_ssurgo_data]{process_ssurgo_data()}} cleans and standardizes it
 into modeling-ready horizon/component tables;
-\code{\link[=process_soil_properties_comprehensive]{process_soil_properties_comprehensive()}}/\code{\link[=infill_soil_property]{infill_soil_property()}} fill
-missing property values using pedologically informed recovery strategies.
+\code{\link[=process_soil_properties_comprehensive]{process_soil_properties_comprehensive()}} (and the internal \code{infill_soil_property()}) fill
+missing property values using pedologically informed recovery strategies, with
+organic (O) horizons kept and given organic-appropriate estimates rather than excluded
+(see \code{\link[=is_unsuitable]{is_unsuitable()}} and \code{\link[=classify_horizon_material]{classify_horizon_material()}}).
 }
 
 \section{Statistics & diagnostics}{
 
 \code{\link[=analyze_soil_statistics]{analyze_soil_statistics()}} characterizes processed data (correlations,
 distribution fitting, outliers, summary statistics);
-\code{\link[=diagnose_workflow]{diagnose_workflow()}}/\code{\link[=generate_validation_report]{generate_validation_report()}} provide
+\code{\link[=diagnose_workflow]{diagnose_workflow()}} (and the internal \code{generate_validation_report()}) provide
 end-to-end quality assurance across the full simulation workflow.
 }
 
@@ -56,7 +63,7 @@ end-to-end quality assurance across the full simulation workflow.
 distributions (Normal, Beta, metalog, triangular, linear-CDF) from a
 low/representative/high triplet; \code{\link[=simulate_from_percentiles]{simulate_from_percentiles()}} generalizes
 this to an arbitrary number of percentiles via linear-CDF/spline/KDE
-methods; \code{\link[=ilr_forward]{ilr_forward()}}/\code{\link[=ilr_inverse]{ilr_inverse()}} provide the isometric log-ratio
+methods (internal); \code{\link[=ilr_forward]{ilr_forward()}}/\code{\link[=ilr_inverse]{ilr_inverse()}} provide the isometric log-ratio
 transforms used for compositional texture data.
 }
 
@@ -64,28 +71,30 @@ transforms used for compositional texture data.
 
 \code{\link[=simulate_monte_carlo]{simulate_monte_carlo()}} is the master pipeline for correlated
 Monte Carlo simulation of soil properties from percentile inputs;
-\code{\link[=simulate_correlated_properties]{simulate_correlated_properties()}} is its Cholesky-copula core simulator.
+the internal \code{simulate_correlated_properties()} is its Cholesky-copula core simulator.
 }
 
 \section{GP depth modeling & multivariate adjustment (core)}{
 
-\code{\link[=fit_depth_gp_models]{fit_depth_gp_models()}}/\code{\link[=simulate_soil_properties]{simulate_soil_properties()}} fit and apply
-Gaussian-process depth-trend models; \code{\link[=apply_depth_gp_to_simulation]{apply_depth_gp_to_simulation()}}
-combines Monte Carlo output with GP depth trends across a whole dataset
-while preserving cross-property correlation structure.
+\code{\link[=fit_depth_gp_models]{fit_depth_gp_models()}} fits Gaussian-process depth-trend models and
+\code{\link[=adjust_simulation_depthwise]{adjust_simulation_depthwise()}} applies them to simulated realizations while
+preserving cross-property correlation structure (the internal
+\code{apply_depth_gp_to_simulation()} runs the combined Monte Carlo + GP workflow across a
+whole dataset).
 }
 
 \section{Profile, component & depth simulation}{
 
-\code{\link[=simulate_component_composition]{simulate_component_composition()}}/\code{\link[=simulate_cokey_generalized]{simulate_cokey_generalized()}} simulate component
-composition and per-cokey properties;
-\code{\link[=simulate_and_perturb_soil_profiles]{simulate_and_perturb_soil_profiles()}}/\code{\link[=simulate_profile_depths]{simulate_profile_depths()}}
-simulate horizon depths and thicknesses for whole soil profiles.
+\code{\link[=simulate_component_composition]{simulate_component_composition()}} and the internal \code{simulate_cokey_generalized()} simulate
+component composition and per-cokey properties; the internal
+\code{simulate_and_perturb_soil_profiles()}/\code{simulate_profile_depths()} simulate horizon depths
+and thicknesses for whole soil profiles; \code{\link[=remove_organic_layer]{remove_organic_layer()}} is an opt-in utility that
+strips thin surface litter and re-anchors depths.
 }
 
 \section{AWS / Van Genuchten modeling}{
 
-\code{\link[=van_genuchten]{van_genuchten()}}/\code{\link[=simulate_vg_aws]{simulate_vg_aws()}}/\code{\link[=compute_aws]{compute_aws()}} estimate
+\code{\link[=van_genuchten]{van_genuchten()}} and the internal \code{simulate_vg_aws()}/\code{compute_aws()} estimate
 available water storage from ROSETTA pedotransfer parameters.
 }
 
@@ -94,27 +103,34 @@ available water storage from ROSETTA pedotransfer parameters.
 \code{\link[=fuse_normal_normal]{fuse_normal_normal()}} and family provide closed-form same-family
 fusion of a prior and observed data; \code{\link[=update_prior]{update_prior()}} provides a fully
 general grid-KDE fusion for arbitrary distributions;
-\code{\link[=fuse_texture_group_from_triplets]{fuse_texture_group_from_triplets()}} fuses compositional texture data
+the internal \code{fuse_texture_group_from_triplets()} fuses compositional texture data
 jointly in ILR space.
 }
 
 \section{Multi-source raster fusion pipeline}{
 
-\code{\link[=fuse_property_adaptive]{fuse_property_adaptive()}}/\code{\link[=fuse_texture_group]{fuse_texture_group()}} (in \code{core-fusion.R})
+\code{\link[=fuse_property]{fuse_property()}} (an S3 generic) and the internal \code{fuse_property_adaptive()}/
+\code{fuse_texture_group()} (all in \code{core-fusion.R})
 are the generic raster-native fusion core, combining prior and likelihood
 \code{SpatRaster} inputs cell-by-cell over an area of interest; the SSURGO
 adapter (\code{\link[=simulate_ssurgo_mapunit_draws]{simulate_ssurgo_mapunit_draws()}}) supplies the prior side and the
 SOLUS100 adapter (\code{\link[=fetch_solus_percentiles]{fetch_solus_percentiles()}}) supplies the likelihood
-side, with \code{\link[=cache_get]{cache_get()}}/\code{\link[=cache_set]{cache_set()}} providing disk caching for both.
+side, with \code{\link[=cache_get]{cache_get()}}/\code{\link[=cache_set]{cache_set()}} providing disk caching for both. The internal
+orchestrators \code{run_fusion()}, \code{run_fusion_group()} and \code{run_fusion_multiproperty()} drive the
+whole path for one property, one composition group, or many properties.
 Designed so additional data-source adapters can supply either side without
 changes to the fusion core.
 }
 
 \section{Utilities}{
 
-\code{\link[=is_unsuitable]{is_unsuitable()}}/\code{\link[=validate_data_quality]{validate_data_quality()}}/\code{\link[=read_soil_data]{read_soil_data()}}/
-\code{\link[=write_soil_data]{write_soil_data()}} and a shared logging/configuration framework used
-throughout the package.
+\code{\link[=is_unsuitable]{is_unsuitable()}}/\code{\link[=classify_horizon_material]{classify_horizon_material()}}/\code{\link[=validate_data_quality]{validate_data_quality()}}/
+\code{\link[=default_config]{default_config()}}, the S3 result-class constructors (\verb{new_soilSIM_*()}) with their
+\code{print}/\code{summary}/\code{plot}/\code{predict} methods, and an internal shared framework
+(\code{log_message()}, \code{set_verbose_logging()}, \code{handle_workflow_error()}, \code{run_parallel_lapply()},
+configuration and file I/O helpers) used throughout the package. Logging is quiet
+(\code{"WARN"}) unless a function's \code{verbose} argument (default
+\code{getOption("ssurgo.verbose", FALSE)}) is \code{TRUE}.
 }
 
 \seealso{

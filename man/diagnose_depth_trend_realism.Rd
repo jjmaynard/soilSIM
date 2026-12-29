@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_depth_trend_realism}
 \alias{diagnose_depth_trend_realism}
-\title{Assess Depth Trend Realism}
+\title{Diagnose Depth Trend Realism}
 \usage{
 diagnose_depth_trend_realism(
   gp_models,
@@ -11,16 +11,19 @@ diagnose_depth_trend_realism(
 )
 }
 \arguments{
-\item{gp_models}{GP models}
+\item{gp_models}{GP models.}
 
-\item{criteria}{Realism criteria}
+\item{criteria}{Realism criteria; default \code{test_depths = seq(0, 200, by = 5)},
+\code{realistic_ranges = get_realistic_property_ranges()}, \code{monotonicity_tolerance} and \code{gradient_limits}
+(both unused).}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Depth trend realism assessment
+List with \code{trend_predictions} (per property/group assessment; the raw predictions are not kept),
+\code{realism_assessment} (never populated) and \code{constraint_violations}.
 }
 \description{
-Assess Depth Trend Realism
+Predicts each GP model's depth trend and checks monotonicity and plausible value ranges.
 }
 \keyword{internal}

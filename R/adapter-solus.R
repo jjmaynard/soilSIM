@@ -11,7 +11,14 @@
 #'   interval"` / `"95% high prediction interval"` (suffixes `p`/`l`/`h`).
 #'
 #'   `solus_variable` is a direct per-call argument (there is no global property registry).
-#'   Note that `awc` is not a valid `fetchSOLUS()` variable.
+#'   Note that `awc` is not a valid `fetchSOLUS()` variable. SOLUS100's native depth slices are the
+#'   single depths `c(0, 5, 15, 30, 60, 100, 150)` cm; a requested `[top, bottom]` window is reduced
+#'   to a trapezoidal depth-average over them (`solus_depth_window_weights()`).
+#'
+#'   Exported: `closest_solus_depth_slice()`, `solus_depth_window_weights()`,
+#'   `fetch_solus_low_pred_high()`, `fetch_solus_percentiles()`,
+#'   `fetch_solus_percentiles_multiproperty()`. Internal: `fetch_solus_low_pred_high_multiproperty()`,
+#'   `fetch_solus_site_level()`, `fetch_solus_restriction_depth()`, `SOLUS_RESTRICTION_CENSOR_CM`.
 #' @name solus_simulation
 NULL
 
@@ -110,10 +117,11 @@ solus_depth_window_weights <- function(top_depth, bottom_depth,
 #'
 #' Fetches every native SOLUS depth slice spanning `[top_depth, bottom_depth]` and reduces them to
 #' a single **depth-average** raster per output type via `solus_depth_window_weights()` - a
-#' trapezoidal integral of SOLUS's point predictions over the window. See
-#' `solus_depth_window_weights()` for why this replaces the previous single-nearest-slice snap
-#' (`closest_solus_depth_slice()`): a point value only represents a window average for a linear
-#' depth profile, and the SSURGO prior side is a genuine thickness-weighted window mean.
+#' trapezoidal integral of SOLUS's point predictions over the window. A single nearest-slice
+#' value (`closest_solus_depth_slice()`) only represents a window average for a linear depth
+#' profile, whereas the SSURGO prior side is a genuine thickness-weighted window mean, so the
+#' two sides of the fusion use the same estimand. Issues one `soilDB::fetchSOLUS()` call per
+#' output type (three calls).
 #'
 #' The same window weights are applied to the `prediction` raster and both `95% ... prediction
 #' interval` rasters. Averaging the interval bounds treats the prediction interval as perfectly
@@ -191,17 +199,15 @@ fetch_solus_percentiles <- function(aoi_vect, solus_variable, top_depth, bottom_
   )
 }
 
-#' Fetch SOLUS100 Low/Prediction/High Rasters for Multiple Variables, One Depth Window (S1)
+#' Fetch SOLUS100 Low/Prediction/High Rasters for Multiple Variables, One Depth Window
 #'
 #' Batched sibling of `fetch_solus_low_pred_high()`: `soilDB::fetchSOLUS()` accepts `variables`,
-#' `depth_slices`, and `output_type` all as vectors simultaneously (live-verified 2026-09-04 - see
-#'), so every variable's low/prediction/high
-#' rasters for a window can be fetched in **one** network call instead of `3 * length(solus_variables)`
-#' separate ones. The returned layer-naming convention (`paste0(variable, "_", depth, "_cm_",
-#' suffix)`) was confirmed identical to the single-variable case for the fully-batched request
-#' (`nlyr` matched `length(variables) * length(depth_slices) * length(output_type)` exactly, no
-#' layers dropped, `names()` order not request order but that does not matter since layers are
-#' looked up by exact name).
+#' `depth_slices`, and `output_type` all as vectors simultaneously, so every variable's
+#' low/prediction/high rasters for a window are fetched in **one** network call instead of
+#' `3 * length(solus_variables)` separate ones. The returned layer-naming convention
+#' (`paste0(variable, "_", depth, "_cm_", suffix)`) is identical to the single-variable case
+#' (`nlyr` equals `length(variables) * length(depth_slices) * length(output_type)`; `names()` order is
+#' not the request order, which does not matter since layers are looked up by exact name).
 #'
 #' @param aoi_vect A `terra::SpatVector` AOI.
 #' @param solus_variables Character vector of `soilDB::fetchSOLUS()`-recognized variable names.
@@ -259,7 +265,7 @@ fetch_solus_low_pred_high_multiproperty <- function(aoi_vect, solus_variables, t
   }), solus_variables)
 }
 
-#' Fetch SOLUS100 Percentile-Value Rasters for Multiple Variables, One Depth Window (S1)
+#' Fetch SOLUS100 Percentile-Value Rasters for Multiple Variables, One Depth Window
 #'
 #' Batched sibling of `fetch_solus_percentiles()`: thin per-variable `list(values=, probs=)`
 #' packaging over `fetch_solus_low_pred_high_multiproperty()`'s one-call fetch.
@@ -287,13 +293,13 @@ fetch_solus_percentiles_multiproperty <- function(aoi_vect, solus_variables, top
   }), solus_variables)
 }
 
-#' Fetch SOLUS100 Rasters for a Site-Level (Depth-Independent) Variable (S2)
+#' Fetch SOLUS100 Rasters for a Site-Level (Depth-Independent) Variable
 #'
 #' Some `soilDB::fetchSOLUS()` variables are **site-level** - a single prediction per pixel with no
 #' depth dependence (e.g. `anylithicdpt`/`resdept`, depth to bedrock/restriction) - requested via
-#' the special `depth_slices = "all"` value rather than a numeric depth. Confirmed live during the
-#' S1 spike (2026-09-04): the returned layer is named `paste0(variable, "_all_cm_", suffix)`,
-#' exactly one layer per output type, so unlike `fetch_solus_low_pred_high()` there is no
+#' the special `depth_slices = "all"` value rather than a numeric depth. The returned layer is
+#' named `paste0(variable, "_all_cm_", suffix)`, exactly one layer per output type, so unlike
+#' `fetch_solus_low_pred_high()` there is no
 #' depth-window weighting to do - deliberately **not** built on `solus_depth_window_weights()`,
 #' which only makes sense for numeric depth slices.
 #'
@@ -341,7 +347,7 @@ fetch_solus_site_level <- function(aoi_vect, variable,
   )
 }
 
-#' SOLUS100's Right-Censoring Depth for `anylithicdpt`/`resdept` (S2)
+#' SOLUS100's Right-Censoring Depth for `anylithicdpt`/`resdept`
 #'
 #' Both depth-to-bedrock (`anylithicdpt`) and depth-to-restriction (`resdept`) are right-censored
 #' at 201 cm in SOLUS100's own training data, per gSSURGO data-definition convention (Nauman et al.
@@ -353,7 +359,7 @@ fetch_solus_site_level <- function(aoi_vect, variable,
 #' @keywords internal
 SOLUS_RESTRICTION_CENSOR_CM <- 201
 
-#' Fetch a SOLUS100 Restriction-Depth Raster, Right-Censoring-Guarded (S2)
+#' Fetch a SOLUS100 Restriction-Depth Raster, Right-Censoring-Guarded
 #'
 #' The truncation-depth signal for bedrock/restriction-aware AWC (`remarginalize_awc()`'s
 #' `restriction_depth` argument). Default variable is

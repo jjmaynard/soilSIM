@@ -14,7 +14,7 @@ fit_depth_gp_models(
 )
 }
 \arguments{
-\item{processed_nrcs_data}{Processed NRCS data from prepare_nrcs_training_data()}
+\item{processed_nrcs_data}{Processed NRCS data from \code{\link[=prepare_nrcs_training_data]{prepare_nrcs_training_data()}}}
 
 \item{properties}{Character vector of properties to model}
 
@@ -27,10 +27,16 @@ fit_depth_gp_models(
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-List of GP models organized by property and group
+An object of class \code{soilSIM_gp_models} (a named list): one element per fitted property,
+each \code{list(type = "stratified_grouped", models, grouping_summary, model_diagnostics, property, n_groups, total_training_points)} where \code{models} is keyed by final group name, plus a
+\code{model_summary} element. See \code{\link[=fit_individual_gp_model]{fit_individual_gp_model()}} for the shape of each group model.
 }
 \description{
-Build Stratified GP Models
+Fits one Gaussian-process depth-trend model per (property, soil group). For each property,
+undersized groups are folded into progressively coarser fallback groups (particle size, great
+group, suborder, order, then \code{"fallback_general"}; any group still too small becomes
+\code{"general_pool"}) before each group is fitted with \code{\link[=fit_individual_gp_model]{fit_individual_gp_model()}}. Groups whose fit
+fails are skipped with a warning.
 }
 \seealso{
 Other gp-modeling: 
@@ -41,11 +47,11 @@ Other gp-modeling:
 \code{\link{convert_to_property_matrices}()},
 \code{\link{extract_depth_length_scale}()},
 \code{\link{fit_individual_gp_model}()},
-\code{\link{fit_local_gp_model_single}()},
 \code{\link{predict.soilSIM_gp_models}()},
 \code{\link{predict_gp_depth_trends}()},
 \code{\link{prepare_nrcs_training_data}()},
 \code{\link{select_optimal_grouping}()},
-\code{\link{validate_gp_models}()}
+\code{\link{validate_gp_models}()},
+\code{\link{validate_joint_correlation_structure}()}
 }
 \concept{gp-modeling}

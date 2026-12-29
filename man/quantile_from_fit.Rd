@@ -18,8 +18,10 @@ Numeric vector, same length as \code{u}. \code{NA_real_} (not a silent wrong
 value or error) when \code{fit} is \code{NULL}/invalid.
 }
 \description{
-Replaces the old \code{transform_to_distribution()} design: a thin dispatcher
-from \code{family} to the matching \verb{quantile_*()} function.
+A thin dispatcher from \code{family} to the matching \verb{quantile_*()} function
+(lognormal is \code{exp()} of the Normal quantile on the log scale; beta is rescaled
+from \verb{[0,1]} to \verb{[lower, upper]}; an infeasible metalog falls back to the
+piecewise-linear CDF).
 }
 \seealso{
 Other distributions: 

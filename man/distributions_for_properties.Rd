@@ -11,21 +11,20 @@ distributions_for_properties(property_name, values, config = NULL)
 
 \item{values}{Numeric vector of observed property values (currently
 unused by the heuristic itself, but taken for interface symmetry with
-callers and potential future data-driven refinement).}
+callers).}
 
-\item{config}{Optional analysis configuration; reads \code{config$distribution_methods}.}
+\item{config}{Optional analysis configuration; reads \code{distribution_methods}.}
 }
 \value{
 Character vector of candidate distribution names.
 }
 \description{
-Computes the existing type-appropriate heuristic candidate list, then, if
-\code{config$distribution_methods} is supplied, narrows to the intersection of
-the two - keeping the heuristic as a soft prior rather than silently
-discarding an explicit user request. If the intersection is empty (the
-user asked only for families the heuristic wouldn't have suggested),
-falls back to the user's list unfiltered, with a logged warning, rather
-than ignoring it entirely.
+Computes the type-appropriate candidate list (\code{c("beta", "normal")} for \code{sandtotal_r}/\code{silttotal_r}/
+\code{claytotal_r}, \code{c("normal", "gamma")} for \code{ph1to1h2o_r}, \code{c("normal", "lognormal", "gamma", "weibull")}
+otherwise). If \code{distribution_methods} is supplied in \code{config} (nested under \code{statistical_analysis} or
+flat), the result is narrowed to the intersection of the two, keeping the heuristic as a soft
+prior. If the intersection is empty (the user asked only for families the heuristic would not have
+suggested), the user's list is returned unfiltered with a logged warning rather than ignored.
 }
 \seealso{
 Other statistics: 

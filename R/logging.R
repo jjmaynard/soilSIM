@@ -1,15 +1,21 @@
-# Generated from utils.R (P1b split): logging & error handling
+# Logging and error handling: setup_logging(), log_message(), set_verbose_logging(),
+# handle_workflow_error(), track_progress(). All state lives in the option
+# `soil_workflow_log_config`.
 
 
 #' Setup Logging
 #'
-#' Initializes comprehensive logging system for the workflow.
+#' Initializes the package-wide logging configuration. The configuration is stored in the
+#' process-global option `soil_workflow_log_config` (a list with `log_file`, `log_level`,
+#' `include_timestamp`, `max_log_size`, `start_time`) and stays in effect until it is
+#' overwritten; it is not restored automatically. Without a call to this function the package
+#' logs at the `"WARN"` level to the console only (see [log_message()]).
 #'
-#' @param log_file Log file path (NULL for console only)
-#' @param log_level Log level ("DEBUG", "INFO", "WARN", "ERROR")
-#' @param include_timestamp Whether to include timestamps
-#' @param max_log_size Maximum log file size in MB
-#' @return Logging configuration
+#' @param log_file Log file path (`NULL` for console only). The directory is created if needed.
+#' @param log_level Log level: `"DEBUG"`, `"INFO"`, `"WARN"` or `"ERROR"`.
+#' @param include_timestamp Whether to include timestamps.
+#' @param max_log_size Maximum log file size in MB before the file is rotated.
+#' @return The logging configuration list (visibly).
 #' @keywords internal
 setup_logging <- function(log_file = NULL,
                           log_level = "INFO",
@@ -45,12 +51,21 @@ setup_logging <- function(log_file = NULL,
 
 #' Log Message
 #'
-#' Comprehensive logging function with multiple levels and outputs.
+#' Level-filtered logging to the console and, optionally, a rotating log file. Messages below the
+#' configured level are dropped, as are messages with an unrecognized level. `"WARN"` and
+#' `"ERROR"` lines go to `stderr()`, the others to standard output. The line format is
+#' `[timestamp] [LEVEL] message [category] - details`.
+#'
+#' The configuration is read from the option `soil_workflow_log_config` (see [setup_logging()]).
+#' When it is unset, the ambient level is `"WARN"`, so the package is quiet by default; `INFO`
+#' and `DEBUG` narration is opt-in through a function's own `verbose` argument (see
+#' [set_verbose_logging()]) or an explicit [setup_logging()] call.
 #'
 #' @param level Log level ("DEBUG", "INFO", "WARN", "ERROR")
 #' @param message Log message
 #' @param category Message category (optional)
 #' @param details Additional details (optional)
+#' @return `NULL`, invisibly.
 #' @keywords internal
 log_message <- function(level, message, category = NULL, details = NULL) {
 
@@ -119,24 +134,26 @@ log_message <- function(level, message, category = NULL, details = NULL) {
 #'
 #' Call at the top of a function with its own `verbose` argument, immediately followed by
 #' `on.exit(options(soil_workflow_log_config = <the returned value>), add = TRUE)`. When
-#' `verbose = TRUE`, raises the shared `soil_workflow_log_config` option's `log_level` to
+#' `verbose = TRUE`, sets the shared `soil_workflow_log_config` option's `log_level` to
 #' `raised_level` for the remainder of the calling function's execution (restored via the
-#' caller's own `on.exit()`), so every [log_message()] call made anywhere during that call -
-#' including deep inside shared helpers that have no `verbose` parameter of their own, and
-#' across package/file boundaries - becomes visible. Only ever *raises* the level, never
-#' lowers it, so nested calls compose correctly regardless of order: an outer `verbose = TRUE`
-#' makes everything below it visible even if an inner helper's own `verbose` is `FALSE`, and an
-#' inner call's own restore is a harmless no-op when the level was already raised by an outer
-#' caller. When `verbose = FALSE` (the default everywhere), does nothing - the ambient default
-#' (see [log_message()]) is already quiet.
+#' caller's own `on.exit()`), so every [log_message()] call made during that call - including
+#' inside shared helpers that have no `verbose` parameter of their own, and across file
+#' boundaries - becomes visible. Nested calls compose: an outer `verbose = TRUE` keeps
+#' everything below it visible even when an inner call's own `verbose` is `FALSE`, because
+#' `verbose = FALSE` leaves the option unchanged. When `verbose = FALSE` (the default everywhere)
+#' nothing changes and the ambient default (see [log_message()]) applies.
+#'
+#' The level is assigned, not compared: `verbose = TRUE` while the level is already `"DEBUG"`
+#' (from an explicit [setup_logging()]) sets it to `raised_level`, i.e. lowers it to `"INFO"` for
+#' the duration of the call.
 #'
 #' @param verbose Logical.
-#' @param raised_level Log level to switch to when `verbose = TRUE` (default `"INFO"` - matches
-#'   the package's historical visible-by-default narration; `"DEBUG"`-level detail remains
-#'   available only via an explicit `setup_logging(log_level = "DEBUG")` call, not through this
-#'   per-call `verbose` mechanism).
+#' @param raised_level Log level to switch to when `verbose = TRUE` (default `"INFO"`).
+#'   `"DEBUG"`-level detail is available through an explicit
+#'   `setup_logging(log_level = "DEBUG")` call, not through the per-call `verbose` mechanism.
 #' @return Invisibly, the log config in effect *before* this call (pass to `on.exit()` to
-#'   restore it).
+#'   restore it). When the option is unset this is the ambient default
+#'   `list(log_file = NULL, log_level = "WARN", include_timestamp = TRUE)`.
 #' @keywords internal
 set_verbose_logging <- function(verbose, raised_level = "INFO") {
   # Fallback must match log_message()'s own fallback shape exactly (all 3 fields) -
@@ -157,13 +174,19 @@ set_verbose_logging <- function(verbose, raised_level = "INFO") {
 
 #' Handle Workflow Error
 #'
-#' Comprehensive error handling and recovery for workflow components.
+#' Logs the error (level `"ERROR"`, plus the deparsed call at `"DEBUG"`) and then acts on
+#' `recovery_action`: `"stop"` raises a fresh error (the original condition class is not kept),
+#' `"warn"` raises a warning AND returns a status list, `"continue"` returns a status list,
+#' `"retry"` returns a status list asking the caller to retry (this function never retries
+#' itself), and any other value logs and stops like `"stop"`.
 #'
-#' @param error Error object
-#' @param context Context information
+#' @param error Error (condition) object
+#' @param context Context label used in the message
 #' @param recovery_action Recovery action ("stop", "warn", "continue", "retry")
-#' @param max_retries Maximum number of retries
-#' @return Recovery action result
+#' @param max_retries Maximum number of retries, echoed back for `"retry"`
+#' @return For `"warn"`, `"continue"` and `"retry"`: a list with `status` (`"warning"`,
+#'   `"error_ignored"`, `"retry"`), `message` and, for `"retry"`, `max_retries`. `"stop"` does not
+#'   return.
 #' @keywords internal
 handle_workflow_error <- function(error,
                                   context = "Unknown",
@@ -210,13 +233,18 @@ handle_workflow_error <- function(error,
 
 #' Track Progress
 #'
-#' Progress tracking utilities for long-running operations.
+#' Throttled `INFO`-level progress line with a rough time-remaining estimate (based on the
+#' option `progress_start_time`, which is set when a call with `current == 1` passes the
+#' throttle). Silent unless the log level allows `INFO` (see [set_verbose_logging()]).
 #'
 #' @param current Current progress value
 #' @param total Total expected value
 #' @param message Progress message
 #' @param update_frequency Update frequency (every nth call)
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level
+#'   messages print for the duration of this call (default `getOption("ssurgo.verbose", FALSE)`,
+#'   i.e. quiet). See `set_verbose_logging()`.
+#' @return `NULL`, invisibly.
 #' @keywords internal
 track_progress <- function(current, total, message = "Processing", update_frequency = 10,
                            verbose = getOption("ssurgo.verbose", FALSE)) {

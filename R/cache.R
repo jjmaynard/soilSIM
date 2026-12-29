@@ -1,37 +1,65 @@
 #' @title Disk Cache for Raster Fusion Fetch Results
 #'
-#' @description `build_cache_key()`/`cache_get()`/`cache_set()`/`CACHE_TTL_SECONDS` are called by
-#'   `run_fusion()`/`run_fusion_group()` (`R/core-fusion.R`) and
-#'   `simulate_ssurgo_mapunit_draws()` (`R/adapter-ssurgo-simulate.R`).
+#' @description Disk cache shared by the raster fusion pipeline: `build_cache_key()`/`cache_get()`/
+#'   `cache_set()`/`CACHE_TTL_SECONDS` are called by `run_fusion()`/`run_fusion_group()`/
+#'   `run_fusion_multiproperty()` (`R/core-fusion.R`), `fetch_ssurgo_mukey_raster()`/
+#'   `simulate_ssurgo_mapunit_draws()` (`R/adapter-ssurgo-simulate.R`), and (for OSD series
+#'   horizons) `fetch_osd_horizons_cached()` (`R/core-simulation.R`).
 #'
-#'   The implementation adapts the disk-RDS cache pattern from
+#'   The implementation follows the disk-RDS cache pattern of
 #'   `R/adapter-ssurgo-acquire.R`'s `generate_ssurgo_cache_key()`/`check_ssurgo_cache()`/
-#'   `cache_ssurgo_data()` (`digest`-based keying, age/TTL invalidation via file mtime) -
-#'   generalized here to the AOI/property-id/depth/kind shape the raster fusion code expects.
+#'   `cache_ssurgo_data()` (`digest`-based keying, age/TTL invalidation via file mtime),
+#'   generalized to the AOI/property-id/depth/kind shape the raster fusion code uses.
 #'
-#'   Cache files live under `tools::R_user_dir("soilSIM", "cache")` (the standard R >= 4.0
-#'   per-package cache location) rather than a caller-supplied directory, since
-#'   `run_fusion()`'s own calls (`cache_get(key, CACHE_TTL_SECONDS)`,
+#'   Cache files (`<key>.rds`) live under `tools::R_user_dir("soilSIM", "cache")` (the standard
+#'   R >= 4.0 per-package cache location) rather than a caller-supplied directory, since
+#'   the orchestrators' own calls (`cache_get(key, CACHE_TTL_SECONDS)`,
 #'   `cache_set(key, "ssurgo", data)`) don't thread a directory argument through at all.
+#'   There is no explicit purge function: staleness is decided only by the TTL
+#'   (`CACHE_TTL_SECONDS`, 30 days); delete files in that directory to force a refresh.
+#'
+#'   Helpers layered on top (all internal): `mukey_grid_cache_key()` and
+#'   `ssurgo_tabular_cache_key()` (depth-independent keys),
+#'   `wrap_percentile_list()`/`unwrap_percentile_list()`/`is_valid_percentile_list()`/
+#'   `cache_get_valid_percentiles()` (percentile-list values), and
+#'   `wrap_nested_rasters()`/`unwrap_nested_rasters()`/`is_valid_group_result()`/
+#'   `cache_get_valid_group_result()` (whole fusion results).
 #' @name raster_cache
 NULL
 
-#' @rdname raster_cache
+#' Default Cache Time-To-Live (Seconds)
+#'
+#' The default maximum age of a cache entry: `30 * 24 * 3600` seconds (30 days). Used as the
+#' default `ttl_seconds` of `cache_get()` and of the internal validating getters.
+#' @format A numeric scalar.
+#' @seealso [cache_get()], [cache_set()], [build_cache_key()]
+#' @family raster-fusion
 #' @export
 CACHE_TTL_SECONDS <- 30 * 24 * 3600
 
-#' @keywords internal
+# Directory holding the cache files: tools::R_user_dir("soilSIM", "cache").
+#' @noRd
 raster_cache_dir <- function() {
   tools::R_user_dir("soilSIM", "cache")
 }
 
 #' Build a cache key for one AOI/property/depth-window/kind combination
 #'
+#' The key is `"raster_"`, the first 12 characters of `digest::digest()` of the AOI's WKT,
+#' then `id`, `top_depth`, `bottom_depth`, and `kind`, joined with underscores, with every
+#' character outside `[A-Za-z0-9_-]` replaced by `"_"`.
+#'
+#' Only the WKT of the AOI's FIRST geometry (`terra::geom(aoi_vect, wkt = TRUE)[1]`) is hashed,
+#' so a multi-feature `SpatVector` shares keys with its first feature alone; and neither the CRS
+#' nor options such as `resampling`/`prior_fusion_method` are part of the key (the orchestrators
+#' encode the latter via `kind`, e.g. `"texture_group"` vs `"texture_group_raw_draws"`).
+#'
 #' @param aoi_vect A `terra::SpatVector` (single-feature AOI).
 #' @param id A property id or composition-group name (e.g. `"ph"`, `"texture"`).
 #' @param top_depth,bottom_depth Numeric depth bounds in cm.
-#' @param kind A short string distinguishing what's cached for this key (e.g. `"ssurgo"`,
-#'   `"solus"`, `"texture_group"`, `"posterior"`).
+#' @param kind A short string distinguishing what's cached for this key. Kinds used by the
+#'   package: `"ssurgo"`, `"solus"`, `"texture_group"`, `"texture_group_raw_draws"`,
+#'   `"posterior"`, `"posterior_raw_draws"`, `"mukey_grid"`, `"ssurgo_tabular"`.
 #' @return A character string, safe for use as a filename.
 #' @family raster-fusion
 #' @export
@@ -46,13 +74,12 @@ build_cache_key <- function(aoi_vect, id, top_depth, bottom_depth, kind) {
 
 #' Build a cache key for one AOI's SSURGO mukey grid (depth-independent)
 #'
-#' A mukey raster/list depends only on the AOI, not on any depth window - unlike
-#' `build_cache_key()`'s other callers whose cached *content* is genuinely depth-window-specific
-#' (percentile-value rasters, aggregated draws). Rather than changing `build_cache_key()`'s
-#' signature (every other call site would need a depth argument that means nothing there), this
-#' calls it with a fixed sentinel depth so every mukey-grid request for the same AOI maps to the
-#' same key regardless of what depth window the caller happens to be working with. See
-#' `ssurgo_tabular_cache_key()` below for the same pattern applied to the raw tabular download.
+#' A mukey raster depends only on the AOI, not on any depth window, unlike the cached
+#' content of `build_cache_key()`'s other callers (percentile-value rasters, aggregated draws).
+#' This calls `build_cache_key()` with fixed sentinel depths (`0`, `0`) and id `"mukey"`, so every
+#' mukey-grid request for the same AOI maps to the same key (kind `"mukey_grid"`) regardless of the
+#' depth window the caller works with. `ssurgo_tabular_cache_key()` applies the same pattern to the
+#' raw tabular download.
 #' @param aoi_vect A `terra::SpatVector` (single-feature AOI).
 #' @return A character string, safe for use as a filename.
 #' @keywords internal
@@ -62,15 +89,14 @@ mukey_grid_cache_key <- function(aoi_vect) {
 
 #' Build a cache key for one AOI's raw SSURGO tabular download (depth-independent)
 #'
-#' `download_ssurgo_tabular()` (`R/adapter-ssurgo-acquire.R`) takes no depth-window argument at all -
-#' it fetches every horizon for every AOI mukey; depth filtering happens later, per call, in
+#' `download_ssurgo_tabular()` (`R/adapter-ssurgo-acquire.R`) takes no depth-window argument - it
+#' fetches every horizon for every AOI mukey; depth filtering happens later, per call, in
 #' `aggregate_depth_window_by_replicate()`. The downloaded tabular data therefore depends only on
-#' the AOI (and the fixed default `properties` list every call site uses - never varied), not on
-#' any depth window. Keying the tabular cache on `top_depth`/`bottom_depth` (as it was before this
-#' function existed -) fragments one AOI's cache into one
-#' unusable copy per distinct window ever requested for it, so e.g. `run_fusion_multiproperty()`'s
-#' wide-span simulation and a later single-window `run_fusion()` call for the same AOI never
-#' shared a tabular download. Mirrors `mukey_grid_cache_key()`'s fixed-sentinel pattern.
+#' the AOI (and the fixed default `properties` list every call site uses), not on any depth
+#' window. The key uses fixed sentinel depths (`0`, `0`), id `"ssurgo_tabular"` and kind
+#' `"ssurgo_tabular"`, so one AOI's tabular download is shared by every depth window and by
+#' every orchestrator (e.g. a `run_fusion_multiproperty()` wide-span simulation and a later
+#' single-window `run_fusion()` call). Mirrors `mukey_grid_cache_key()`.
 #' @param aoi_vect A `terra::SpatVector` (single-feature AOI).
 #' @return A character string, safe for use as a filename.
 #' @keywords internal

@@ -15,11 +15,11 @@ with \code{NULL} entries for components that could not be extracted).}
 }
 \value{
 List with \code{processing_efficiency}, \code{validation_coverage},
-\code{overall_performance}.
+\code{overall_performance} ("good" when the mean is at least 0.7, "poor", or "unknown").
 }
 \description{
-Derives real performance metrics from \code{components} (fraction of expected
-components that were successfully extracted, i.e. non-\code{NULL}) and
-\code{validation_results} (fraction of \verb{*_validation} steps that neither were
-skipped nor failed).
+Performance metrics from \code{components} (fraction of the extracted components that are non-\code{NULL}) and
+\code{validation_results} (fraction of \verb{*_validation} slots that neither were skipped nor failed; the empty
+scaffold slot \code{gp_model_validation} counts as covered).
 }
+\keyword{internal}

@@ -7,15 +7,20 @@
 default_diagnostics_config(context, crs)
 }
 \arguments{
-\item{context}{Validation context}
+\item{context}{Validation context: \code{"geographic"}, \code{"projected"} or \code{"custom"} (anything else
+returns the generic defaults).}
 
-\item{crs}{Coordinate reference system}
+\item{crs}{Coordinate reference system (currently unused).}
 }
 \value{
-Default validation parameters
+Named list with \code{area_limits}, \code{complexity_limits} and \code{bounds_check}; the first and
+last can be \code{NULL} for the \code{"projected"}/\code{"custom"}/generic contexts.
 }
 \description{
-Get appropriate default validation parameters for different contexts
+Returns default geometry-validation parameters (\code{area_limits}, \code{complexity_limits},
+\code{bounds_check}) for the \code{"geographic"}, \code{"projected"} and \code{"custom"} validation contexts; any
+other value returns a generic set. Despite its name it does not configure the diagnostics
+functions.
 }
 \section{Usage note}{
 
@@ -31,10 +36,12 @@ changes.
 \seealso{
 Other utilities: 
 \code{\link{available_properties}()},
+\code{\link{classify_horizon_material}()},
 \code{\link{default_config}()},
 \code{\link{default_property_synonyms}()},
 \code{\link{is_unsuitable}()},
 \code{\link{predefined_properties}()},
+\code{\link{remove_organic_layer}()},
 \code{\link{validate_data_quality}()}
 }
 \concept{utilities}

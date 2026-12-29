@@ -17,3 +17,4 @@ The same list, reordered best-fit-first.
 \description{
 Rank fitted distributions by AIC (lower is better)
 }
+\keyword{internal}

@@ -15,6 +15,12 @@ construction (via \code{restore_composition_properties()}'s ILR inverse), so
 no proportional-rescale entry is returned for it - re-rescaling would
 distort the correlation structure the ILR path exists to preserve.}
 }
+\value{
+\code{NULL}, or \code{list(texture = list(properties, target_sum = 100, tolerance = 5))}
+when at least two of sand/clay/silt are present and the texture group is inactive
+(\code{tolerance} is recorded but not used by \code{apply_sum_constraints()}).
+}
 \description{
 Determine sum-to-100 constraints (e.g. texture) to apply post-simulation
 }
+\keyword{internal}

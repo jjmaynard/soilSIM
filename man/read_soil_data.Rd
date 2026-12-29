@@ -21,20 +21,22 @@ read_soil_data(
 
 \item{sheet_name}{Sheet name for Excel files}
 
-\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
+\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level
+messages print for the duration of this call (default \code{getOption("ssurgo.verbose", FALSE)},
+i.e. quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Loaded soil data
+The loaded data frame. With \code{validate_on_load}, a warning is logged (the data is still
+returned) when \code{\link[=validate_data_quality]{validate_data_quality()}} scores it below 0.7.
 }
 \description{
 Robust soil data reading with automatic format detection and validation.
 }
 \section{Usage note}{
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package outside a \code{@seealso} doc link (confirmed by
-source grep) - standalone public API for callers who need it, not
-dead/broken code. See also \code{\link{write_soil_data}}.
+Internal (not exported; reach it with \code{soilSIM:::read_soil_data()}). No other function in the
+package calls it. \code{"auto"} maps the extensions csv, xlsx/xls, rds and txt (tab-separated) and
+treats anything else as csv. Excel needs the \code{readxl} package. See also \code{\link[=write_soil_data]{write_soil_data()}}.
 }
 
 \keyword{internal}

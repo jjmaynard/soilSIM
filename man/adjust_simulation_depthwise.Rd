@@ -16,7 +16,9 @@ adjust_simulation_depthwise(
 \item{simulated_list}{A named list of matrices, where each matrix contains simulated
 values for one property (rows = depths, columns = simulations)}
 
-\item{gp_models}{A named list of fitted GP models for each property}
+\item{gp_models}{A named list of fitted GP models for each property: either
+\code{list(gp_model, depth_scaling, ...)} leaf models (as in \code{fit_depth_gp_models()} output) or raw
+\code{GPfit} objects (predicted directly on the unscaled \code{depths}).}
 
 \item{depths}{A numeric vector of depth values}
 
@@ -29,8 +31,14 @@ values for one property (rows = depths, columns = simulations)}
 A named list of adjusted matrices with preserved correlations
 }
 \description{
-Adjusts multiple simulated soil properties
-simultaneously to follow GP-predicted trends while preserving within-depth correlations.
+Matrix-form adjustment of several simulated properties toward GP-predicted depth trends.
+Each depth is derived from the previous adjusted depth scaled by the GP mean ratio
+(\code{gp_means[i] / gp_means[i - 1]}, not clamped), and then remapped onto the current depth's own
+distribution by rank, so every realization keeps the rank it had at the surface and the
+within-depth cross-property correlation is carried through. The "reference quantile" built from
+\code{primary_property}'s surface values cancels algebraically in the arithmetic, so
+\code{primary_property} has no numeric effect on the result. Logs the largest change in cross-property
+correlation at the first five depths (warning above 0.1). Requires at least two depths.
 }
 \seealso{
 Other gp-modeling: 
@@ -41,11 +49,11 @@ Other gp-modeling:
 \code{\link{extract_depth_length_scale}()},
 \code{\link{fit_depth_gp_models}()},
 \code{\link{fit_individual_gp_model}()},
-\code{\link{fit_local_gp_model_single}()},
 \code{\link{predict.soilSIM_gp_models}()},
 \code{\link{predict_gp_depth_trends}()},
 \code{\link{prepare_nrcs_training_data}()},
 \code{\link{select_optimal_grouping}()},
-\code{\link{validate_gp_models}()}
+\code{\link{validate_gp_models}()},
+\code{\link{validate_joint_correlation_structure}()}
 }
 \concept{gp-modeling}

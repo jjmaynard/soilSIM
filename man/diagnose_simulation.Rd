@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_simulation}
 \alias{diagnose_simulation}
-\title{Validate Monte Carlo Quality}
+\title{Diagnose Monte Carlo Simulation Quality}
 \usage{
 diagnose_simulation(
   monte_carlo_results,
@@ -12,18 +12,27 @@ diagnose_simulation(
 )
 }
 \arguments{
-\item{monte_carlo_results}{Results from monte_carlo module}
+\item{monte_carlo_results}{List with \code{simulation_data} (long data frame with \code{cokey},
+\code{simulation_number}), \code{metadata} (\code{properties}, \code{distribution_parameters}) and \code{correlation_structure}.}
 
-\item{original_data}{Original SSURGO data for comparison}
+\item{original_data}{Original SSURGO data for comparison.}
 
-\item{config}{Monte Carlo validation configuration}
+\item{config}{Monte Carlo validation configuration; \code{NULL} uses \code{default_config("monte_carlo")}
+(the full default configuration; its keys do not define the criteria below, so built-in defaults
+apply). Optional keys: \code{data_quality_thresholds}, \code{convergence_criteria}, \code{coverage_criteria},
+\code{distribution_criteria}.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Monte Carlo validation results
+List with \code{convergence_assessment}, \code{coverage_assessment}, \code{distribution_assessment},
+\code{diagnostics_assessment}, \code{data_quality} (and the empty scaffold slots \code{distribution_fidelity} and
+\code{simulation_diagnostics}).
 }
 \description{
-Validate Monte Carlo Quality
+Runs four guarded assessments on Monte Carlo output: batch-mean convergence, coverage of the original
+data, distribution fidelity against the fitted distributions, and \code{generate_simulation_diagnostics()}.
+Step results are stored as \code{convergence_assessment}, \code{coverage_assessment}, \code{distribution_assessment}
+and \code{diagnostics_assessment}; a failing step becomes \verb{list(validation_failed = TRUE, error = <msg>)}.
 }
 \keyword{internal}

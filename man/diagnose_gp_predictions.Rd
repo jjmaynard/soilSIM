@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_gp_predictions}
 \alias{diagnose_gp_predictions}
-\title{Validate GP Predictions}
+\title{Diagnose GP Predictions}
 \usage{
 diagnose_gp_predictions(
   gp_models,
@@ -11,16 +11,19 @@ diagnose_gp_predictions(
 )
 }
 \arguments{
-\item{gp_models}{GP models}
+\item{gp_models}{GP models.}
 
-\item{criteria}{Prediction criteria}
+\item{criteria}{Prediction criteria; default \code{test_depths = seq(0, 150, by = 10)},
+\code{uncertainty_threshold = 0.5} (unused), \code{smoothness_criteria = 0.1}.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-GP prediction validation
+List with \code{prediction_smoothness} (property -> group), and the never-populated
+\code{uncertainty_assessment} and \code{extrapolation_behavior}.
 }
 \description{
-Validate GP Predictions
+Measures the smoothness of each GP model's predicted depth curve (one minus the normalized mean absolute
+second difference).
 }
 \keyword{internal}

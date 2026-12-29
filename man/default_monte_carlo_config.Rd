@@ -2,7 +2,7 @@
 % Please edit documentation in R/core-montecarlo.R
 \name{default_monte_carlo_config}
 \alias{default_monte_carlo_config}
-\title{Get Monte Carlo Default Configuration}
+\title{Default Monte Carlo Configuration}
 \usage{
 default_monte_carlo_config(verbose = getOption("ssurgo.verbose", FALSE))
 }
@@ -12,10 +12,40 @@ log level so \code{INFO}-level progress messages print for the duration
 of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Default Monte Carlo configuration
+A nested configuration list (see Details); pass modified values through
+\code{simulate_monte_carlo(simulation_config = )}.
 }
 \description{
-Returns default configuration optimized for Monte Carlo simulation
+Returns \code{default_config("full")} (sections \code{workflow}, \code{data_processing}, \code{monte_carlo},
+\code{correlation}, \code{gp_models}, \code{validation}, \code{logging}) with its \code{monte_carlo} section
+extended by the engine defaults used by \code{\link[=simulate_monte_carlo]{simulate_monte_carlo()}}. Keys of
+\code{config$monte_carlo} and their defaults:
+\itemize{
+\item \code{distribution_type = "triangular"}: fallback family when a property has no
+\code{property_distributions} entry (one of \code{triangular}, \code{normal}, \code{uniform}, \code{beta},
+\code{lognormal}, \code{metalog}, \code{linear_cdf}, \code{auto}).
+\item \code{lh_percentile = c(0.05, 0.95)}: probabilities the SSURGO \verb{_l}/\verb{_h} values are
+taken to represent.
+\item \code{property_distributions = list()}: per-property overrides, e.g.
+\code{list(claytotal = list(family = "beta", bounds = c(0, 100)))} (\code{family}, \code{bounds},
+\code{lh_percentile}).
+\item \code{composition_groups}: \code{list(texture = list(members = c("sandtotal", "silttotal", "claytotal"), pseudo = c("ilr1", "ilr2")))}; \code{members} fixes the ILR role order.
+\item \code{max_depth = 250} (cm), \code{auto_correlation = FALSE}, \code{correlation_fallback = "identity"} (or \code{"kssl_global"}), \code{parallel_threshold = 1000}.
+\item \code{vertical_correlation_method = "joint_copula"} (or \code{"gp_quantile_retrofit"}) and
+\code{vertical_correlation_gating = FALSE}: validated here but consumed by the GP
+depth-trend layer, not by this engine.
+\item Quality control: \code{min_quality_score = 0.6}, \code{min_success_rate = 0.8},
+\code{outlier_threshold = 2.5}, \code{max_outlier_rate = 0.1}, \code{min_data_points = 5},
+\code{quality_thresholds} (list).
+\item Error handling: \code{error_recovery_action = "warn"}, \code{strict_property_validation = FALSE}, \code{strict_unsuitability = FALSE}.
+\item \code{apply_physical_constraints = FALSE} (the only constraint toggle the engine reads),
+\code{normalization_method = "proportional"}, \code{composition_constraints = NULL}.
+}
+The keys \code{apply_range_constraints}, \code{apply_sum_constraints},
+\code{apply_relationship_constraints}, \code{use_robust_methods}, \code{preserve_correlations}, and
+\code{minimum_observations} are present but not consulted by the engine. Optional keys absent
+from the defaults: \code{n_cores} (workers for the parallel path) and
+\code{bayesian_fusion_n_samples} (default 1000).
 }
 \seealso{
 Other monte-carlo: 

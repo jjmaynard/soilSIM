@@ -18,8 +18,9 @@ columns \code{alpha}, \code{sd_alpha}, \code{npar}, \code{sd_npar}, \code{theta_
 \value{
 A named list (one element per row, keyed \code{paste(layerID, i, sep = "_")}), each a data frame of \code{n_simulations} draws with columns
 \code{alpha}, \code{n}, \code{theta_r}, \code{theta_s}, \code{sim_num}, \code{theta_fc}, \code{theta_pwp},
-\code{AWHC}. Rows with any missing van Genuchten parameter are skipped
-(absent from the result).
+\code{AWHC}. Rows whose \code{alpha}, \code{npar}, \code{theta_r} or \code{theta_s} mean is missing
+are skipped silently (absent from the result, so the list can be shorter
+than \code{nrow(data)}; the \code{i} in each name is the original row index).
 }
 \description{
 Monte Carlo-simulates field capacity (FC) and permanent wilting point
@@ -34,7 +35,7 @@ matric potentials.
 \itemize{
 \item \code{set.seed(123)} is called \strong{inside} the per-row loop, so every row
 re-seeds and draws from an identically-seeded random stream rather than
-an evolving one across rows.
+an evolving one across rows. It also resets the caller's global RNG state.
 \item Sampled \code{alpha}/\code{n} values are back-transformed via \code{10^(...)}: the
 input \code{data$alpha}/\code{data$npar} (and their SDs) are treated as already
 being in log10 space. This keeps the van Genuchten shape parameters

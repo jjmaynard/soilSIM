@@ -17,7 +17,9 @@ soilSIM can simulate two related kinds of variability for a real SSURGO map unit
 unit a component actually occupies (component composition), and how variable a component's horizon
 depths and thicknesses are in the field (depth/thickness variability, informed by Official Series
 Description boundary-distinctness data). This vignette demonstrates both, using a real map unit from
-the same Amador-area AOI as the "Getting Started" vignette. See
+the same Amador-area AOI as the "Getting Started" vignette. `simulate_component_composition()` is an
+exported function; the depth-simulation functions used here (`fetch_ssurgo_aws_data()`,
+`simulate_profile_depths()`) are internal, so they are called as `soilSIM:::fn()`. See
 the "Profile, Component & Depth Simulation" architecture article for the full function-level reference.
 
 ```{r setup}
@@ -27,8 +29,8 @@ library(ggplot2)
 
 ## The real component
 
-`fetch_ssurgo_aws_data()` queries NRCS Soil Data Access live for a given map unit key. This
-vignette's cached data was produced by that real call (see "Where this data came from" below) for
+The internal `soilSIM:::fetch_ssurgo_aws_data()` queries NRCS Soil Data Access live for a given map
+unit key. This vignette's cached data was produced by that real call (see "Where this data came from" below) for
 map unit **462255** within the Amador-area AOI, which resolves to a single real component:
 
 ```{r}
@@ -40,34 +42,38 @@ mu_data[, c("cokey", "compname", "comppct_l", "comppct_r", "comppct_h",
 
 This is a real component named **"`r unique(mu_data$compname)`"** (`cokey`
 `r unique(mu_data$cokey)`), with 3 horizons and a representative component percentage of
-`r unique(mu_data$comppct_r)`% (ranging `r unique(mu_data$comppct_l)`-`r unique(mu_data$comppct_h)`%).
+`r unique(mu_data$comppct_r)`%. SSURGO reports no low or high percentage for this component
+(`comppct_l` and `comppct_h` are `NA` in the table above).
 
 ## Step 1: Simulate component composition
 
-`simulate_component_composition()` draws `n_simulations` triangular samples from each component's
-low/representative/high percentage and derives a single `sim_comppct` value - the number of
-Monte Carlo profile realizations to simulate for that component:
+`simulate_component_composition()` fills any missing low/high percentage as the representative value
+-/+ 2, draws `n_simulations` triangular samples from each component's low/representative/high
+percentage, and derives a single `sim_comppct` value - roughly `n_simulations * comppct_r / 100`, the
+number of Monte Carlo profile realizations to simulate for that component:
 
 ```{r}
 component_sim <- simulate_component_composition(mu_data, n_simulations = 25)
 component_sim
 ```
 
-With this component's real `r unique(mu_data$comppct_l)`/`r unique(mu_data$comppct_r)`/`r unique(mu_data$comppct_h)`
-percentage triplet, 25 triangular draws collapse to `sim_comppct` = `r component_sim$sim_comppct` -
-the number of profile replicates simulated in the next step.
+With this component's real representative percentage of `r unique(mu_data$comppct_r)`% (and the
+filled-in low/high of `r component_sim$comppct_l`/`r component_sim$comppct_h`%), 25 triangular draws
+collapse to `sim_comppct` = `r component_sim$sim_comppct` - about the number of profile replicates
+simulated in the next step.
 
 ## Step 2: Simulate horizon depth and thickness variability
 
-`simulate_profile_depths()` orchestrates the full depth-simulation pipeline for a real
-mukey: it queries SSURGO, derives `sim_comppct` via `simulate_component_composition()` and joins it onto every
-horizon (internally - no manual join needed by the caller), fetches real Official Series
+The internal `soilSIM:::simulate_profile_depths()` orchestrates the full depth-simulation pipeline for a
+real mukey: it queries SSURGO, derives `sim_comppct` via `simulate_component_composition()` and joins it
+onto every horizon (internally - no manual join needed by the caller), fetches real Official Series
 Description boundary-distinctness data for the component name, and perturbs horizon thickness and
 boundary depths accordingly:
 
 ```{r, eval = FALSE}
-# The real call this vignette's cached data came from:
-simulated_profiles <- simulate_profile_depths("462255", n_simulations = 25, seed = 123)
+# The real call this vignette's cached data came from (internal function, hence `:::`;
+# requires live network access):
+simulated_profiles <- soilSIM:::simulate_profile_depths("462255", n_simulations = 25, seed = 123)
 ```
 
 ```{r}
@@ -75,9 +81,10 @@ simulated_profiles <- readRDS(system.file("extdata", "depth_sim_profiles_amador.
 simulated_profiles
 ```
 
-`r length(simulated_profiles)` simulated profile realizations were produced - matching the
-`sim_comppct` value derived in Step 1. Each realization independently perturbs the three horizons'
-boundary depths:
+`r length(simulated_profiles)` simulated profile realizations were produced - the `sim_comppct` value
+derived for this component in the cached run (`simulate_profile_depths()` draws its own `sim_comppct`
+before applying `seed`, so it agrees with the unseeded Step 1 draw only approximately). Each realization
+independently perturbs the three horizons' boundary depths:
 
 ```{r}
 horizons_df <- aqp::horizons(simulated_profiles)
@@ -132,17 +139,26 @@ ggplot(horizons_df, aes(x = hzname, y = thickness, fill = hzname)) +
 
 ## Known limitation this vignette's data illustrates
 
-The third horizon (H3) in this real component is missing its `sandtotal_h`/`claytotal_h` (upper
-bound) values - a genuine SSURGO data gap, not a simulation artifact. soilSIM's
-`evaluate_simulated_depths()` QC function (see the "Profile, Component & Depth Simulation" architecture article)
-flags exactly this kind of gap: it can only assess whether a simulated depth falls outside a
-horizon's original low/high bounds when those bounds are actually present in the source data.
+This real component reports only representative (`_r`) depth values: its horizons have no low/high
+depth bounds (`hzdept_l`, `hzdepb_h`), and the third horizon (H3) has no texture values at all - genuine
+SSURGO data gaps, not simulation artifacts. Where depth bounds are missing, the thickness simulation
+falls back to the representative depth -/+ 2 cm, and the final step of the simulation - clamping each
+simulated boundary back inside the horizon's original low/high bounds - cannot apply. Likewise, the
+internal QC function `soilSIM:::evaluate_simulated_depths()` (see the "Profile, Component & Depth
+Simulation" architecture article) can only assess whether a simulated depth falls outside a horizon's
+original low/high bounds when those bounds are actually present in the source data.
+
+The horizon names here (`H1`-`H3`) are generic designations that do not map onto a master horizon
+(O/A/E/B/C/Cr/R), so no Official Series Description boundary distinctness can be matched to them;
+`bound_sd` is `r unique(horizons_df$bound_sd)` for every horizon, and the boundary-perturbation pass
+therefore adds no boundary variability - the variation seen above comes from the thickness
+perturbation.
 
 ## Where this data came from
 
 The cached data this vignette loads (`inst/extdata/depth_sim_mukey_data.rds`,
 `inst/extdata/depth_sim_profiles_amador.rds`) was produced once by `data-raw/build_vignette_data.R`,
-which calls `process_aoi_and_get_mukeys_working()`, `fetch_ssurgo_aws_data()`, and
-`simulate_profile_depths()` live against NRCS Soil Data Access and the Official Series
-Description database. Re-run that script to refresh it (the real mukey it resolves to may change
+which resolves the AOI's map unit with `process_aoi_and_get_mukeys_working()` and runs the internal
+depth-simulation pipeline (`fetch_ssurgo_aws_data()`, `simulate_profile_depths()`) live against NRCS
+Soil Data Access and the Official Series Description database. Re-run that script to refresh it (the real mukey it resolves to may change
 if SSURGO data for this AOI is updated).

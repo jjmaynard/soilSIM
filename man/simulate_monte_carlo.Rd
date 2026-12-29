@@ -19,67 +19,99 @@ simulate_monte_carlo(
 )
 }
 \arguments{
-\item{soil_data}{Data frame with soil property data (must have _l, _r, _h columns)}
+\item{soil_data}{Data frame with soil property data: a \code{cokey} column and, per requested
+property \code{p}, \code{p_l}, \code{p_r}, \code{p_h} columns (optionally \code{hzdepb_r}, \code{hzname}, \code{genhz},
+\code{unsuitable_horizon}, \code{mukey}). Rows are filtered to suitable horizons (not
+\code{unsuitable_horizon}, \code{hzdepb_r <= max_depth}, at least one non-missing \verb{_r} value).}
 
 \item{properties}{Character vector of properties to simulate}
 
-\item{correlation_matrix}{Optional correlation matrix for properties}
+\item{correlation_matrix}{Optional correlation matrix for \code{properties} (dimensions and
+order must match \code{properties}); \code{NULL} (default) uses the identity matrix unless
+\code{simulation_config} sets \code{auto_correlation = TRUE}.}
 
 \item{n_realizations}{Integer, number of Monte Carlo realizations (default = 1000)}
 
-\item{simulation_config}{List of simulation configuration parameters}
+\item{simulation_config}{List of overrides for \code{default_monte_carlo_config()}, either
+flat (\code{list(distribution_type = "normal", max_depth = 200)}) or nested under
+\code{monte_carlo}. Recognized \code{monte_carlo} keys are listed in \code{default_monte_carlo_config()}.}
 
 \item{validate_inputs}{Logical, whether to validate inputs (default = TRUE)}
 
-\item{parallel}{Logical, whether to use parallel processing (default = FALSE)}
+\item{parallel}{Logical, whether to use parallel processing (default = FALSE). Used only
+when \code{n_realizations} exceeds \code{config$monte_carlo$parallel_threshold} (default 1000);
+the realizations are then split across \code{future} multisession workers, which requires
+soilSIM to be installed and attached.}
 
-\item{seed}{Integer, random seed for reproducibility}
+\item{seed}{Integer or \code{NULL}. If supplied, \code{set.seed(seed)} is called on the global RNG
+(not restored afterwards). The parallel path uses \code{future}'s parallel-safe RNG streams,
+so its results are not numerically identical to the sequential path for the same seed.}
 
 \item{observed_data}{Optional named list keyed by property name (plus, for the
 texture group, \code{claytotal}/\code{sandtotal}/\code{silttotal} supplied together)
 providing a Bayesian-updating likelihood to fuse against each property's
 SSURGO-derived prior before simulating - see \code{fuse_observed_data_into_priors()}
 for the accepted shapes and behavior. \code{NULL} (default) skips fusion
-entirely, preserving today's prior-only behavior exactly.}
+entirely (prior-only simulation). Closed-form fusion requires the property's prior
+family to be \code{normal}, \code{lognormal}, or \code{beta} (set via
+\code{property_distributions}); other families skip fusion with a logged WARN.}
 
 \item{observed_data_by_mukey}{Optional named list keyed by \code{mukey} code,
 each element an \code{observed_data}-shaped list, fusing each horizon against
 its own map unit's likelihood instead of one shared value - see
 \code{fuse_observed_data_into_priors()}. Requires \code{soil_data} to carry a
-\code{mukey} column. Mutually exclusive with \code{observed_data}. \code{NULL}
-(default) preserves current behavior exactly.}
+\code{mukey} column. Mutually exclusive with \code{observed_data}. Horizons whose \code{mukey}
+has no entry keep their unfused priors. \code{NULL} (default) applies no per-mukey fusion.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's
 log level so \code{INFO}-level progress messages print for the duration
 of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-List containing comprehensive simulation results
+An object of class \code{soilSIM_simulation} (a list; see \code{\link[=new_soilSIM_simulation]{new_soilSIM_simulation()}})
+with elements \code{simulation_data} (constrained \verb{[horizon, property, realization]} array
+dimnamed over \code{properties}, with a \code{constraint_summary} attribute), \code{original_data}
+(the filtered input rows), \code{parameters} (per-horizon, per-property
+\code{list(family, fit, source)}), \code{correlation_structure}, \code{distribution_setup},
+\code{validation} (\code{input_validation}, \code{property_validation}, \code{output_validation}),
+\code{diagnostics}, \code{quality_assessment}, and \code{metadata} (\code{properties}, \code{n_realizations},
+\code{n_horizons}, \code{max_depth}, \code{processing_time}, \code{parallel}, \code{seed}, \code{timestamp},
+\code{config_used}, \code{success_rate}).
 }
 \description{
-Master function for generating Monte Carlo realizations
-for validation, error handling, logging, and data quality assessment.
+Master pipeline: validates inputs and configuration, fits a distribution to each
+horizon's \verb{_l/_r/_h} triplet per property, optionally fuses observed data into those
+priors, builds the property correlation structure, draws correlated realizations
+(Gaussian copula), restores the texture composition, applies range/sum/relationship
+constraints, and returns the simulated array with validation, diagnostics, and quality
+assessment. Horizons are simulated independently of one another (correlation is between
+properties within a horizon).
+}
+\details{
+Texture (\code{sandtotal}/\code{silttotal}/\code{claytotal}, all three requested) is simulated in
+ILR space so every realization sums to 100 exactly; a horizon without a fully finite
+texture triplet gets \code{NA} texture but its other properties still simulate. If a
+\code{correlation_matrix} is supplied together with all three texture properties, texture is
+instead simulated as independent raw properties (logged WARN).
 }
 \examples{
 \dontrun{
-# Basic simulation
+# Basic simulation (texture is simulated jointly in ILR space)
 mc_results <- simulate_monte_carlo(
   soil_data = soil_data,
   properties = c("sandtotal", "claytotal", "silttotal"),
   n_realizations = 1000
 )
 
-# Advanced simulation with configuration
+# Simulation with configuration overrides, estimated correlations, and a seed
 mc_results <- simulate_monte_carlo(
   soil_data = soil_data,
-  properties = c("sandtotal", "claytotal", "dbovendry"),
-  correlation_matrix = cor_matrix,
+  properties = c("sandtotal", "claytotal", "silttotal", "dbovendry"),
   n_realizations = 5000,
   simulation_config = list(
     max_depth = 200,
-    constraint_rules = "strict",
     distribution_type = "triangular",
-    quality_threshold = 0.8
+    auto_correlation = TRUE
   ),
   parallel = TRUE,
   seed = 12345

@@ -21,9 +21,16 @@ track_progress(
 
 \item{update_frequency}{Update frequency (every nth call)}
 
-\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
+\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level
+messages print for the duration of this call (default \code{getOption("ssurgo.verbose", FALSE)},
+i.e. quiet). See \code{set_verbose_logging()}.}
+}
+\value{
+\code{NULL}, invisibly.
 }
 \description{
-Progress tracking utilities for long-running operations.
+Throttled \code{INFO}-level progress line with a rough time-remaining estimate (based on the
+option \code{progress_start_time}, which is set when a call with \code{current == 1} passes the
+throttle). Silent unless the log level allows \code{INFO} (see \code{\link[=set_verbose_logging]{set_verbose_logging()}}).
 }
 \keyword{internal}

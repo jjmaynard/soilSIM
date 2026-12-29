@@ -36,6 +36,7 @@ cache_ssurgo_data(
 List with cache operation results
 }
 \description{
-Cache SSURGO Data
+Writes the downloaded data, the \code{mu} mukey raster and a small metadata list to
+\verb{<cache_dir>/<generate_ssurgo_cache_key()>.rds} (creating \code{cache_dir} if needed).
 }
 \keyword{internal}

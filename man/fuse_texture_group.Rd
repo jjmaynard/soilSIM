@@ -2,13 +2,7 @@
 % Please edit documentation in R/core-fusion.R
 \name{fuse_texture_group}
 \alias{fuse_texture_group}
-\title{Fuse a compositional group's members JOINTLY via ILR fusion
-(\code{R/core-distributions.R}'s \code{estimate_ilr_moments_mc()}/\code{ilr_inverse()},
-\code{R/core-fusion.R}'s \code{fuse_bivariate_normal()}), rather than
-independently via \code{fuse_beta()} per member - independent fusion
-measurably breaks sum-to-100 (up to 10.5 percentage points on realistic
-synthetic data). The raster counterpart of the
-already-ported scalar \code{fuse_texture_group_from_triplets()}.}
+\title{Fuse a compositional group JOINTLY via ILR fusion (raster-native)}
 \usage{
 fuse_texture_group(
   fetched,
@@ -43,12 +37,13 @@ fraction/cell directly, extract that cell's \code{ilr_mu}/\code{ilr_Sigma} and p
 \code{sample_ilr_posterior()}.
 }
 \description{
-Fuse a compositional group's members JOINTLY via ILR fusion
-(\code{R/core-distributions.R}'s \code{estimate_ilr_moments_mc()}/\code{ilr_inverse()},
-\code{R/core-fusion.R}'s \code{fuse_bivariate_normal()}), rather than
+Fuses a compositional group's members jointly via ILR fusion
+(a vectorized version of \code{R/core-distributions.R}'s \code{estimate_ilr_moments_mc()} moment
+estimation and \code{fuse_bivariate_normal()}'s algebra, with \code{ilr_forward()}/\code{ilr_inverse()}
+for the transforms - see \code{fuse_texture_group_batch_core()}), rather than
 independently via \code{fuse_beta()} per member - independent fusion
 measurably breaks sum-to-100 (up to 10.5 percentage points on realistic
-synthetic data). The raster counterpart of the
-already-ported scalar \code{fuse_texture_group_from_triplets()}.
+synthetic data). The raster counterpart of the scalar
+\code{fuse_texture_group_from_triplets()}.
 }
 \keyword{internal}

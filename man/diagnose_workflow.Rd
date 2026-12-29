@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_workflow}
 \alias{diagnose_workflow}
-\title{Validate Complete Workflow}
+\title{Diagnose a Complete Simulation Workflow}
 \usage{
 diagnose_workflow(
   workflow_results,
@@ -14,23 +14,48 @@ diagnose_workflow(
 )
 }
 \arguments{
-\item{workflow_results}{Complete workflow results including all intermediate steps}
+\item{workflow_results}{List of workflow outputs (see Details for the recognised elements).}
 
-\item{original_data}{Original SSURGO/NRCS data for comparison}
+\item{original_data}{Original SSURGO/NRCS data for comparison (coverage and depth-trend checks).}
 
-\item{validation_config}{Configuration for validation parameters (uses package defaults)}
+\item{validation_config}{Configuration list; \code{NULL} uses \code{default_config("validation")}, a flat list
+without per-diagnostic sub-configs, so each diagnostic falls back to its built-in criteria.
+Top-level keys read: \code{quality_weights}, \code{minimum_acceptable_score} (default 0.7), and the optional
+sub-configs \code{monte_carlo}, \code{correlation}, \code{gp_models}, \code{soil_science}.}
 
-\item{generate_plots}{Whether to generate diagnostic plots (default = TRUE)}
+\item{generate_plots}{Whether to generate diagnostic plots (default \code{TRUE}; needs \code{ggplot2}/\code{corrplot}, which
+are in Suggests, and degrades to empty lists without them).}
 
-\item{output_dir}{Directory for saving validation outputs}
+\item{output_dir}{Directory in which to save plot files (created if needed); \code{NULL} returns plot objects
+without writing.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Comprehensive validation results, as a \code{soilSIM_diagnostics} object
+A \code{soilSIM_diagnostics} object (classed list) with elements \code{workflow_summary} (empty),
+\code{monte_carlo_validation}, \code{correlation_validation}, \code{gp_model_validation} (empty scaffold slot),
+\code{gp_models_validation}, \code{soil_science_validation}, \code{performance_metrics}, \code{overall_assessment}
+(\code{quality_score}, \code{quality_grade}, \code{component_scores}, \code{critical_issues}, \code{workflow_status},
+\code{confidence_level}, \code{assessment_metadata}), \code{diagnostic_plots}, \code{recommendations} and
+\code{validation_metadata}.
 }
 \description{
-Assesses the entire soil simulation workflow end to end.
+End-to-end quality assurance for a simulation workflow. Extracts the recognised components from
+\code{workflow_results}, runs four diagnostics (Monte Carlo output, correlation structure, GP depth models,
+soil-science plausibility), then computes workflow performance metrics, an overall quality
+score/grade/status, optional diagnostic plots and recommendations. Every step is wrapped in \code{tryCatch}:
+a missing component is recorded as \code{validation_skipped}, a failing step as \code{validation_failed}, and the
+call itself does not stop.
+}
+\details{
+The diagnostics expect a long-format simulation data frame (\code{cokey}, \code{simulation_number}, \code{hzdept_r},
+\code{hzdepb_r} and numeric property columns), \code{metadata$distribution_parameters[[prop]]} (\code{family}, \code{fit})
+for the distribution-fidelity checks, and \code{correlation_matrices$global_correlation_matrix} for the
+preservation checks. Recognised \code{workflow_results} elements: \code{simulation_data} (with optional
+\code{metadata}, \code{correlation_structure}), \code{integrated_data} (with \code{original_simulation_data},
+\code{original_metadata}; required for the soil-science step), \code{gp_models}, \code{correlation_matrices},
+\code{training_data}. Because the weights in the default configuration are a list, the component scores are
+combined with an unweighted mean, and component scores that cannot be computed are \code{NA} and dropped.
 }
 \seealso{
 Other statistics: 

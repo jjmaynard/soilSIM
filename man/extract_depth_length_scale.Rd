@@ -48,11 +48,11 @@ Other gp-modeling:
 \code{\link{convert_to_property_matrices}()},
 \code{\link{fit_depth_gp_models}()},
 \code{\link{fit_individual_gp_model}()},
-\code{\link{fit_local_gp_model_single}()},
 \code{\link{predict.soilSIM_gp_models}()},
 \code{\link{predict_gp_depth_trends}()},
 \code{\link{prepare_nrcs_training_data}()},
 \code{\link{select_optimal_grouping}()},
-\code{\link{validate_gp_models}()}
+\code{\link{validate_gp_models}()},
+\code{\link{validate_joint_correlation_structure}()}
 }
 \concept{gp-modeling}

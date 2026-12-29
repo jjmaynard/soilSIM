@@ -2,7 +2,7 @@
 % Please edit documentation in R/adapter-solus.R
 \name{fetch_solus_low_pred_high_multiproperty}
 \alias{fetch_solus_low_pred_high_multiproperty}
-\title{Fetch SOLUS100 Low/Prediction/High Rasters for Multiple Variables, One Depth Window (S1)}
+\title{Fetch SOLUS100 Low/Prediction/High Rasters for Multiple Variables, One Depth Window}
 \usage{
 fetch_solus_low_pred_high_multiproperty(
   aoi_vect,
@@ -30,13 +30,12 @@ request one.
 }
 \description{
 Batched sibling of \code{fetch_solus_low_pred_high()}: \code{soilDB::fetchSOLUS()} accepts \code{variables},
-\code{depth_slices}, and \code{output_type} all as vectors simultaneously (live-verified 2026-09-04 - see
-), so every variable's low/prediction/high
-rasters for a window can be fetched in \strong{one} network call instead of \code{3 * length(solus_variables)}
-separate ones. The returned layer-naming convention (\code{paste0(variable, "_", depth, "_cm_", suffix)}) was confirmed identical to the single-variable case for the fully-batched request
-(\code{nlyr} matched \code{length(variables) * length(depth_slices) * length(output_type)} exactly, no
-layers dropped, \code{names()} order not request order but that does not matter since layers are
-looked up by exact name).
+\code{depth_slices}, and \code{output_type} all as vectors simultaneously, so every variable's
+low/prediction/high rasters for a window are fetched in \strong{one} network call instead of
+\code{3 * length(solus_variables)} separate ones. The returned layer-naming convention
+(\code{paste0(variable, "_", depth, "_cm_", suffix)}) is identical to the single-variable case
+(\code{nlyr} equals \code{length(variables) * length(depth_slices) * length(output_type)}; \code{names()} order is
+not the request order, which does not matter since layers are looked up by exact name).
 }
 \seealso{
 \code{fetch_solus_low_pred_high()}, \code{fetch_solus_percentiles_multiproperty()}

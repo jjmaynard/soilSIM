@@ -39,10 +39,12 @@ low/high).}
 }
 \description{
 Wraps \code{core-distributions.R}'s \code{estimate_ilr_moments_mc()} (once per side) +
-\code{fuse_bivariate_normal()} + \code{sample_ilr_posterior()} for future joint
-texture-prior updating. Independent per-fraction fusion (e.g. three
-separate \code{fuse_beta()} calls) measurably breaks sum-to-100 (documented
-upstream: up to 10.5 percentage points on realistic synthetic data) -
-this is why the fusion happens jointly, in ILR space, instead.
+\code{fuse_bivariate_normal()} + \code{sample_ilr_posterior()} for joint
+texture-prior updating; \code{core-montecarlo.R}'s \code{fuse_observed_data_into_priors()}
+calls it once per horizon. Independent per-fraction fusion (e.g. three
+separate \code{fuse_beta()} calls) measurably breaks sum-to-100 (up to 10.5
+percentage points on realistic synthetic data) - this is why the fusion
+happens jointly, in ILR space, instead. Internal: reach it with
+\code{soilSIM:::fuse_texture_group_from_triplets()}.
 }
 \keyword{internal}

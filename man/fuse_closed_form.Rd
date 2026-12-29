@@ -39,12 +39,15 @@ PRIOR side's family parameters directly from each cell's mukey's real Monte Carl
 whose mukey has no draws entry fall back to the percentile-based fit for that cell only, same
 convention as \code{fuse_general_kde()}'s raw_draws branch. The LIKELIHOOD (SOLUS) side is
 unaffected either way - no raw-draws equivalent exists for it. \code{NULL} (default) for either
-parameter preserves the original percentile-only behavior exactly.}
+parameter uses the percentile-only fit.}
 }
 \value{
-\code{list(posterior=, route_detail=, n_fallback_cells=)}. \code{posterior} carries a new
-\code{percentiles} field (named list of \code{SpatRaster}s) alongside the existing family-native
-parameters.
+\code{list(posterior=, route_detail=, n_fallback_cells=)}. \code{posterior} holds the
+family-native parameters (\code{mu}/\code{sigma}; \code{alpha}/\code{beta} on the bounds-scaled \verb{[0, 1]} space;
+\code{shape}/\code{rate}) plus \code{percentiles} (named list of \code{SpatRaster}s, \code{"P<pct>"} per
+\code{posterior_probs} entry, in raw units). \code{route_detail} is \code{NULL} for \code{"normal"}, otherwise a
+\code{SpatRaster} of 1 (native same-family fusion) / 0 (per-cell Normal-moment fallback), and
+\code{n_fallback_cells} counts the 0 cells.
 }
 \description{
 Closed-form same-family fusion path for \code{fuse_adaptive()}, with a

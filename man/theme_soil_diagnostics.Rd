@@ -6,6 +6,11 @@
 \usage{
 theme_soil_diagnostics()
 }
-\description{
-A single minimal theme applied to every diagnostic plot in this file.
+\value{
+A ggplot2 theme object.
 }
+\description{
+A single minimal theme (\code{ggplot2::theme_minimal()} with a bold title, no minor grid and a bottom legend)
+applied to every diagnostic plot in this file. Needs \code{ggplot2} (Suggests).
+}
+\keyword{internal}

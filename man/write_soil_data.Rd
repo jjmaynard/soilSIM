@@ -22,22 +22,23 @@ write_soil_data(
 
 \item{include_metadata}{Whether to include metadata}
 
-\item{create_backup}{Whether to create backup}
+\item{create_backup}{Whether to copy an existing file at \code{file_path} to a timestamped
+backup before overwriting it}
 
-\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
+\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level
+messages print for the duration of this call (default \code{getOption("ssurgo.verbose", FALSE)},
+i.e. quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Success status
+\code{TRUE} if the data was written, \code{FALSE} (after logging an error) otherwise.
 }
 \description{
 Standardized soil data writing with metadata and backup options.
 }
 \section{Usage note}{
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package outside a \code{@seealso} doc link (confirmed by
-source grep) - standalone public API for callers who need it, not
-dead/broken code. See also \code{\link{read_soil_data}}.
+Internal (not exported; reach it with \code{soilSIM:::write_soil_data()}). No other function in the
+package calls it. Excel output needs the \code{openxlsx} package. See also \code{\link[=read_soil_data]{read_soil_data()}}.
 }
 
 \keyword{internal}

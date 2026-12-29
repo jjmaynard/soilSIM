@@ -16,7 +16,9 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height
 Available water storage (AWS) - how much plant-available water a soil can hold - is derived from
 the van Genuchten (1980) water-retention curve, whose shape parameters soilSIM estimates via
 `soilDB::ROSETTA()`, a live pedotransfer-function API. This vignette derives real AWS estimates
-for real soil components from the same Amador-area AOI used in the "Getting Started" vignette. See
+for real soil components from the same Amador-area AOI used in the "Getting Started" vignette. Of the
+functions used here, only `van_genuchten()` is exported; `compute_aws()` and `simulate_vg_aws()` are
+internal, so they are called as `soilSIM:::compute_aws()` etc. See
 the "AWS / Van Genuchten Modeling" architecture article for the full function-level reference,
 including two behavioral notes on `simulate_vg_aws()` this vignette doesn't need to touch.
 
@@ -27,7 +29,7 @@ library(ggplot2)
 
 ## Step 1: Real texture/bulk-density input
 
-`compute_aws()` expects ROSETTA's own input variable names (`sand_total`, `silt_total`,
+The internal `compute_aws()` expects ROSETTA's own input variable names (`sand_total`, `silt_total`,
 `clay_total`, `bulk_density_third_bar`, `water_retention_third_bar`, `water_retention_15_bar`) -
 different from soilSIM's usual `sandtotal_r`/`claytotal_r` SSURGO convention, since these are
 ROSETTA's own API contract. This vignette's cached input was built directly from the real SSURGO
@@ -41,20 +43,22 @@ rosetta_input[1:6, c("compname", "hzdept_r", "hzdepb_r", "sand_total", "clay_tot
                       "bulk_density_third_bar")]
 ```
 
-These are `r nrow(rosetta_input)` real horizons across `r length(unique(rosetta_input$compname))`
-real components from the Amador-area AOI, each with complete real texture, bulk density, and
-water-retention data (`compute_aws()` requires all six ROSETTA input variables present).
+These are `r nrow(rosetta_input)` real horizons across `r length(unique(rosetta_input$cokey))`
+real components (`cokey`s; `r length(unique(rosetta_input$compname))` distinct component names) from
+the Amador-area AOI, each with real texture, bulk density, and water-retention data for all six
+ROSETTA input variables.
 
 ## Step 2: Run ROSETTA and simulate available water storage
 
-`compute_aws()` (1) calls `soilDB::ROSETTA()` - a live POST to `handbook60.org` - to derive van
+`soilSIM:::compute_aws()` (1) calls `soilDB::ROSETTA()` - a live POST to `handbook60.org` - to derive van
 Genuchten shape parameters from the texture/bulk-density inputs, (2) Monte Carlo-simulates field
-capacity and permanent wilting point water content via `simulate_vg_aws()`, and (3) depth-slices the
-result to standard intervals via `aqp::slab()`:
+capacity and permanent wilting point water content (100 draws per horizon) via `simulate_vg_aws()`, and
+(3) depth-slices the result to standard intervals via `aqp::slab()`:
 
 ```{r, eval = FALSE}
-# The real call this vignette's cached data came from (requires live network access):
-aws_result <- compute_aws(rosetta_input)
+# The real call this vignette's cached data came from (internal function, hence `:::`;
+# requires live network access):
+aws_result <- soilSIM:::compute_aws(rosetta_input)
 ```
 
 ```{r}
@@ -63,9 +67,8 @@ aws_result
 ```
 
 This is available water holding capacity (AWHC, cm water per cm soil) for each real component, at
-each of the standard 0-5, 5-15, 15-30, 30-60, and 60-100 cm depth slabs actually spanned by that
-component's horizons (a slab beyond a component's real horizon depths comes back `NA`, as for the
-last row above).
+each of the standard 0-5, 5-15, 15-30, 30-60, and 60-100 cm depth slabs (a slab beyond a component's
+real horizon depths comes back `NA`, as for the last row above).
 
 ```{r}
 plot_data <- aws_result[!is.na(aws_result$AWHC), ]
@@ -101,7 +104,7 @@ ggplot(plot_data, aes(x = mid_depth, y = AWHC, color = cokey)) +
 
 ## Step 3: The underlying water-retention curve
 
-`van_genuchten()` is the closed-form curve `compute_aws()` evaluates internally at field
+`van_genuchten()` (exported) is the closed-form curve `compute_aws()` evaluates internally at field
 capacity (-33 kPa) and permanent wilting point (-1500 kPa) matric potentials. The three curves below
 use illustrative shape parameters only - representative of the ranges ROSETTA typically returns for
 a sandy, loamy, and clayey texture respectively - not values derived from this vignette's real data:
@@ -149,5 +152,5 @@ ggplot(vg_curves, aes(x = -h, y = theta, color = texture)) +
 
 The cached data this vignette loads (`inst/extdata/aws_rosetta_example.rds`) was produced once by
 `data-raw/build_vignette_data.R`, which builds the ROSETTA input from the same real Amador-area
-SSURGO download as the "Getting Started" vignette, then calls `compute_aws()` live (requiring
-network access to `handbook60.org`). Re-run that script to refresh it.
+SSURGO download as the "Getting Started" vignette, then calls the internal `compute_aws()` live
+(requiring network access to `handbook60.org`). Re-run that script to refresh it.

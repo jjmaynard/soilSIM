@@ -19,9 +19,9 @@ Parse WKT string into terra geometry object with error handling
 }
 \section{Usage note}{
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package (confirmed by source grep) - standalone public API,
-not dead/broken code. \code{\link{validate_wkt_geometry}} (the package's
+Fully implemented but internal (\verb{@keywords internal}, not exported) and not currently
+called from anywhere else in the package (confirmed by source grep) - a standalone
+helper, not dead/broken code. \code{\link{validate_wkt_geometry}} (the package's
 live WKT validation entry point) parses independently rather than
 delegating here, since its area-statistics calculation intentionally
 differs from this function's bounding-box approximation for geographic

@@ -14,10 +14,9 @@ assess_correlation_differences(orig_cor, sim_cor, criteria)
 \item{criteria}{Unused.}
 }
 \value{
-List with \code{max_difference}, \code{mean_difference}, \code{correlation_rmse}.
+List with \code{max_difference}, \code{mean_difference}, \code{correlation_rmse} and \code{assessment_quality} (fixed label).
 }
 \description{
-Unlike most of its neighbors in this section, this one performs real
-computation: element-wise absolute difference between two correlation
-matrices, summarized as max/mean/RMSE.
+Element-wise absolute difference between two correlation matrices, summarized as max, mean and RMSE.
 }
+\keyword{internal}

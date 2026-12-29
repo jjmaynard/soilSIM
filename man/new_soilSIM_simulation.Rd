@@ -13,6 +13,9 @@ new_soilSIM_simulation(x)
 An object of class \code{soilSIM_simulation}.
 }
 \description{
-Wraps the list returned by \code{\link[=simulate_monte_carlo]{simulate_monte_carlo()}}. Nothing
-about the contents changes; the class only adds \code{print}/\code{summary}.
+Wraps the list returned by \code{\link[=simulate_monte_carlo]{simulate_monte_carlo()}}. The contents do not change; the class
+adds \code{print()} (properties, realizations, horizons, success rate, quality score, processing
+time), \code{summary()} (adds the dimensions of \code{simulation_data}), \code{as.data.frame()} (returns
+\code{simulation_data}, flattening an array to long form) and \code{plot()} (histogram of one
+property's simulated values; needs ggplot2).
 }

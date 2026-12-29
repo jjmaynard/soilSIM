@@ -23,3 +23,4 @@ Compares depth-binned means of \code{simulation_data} against \code{original_dat
 for shared numeric properties, via the correlation between simulated and
 original per-depth means.
 }
+\keyword{internal}

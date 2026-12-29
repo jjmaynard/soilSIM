@@ -15,9 +15,9 @@ validate_properties_with_synonyms(
 \arguments{
 \item{properties}{Vector of property names to validate}
 
-\item{property_lookup}{Property lookup source}
+\item{property_lookup}{Property lookup source (currently ignored)}
 
-\item{strict_mode}{Enable strict validation}
+\item{strict_mode}{Accepted for interface compatibility (currently unused)}
 
 \item{max_invalid_pct}{Maximum percentage of invalid properties allowed}
 
@@ -27,6 +27,16 @@ validate_properties_with_synonyms(
 validation results with synonym matching
 }
 \description{
-Validate Properties with Synonyms
+Validates requested property names against the SSURGO property synonym table
+(\code{.ssurgo_property_synonyms()} in \code{R/utils.R}): a name is valid if it equals a known base
+name, its \verb{_r} form or a listed alias (e.g. \code{"clay"}, \code{"bulk_density"}, \code{"ph"}), or matches
+after stripping an \verb{_r}/\verb{_l}/\verb{_h} suffix. It only validates; it does not translate a synonym
+into the canonical property name, so callers that need canonical names (for example the SSURGO
+SQL query) must still pass them.
+}
+\details{
+\code{property_lookup} is currently ignored (the SSURGO synonym table is always used) and
+\code{strict_mode} is accepted but unused: the result is invalid whenever the share of invalid names
+exceeds \code{max_invalid_pct}.
 }
 \keyword{internal}

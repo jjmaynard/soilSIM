@@ -20,10 +20,11 @@ run_fusion(
 \arguments{
 \item{aoi_vect}{A \code{terra::SpatVector} AOI (projected, e.g. EPSG:5070).}
 
-\item{property_config}{A list with \code{id} (used as \code{fetch_ssurgo_percentiles()}'s property id and
-as the cache key), \code{solus_variable} (a \code{soilDB::fetchSOLUS()}-recognized variable name), and
-\code{dist}/\code{bounds}/\code{boundedness}/\code{auto_skew_threshold}/\code{composition_group} as needed by
-\code{fuse_property_adaptive()}.}
+\item{property_config}{A list with \code{id} (used as the cache key, and as the SSURGO property id
+when \code{solus_variable} is absent), \code{solus_variable} (a \code{soilDB::fetchSOLUS()}-recognized
+variable name, also used as the SSURGO property id), and
+\code{dist}/\code{bounds}/\code{boundedness}/\code{auto_skew_threshold}/\code{composition_group}/\code{prior_fusion_method}
+as needed by \code{fuse_property_adaptive()}.}
 
 \item{top_depth, bottom_depth}{Numeric depth bounds in cm.}
 
@@ -31,10 +32,9 @@ as the cache key), \code{solus_variable} (a \code{soilDB::fetchSOLUS()}-recogniz
 is set - passed through to \code{run_fusion_group()} (see its docs).}
 
 \item{parallel, n_cores}{Passed through to \code{simulate_ssurgo_mapunit_draws()}'s
-\code{parallel}/\code{n_cores} (via \code{fetch_ssurgo_percentiles()} or \code{run_fusion_group()},
-whichever path this call takes) - the SSURGO adapter's per-cokey depth-trend GP fitting is
-this pipeline's dominant cost for AOIs with many cokeys. Default \code{parallel = FALSE} matches
-prior behavior exactly.}
+\code{parallel}/\code{n_cores} (directly, or via \code{run_fusion_group()} when the property belongs to a
+composition group) - the SSURGO adapter's per-cokey depth-trend GP fitting is
+this pipeline's dominant cost for AOIs with many cokeys. Default \code{parallel = FALSE}.}
 
 \item{seed}{Optional integer for opt-in determinism. \code{NULL} (default) keeps the current
 stochastic behavior. When set, \code{set.seed(seed)} runs once at the top of this call and \code{seed}
@@ -43,7 +43,7 @@ depth-trend GP fit, and the posterior-sampling fusion step) is reproducible give
 upstream SSURGO/SOLUS data. See \code{simulate_ssurgo_mapunit_draws()}'s \code{seed} docs for the
 conditional-determinism caveats.}
 
-\item{resampling}{\code{"down"} (default, matches all prior behavior exactly) resamples the SSURGO
+\item{resampling}{\code{"down"} (default) resamples the SSURGO
 prior onto SOLUS100's coarser 100 m grid before fusing. \code{"up"} instead resamples SOLUS100
 onto SSURGO's finer native grid (nearest-neighbor block replication, not interpolation),
 so the fused output preserves SSURGO's real map-unit boundary resolution instead of blurring
@@ -52,24 +52,32 @@ information content (its real resolving power stays 100 m either way). See
 \code{\link[=align_prior_likelihood]{align_prior_likelihood()}}'s docs for the full discussion.}
 }
 \value{
+A \code{soilSIM_fusion} object (a list; \code{$}-access unchanged, see \code{new_soilSIM_fusion()}):
 \code{list(prior=, likelihood=, posterior=, dist=, dist_source=, skew_proxy=, route=, route_detail=, n_fallback_cells=)}, or \code{NULL} if the SSURGO or SOLUS side failed.
-\code{posterior}'s shape depends on \code{dist} - see \code{fuse_property_adaptive()}'s docs. As of
-, \code{posterior} also carries a
-\code{percentiles} field (a named list of \code{SpatRaster}s, \code{"P01"}..\code{"P99"} by default - see
+\code{posterior}'s shape depends on \code{dist} - see \code{fuse_property_adaptive()}'s docs. \code{posterior}
+also carries a \code{percentiles} field (a named list of \code{SpatRaster}s named
+\code{paste0("P", round(p * 100))}, i.e. \code{"P1"}, \code{"P5"}, ..., \code{"P99"} by default - see
 \link{FUSE_POSTERIOR_DEFAULT_PROBS}) regardless of \code{dist}, for every non-compositional property -
-this function doesn't expose its own \code{posterior_probs} parameter (matching the existing
+this function doesn't expose its own \code{posterior_probs} parameter (matching the
 convention that \code{n_samples}/\code{grid_resolution} also aren't threaded this far down; the
-underlying \verb{fuse_*()} route's own default applies).
+underlying \verb{fuse_*()} route's own default applies). For a compositional property the
+returned object is that member's slice of \code{run_fusion_group()}'s result (see
+\code{fuse_texture_group()}), whose \code{posterior} is \code{list(value, ilr_mu, ilr_Sigma, percentiles)}.
 }
 \description{
-Fetches the (cached) SSURGO prior (\code{R/adapter-ssurgo-simulate.R}'s \code{fetch_ssurgo_percentiles()}) and
-SOLUS likelihood (\code{R/adapter-solus.R}'s \code{fetch_solus_percentiles()}) percentiles, aligns the
-SSURGO grid onto the SOLUS grid via \code{terra::resample()}, then fuses via
-\code{fuse_property_adaptive()}.
+Gets the SSURGO prior and SOLUS likelihood percentile lists for one property and depth window,
+aligns them onto one grid (\code{align_prior_likelihood()}), then fuses via
+\code{fuse_property_adaptive()}. Each side is disk-cached (\code{R/cache.R}; kinds \code{"ssurgo"} and
+\code{"solus"}). The SSURGO prior is built from \code{fetch_ssurgo_mukey_raster()} +
+\code{simulate_ssurgo_mapunit_draws()} + \code{percentiles_from_draws()} (all in
+\code{R/adapter-ssurgo-simulate.R}); the SOLUS likelihood from \code{fetch_solus_percentiles()}
+(\code{R/adapter-solus.R}).
 }
 \details{
 Compositional properties (\code{property_config$composition_group} set) are detected up front and
 delegated to \code{run_fusion_group()} instead, since they must be fetched/fit jointly.
+
+Internal (not exported): call it as \code{soilSIM:::run_fusion()}.
 }
 \section{SSURGO simulation scope}{
 

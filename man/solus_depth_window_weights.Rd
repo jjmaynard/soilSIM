@@ -41,6 +41,8 @@ single nearest slice (constant extrapolation).
 \code{closest_solus_depth_slice()}, \code{fetch_solus_low_pred_high()}
 
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

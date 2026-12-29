@@ -12,18 +12,22 @@ setup_logging(
 )
 }
 \arguments{
-\item{log_file}{Log file path (NULL for console only)}
+\item{log_file}{Log file path (\code{NULL} for console only). The directory is created if needed.}
 
-\item{log_level}{Log level ("DEBUG", "INFO", "WARN", "ERROR")}
+\item{log_level}{Log level: \code{"DEBUG"}, \code{"INFO"}, \code{"WARN"} or \code{"ERROR"}.}
 
-\item{include_timestamp}{Whether to include timestamps}
+\item{include_timestamp}{Whether to include timestamps.}
 
-\item{max_log_size}{Maximum log file size in MB}
+\item{max_log_size}{Maximum log file size in MB before the file is rotated.}
 }
 \value{
-Logging configuration
+The logging configuration list (visibly).
 }
 \description{
-Initializes comprehensive logging system for the workflow.
+Initializes the package-wide logging configuration. The configuration is stored in the
+process-global option \code{soil_workflow_log_config} (a list with \code{log_file}, \code{log_level},
+\code{include_timestamp}, \code{max_log_size}, \code{start_time}) and stays in effect until it is
+overwritten; it is not restored automatically. Without a call to this function the package
+logs at the \code{"WARN"} level to the console only (see \code{\link[=log_message]{log_message()}}).
 }
 \keyword{internal}

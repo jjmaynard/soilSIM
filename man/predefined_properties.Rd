@@ -7,21 +7,27 @@
 predefined_properties(source_name)
 }
 \arguments{
-\item{source_name}{Name of the property source}
+\item{source_name}{Name of the property source (case-insensitive)}
 }
 \value{
 Vector of property names
 }
 \description{
-Returns property lists for common soil data sources
+Returns property lists for common soil data sources: \code{"ssurgo"} (the \code{Property} column of
+\code{build_ssurgo_property_lookup()}: \code{sandtotal}, \code{claytotal}, \code{silttotal}, \code{dbovendry},
+\code{ph1to1h2o}, \code{cec7}, \code{om}, \code{wthirdbar}, \code{wfifteenbar}, \code{caco3}, \code{ec}, \code{ecec}, \code{gypsum}, \code{sar},
+\code{rfv}), \code{"nrcs"}, \code{"laboratory"} and \code{"basic"}. An unknown source logs a warning and returns
+\code{character(0)}.
 }
 \seealso{
 Other utilities: 
 \code{\link{available_properties}()},
+\code{\link{classify_horizon_material}()},
 \code{\link{default_config}()},
 \code{\link{default_diagnostics_config}()},
 \code{\link{default_property_synonyms}()},
 \code{\link{is_unsuitable}()},
+\code{\link{remove_organic_layer}()},
 \code{\link{validate_data_quality}()}
 }
 \concept{utilities}

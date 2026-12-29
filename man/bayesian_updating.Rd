@@ -8,10 +8,16 @@ Scalar (plain-vector) toolkit for fusing a prior belief
 distribution with a likelihood (e.g. an SSURGO-derived prior against
 field-measured data).
 
-These are standalone building blocks. The raster fusion pipeline in
-\code{core-fusion.R} supplies the equivalent primitives used in the
-production SSURGO x SOLUS100 workflow; the tabular Monte Carlo pipeline
-in \code{core-montecarlo.R} does not call these functions directly.
+These are pure-math building blocks with no dependence on any data
+source. They are vectorized, so the raster-native fusion pipeline later
+in this file (see \code{?raster_fusion}) applies them unchanged to
+\code{terra::SpatRaster} inputs. The tabular Monte Carlo pipeline reaches
+them through exactly one bridge: \code{fuse_observed_data_into_priors()}
+(and its helper \code{fuse_one_property_prior()}) in \code{core-montecarlo.R},
+which fuses observed data into per-horizon priors via \code{fuse_property()},
+\code{fuse_normal_normal()}, \code{fuse_beta()}, the \verb{convert_*()} helpers, and
+\code{fuse_texture_group_from_triplets()}. Nothing in this section calls
+back into \code{core-montecarlo.R}.
 
 Three tiers, in increasing order of generality/cost:
 \enumerate{

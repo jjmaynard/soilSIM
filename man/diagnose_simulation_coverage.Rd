@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_simulation_coverage}
 \alias{diagnose_simulation_coverage}
-\title{Assess Simulation Coverage}
+\title{Diagnose Simulation Coverage}
 \usage{
 diagnose_simulation_coverage(
   simulation_data,
@@ -12,18 +12,20 @@ diagnose_simulation_coverage(
 )
 }
 \arguments{
-\item{simulation_data}{Simulation results}
+\item{simulation_data}{Simulation results (long data frame).}
 
-\item{original_data}{Original data for comparison}
+\item{original_data}{Original data for comparison (may be \code{NULL}).}
 
-\item{criteria}{Coverage assessment criteria}
+\item{criteria}{Coverage criteria; default \code{min_coverage_percentile = 0.95} (unused),
+\code{max_extrapolation_factor = 1.2}, \code{min_samples_per_group = 10}.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Coverage assessment results
+List with \code{parameter_space_coverage}, \code{distributional_coverage}, \code{group_representation}.
 }
 \description{
-Assess Simulation Coverage
+Checks, per numeric property, how well the simulated values cover the original data's range and
+whether their own spread and outlier share are adequate, plus how many rows each \code{cokey} group has.
 }
 \keyword{internal}

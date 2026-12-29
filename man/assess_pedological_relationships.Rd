@@ -9,8 +9,7 @@ assess_pedological_relationships(simulation_data, criteria)
 \arguments{
 \item{simulation_data}{Simulation data.}
 
-\item{criteria}{Unused (no per-relationship configuration currently
-defined upstream).}
+\item{criteria}{Unused.}
 }
 \value{
 List with \code{texture_relationship_quality} (fraction of rows with
@@ -20,8 +19,9 @@ sand+clay+silt within 5 of 100), \code{chemical_relationship_quality}
 are absent.
 }
 \description{
-Checks a small set of cheap, well-established pedological relationship
-directions when the relevant properties are present: clay content
-positively associated with CEC, and organic matter negatively associated
-with depth.
+Checks the direction of two well-established relationships when the columns are present: clay content
+positively associated with CEC (\code{claytotal}, \code{cec7}) and organic matter negatively associated with depth
+(\code{om}, \code{hzdept_r}), plus the texture sum (\code{sandtotal}, \code{claytotal}, \code{silttotal}). Column names have no \verb{_r}
+suffix (except \code{hzdept_r}), so SSURGO \verb{_r}-named data yields \code{NA}.
 }
+\keyword{internal}

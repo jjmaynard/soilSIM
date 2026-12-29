@@ -15,14 +15,15 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height
 
 The other vignettes in this package (`getting-started-monte-carlo.Rmd`, `raster-fusion-ssurgo-solus.Rmd`)
 walk through top-level *pipeline* functions end to end. This vignette instead zooms in on a single
-thematic group of low-level, pure-math functions - `R/core-fusion.R` - and works through each one
+thematic group of low-level, pure-math functions - the scalar toolkit at the top of `R/core-fusion.R` -
+and works through each one
 individually: what it computes, what each parameter controls, and how varying that parameter changes the
 result. It is the finer-grained, "read the primitives" companion to `raster-fusion-ssurgo-solus.Rmd`,
 which exercises this exact math implicitly (raster-native, cell by cell) inside its fusion pipeline but
 never isolates it. See the "Bayesian Updating" architecture article for the full function-level reference this
 vignette is based on.
 
-`core-fusion.R` fuses a **prior** belief about a soil property (e.g. an SSURGO-derived estimate)
+The scalar toolkit fuses a **prior** belief about a soil property (e.g. an SSURGO-derived estimate)
 with a **likelihood** - newly observed data (e.g. lab or field measurements) - into a **posterior**
 belief that combines both, weighted by how confident (precise) each side is. All examples below use
 small, clearly-labeled synthetic prior/likelihood values - no network access or real SSURGO/SOLUS data
@@ -58,7 +59,7 @@ represents a more confident belief.
 - `lik_mu`, `lik_sigma` - the likelihood's mean and standard deviation, in the same units.
 
 All four arguments are plain numeric scalars or equal-length vectors (the function is fully vectorized,
-which is what lets `core-fusion.R` reuse it unchanged across every cell of a `SpatRaster`).
+which is what lets the raster pipeline in the same file reuse it unchanged across every cell of a `SpatRaster`).
 
 ### A worked example
 
@@ -413,8 +414,9 @@ that sums to 100 by construction.
 **Returns**: `list(mu = fused mean vector, Sigma = fused covariance matrix)`.
 
 A small, illustrative example directly in ILR-coordinate space (not full clay/sand/silt triplets - that
-full workflow is `fuse_texture_group_from_triplets()`, which wraps this function together with
-`core-distributions.R`'s `estimate_ilr_moments_mc()`/`sample_ilr_posterior()`; see
+full workflow is the internal (not exported) `soilSIM:::fuse_texture_group_from_triplets()`, which wraps
+this function together with
+`core-distributions.R`'s internal `estimate_ilr_moments_mc()`/`sample_ilr_posterior()`; see
 the "Bayesian Updating" architecture article for that whole chain). Here we fuse two independent bivariate
 Normal beliefs about a 2D ILR coordinate pair directly:
 
@@ -438,7 +440,7 @@ between the two inputs, pulled toward whichever side had the smaller (more preci
 diag(fused_ilr$Sigma) <= pmin(diag(Sigma1), diag(Sigma2))
 ```
 
-`fuse_texture_group_from_triplets(prior_triplets, lik_triplets, z_prior, z_lik, n_mc, n_samples, total)`
+The internal `soilSIM:::fuse_texture_group_from_triplets(prior_triplets, lik_triplets, z_prior, z_lik, n_mc, n_samples, total)`
 is the full clay/sand/silt workflow built on top of this: it estimates each side's ILR-space `(mu,
 Sigma)` from low/representative/high triplets via `estimate_ilr_moments_mc()`, fuses them with
 `fuse_bivariate_normal()` exactly as above, then draws posterior clay/sand/silt samples via
@@ -478,7 +480,10 @@ estimation - fully general, at higher computational cost than the closed-form ti
 **Parameters**: `prior_distribution`, `likelihood_distribution` - numeric vectors of raw samples;
 `grid_range` - optional length-2 min/max (default `NULL`, derived from the combined data range padded by
 1); `grid_resolution` - grid step size (default `0.01`); `n` - number of posterior samples to draw
-(default `1000`).
+(default `1000`); `winsorize_probs` - optional `c(lower, upper)` probabilities to clip each side's
+sample to its own quantile range before density estimation (default `NULL`, no clipping);
+`posterior_probs` - optional probabilities at which to report grid-exact percentiles (default `NULL`,
+which returns just the vector of samples).
 
 ```{r}
 set.seed(42)
@@ -502,9 +507,21 @@ The sample-based mean/sd approximate the closed-form values, as expected - `upda
 fully general fallback for cases the closed-form tiers can't handle (arbitrary shapes, mismatched
 families), not a routine substitute for them.
 
+Supplying `posterior_probs` changes the return value to a list carrying the posterior mean/variance and
+percentiles computed exactly from the discretized posterior on the grid (no resampling noise), alongside
+the usual `samples`:
+
+```{r}
+post_exact <- update_prior(prior_samples, lik_samples, posterior_probs = c(0.05, 0.5, 0.95))
+c(mean = post_exact$mean, sd = sqrt(post_exact$var))
+post_exact$percentiles
+```
+
 ### `fuse_property()` - top-level entry point, dispatching by input shape
 
-**Purpose**: a single entry point that inspects the *shape* of `prior`/`likelihood` (raw-sample vectors
+**Purpose**: `fuse_property()` is an S3 generic (it dispatches on the class of `prior`; a list tagged with
+`new_percentile_rasters()` goes to a raster method instead). Its default method - the one used here -
+inspects the *shape* of `prior`/`likelihood` (raw-sample vectors
 vs. named parameter lists) rather than requiring a caller-supplied method flag, and routes accordingly.
 
 **Parameters**: `prior`, `likelihood` - both raw-sample vectors, or both named parameter lists matching
@@ -531,10 +548,14 @@ fuse_property(prior_clay, lik_clay, family = "normal", method = "general")
 
 ## Where this fits in soilSIM
 
-`core-fusion.R` is a standalone toolkit, intentionally not called anywhere in `core-montecarlo.R` -
-these are independently-tested building blocks for a future "update an SSURGO-derived prior against
-observed/field data" feature. `R/core-fusion.R` is the one place these exact functions are already
-assembled into a complete pipeline, applying them unchanged to `SpatRaster` cell values (via `terra`'s
+The scalar toolkit is pure math with no dependence on any data source. The tabular Monte Carlo pipeline
+uses it through one bridge: when `simulate_monte_carlo()` is given observed data
+(`observed_data` / `observed_data_by_mukey`), the internal `fuse_observed_data_into_priors()` in
+`core-montecarlo.R` replaces each horizon's SSURGO-derived prior with a fused posterior, using
+`fuse_property()`, `fuse_normal_normal()`, `fuse_beta()`, the `convert_*()` helpers, and (for texture)
+`fuse_texture_group_from_triplets()`. The raster pipeline in the same file, `R/core-fusion.R`,
+assembles these exact functions into a complete pipeline, applying them unchanged to `SpatRaster`
+cell values (via `terra`'s
 operator overloading) rather than plain scalars/vectors - see `raster-fusion-ssurgo-solus.Rmd` for that
 pipeline in action, and the "Bayesian Updating" architecture article /
 the "Multi-Source Raster Fusion Pipeline" architecture article for the full function-level references behind

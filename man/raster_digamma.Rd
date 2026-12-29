@@ -2,17 +2,24 @@
 % Please edit documentation in R/core-distributions-raster.R
 \name{raster_digamma}
 \alias{raster_digamma}
-\title{\code{fitdistrplus::fitdist()}'s generic \code{optim()}-based MLE has no vectorized
-form. The Beta log-likelihood's score/Hessian equations have a known
-closed form in terms of \code{digamma()}/\code{trigamma()} (both vectorized base-R
-functions), so a fixed-iteration-count Newton-Raphson solver updates ALL
-cells' \verb{(alpha, beta)} estimates simultaneously per iteration.}
+\alias{raster_trigamma}
+\title{Raster digamma/trigamma}
 \usage{
 raster_digamma(r)
+
+raster_trigamma(r)
+}
+\arguments{
+\item{r}{A \code{SpatRaster}.}
+}
+\value{
+A \code{SpatRaster} of \code{digamma(r)} / \code{trigamma(r)}.
 }
 \description{
+\code{terra::app()} wrappers around base R's \code{digamma()}/\code{trigamma()}, used by the
+vectorized Newton-Raphson Beta MLE (\code{fit_beta_mle_newton_raster()}).
 \code{fitdistrplus::fitdist()}'s generic \code{optim()}-based MLE has no vectorized
-form. The Beta log-likelihood's score/Hessian equations have a known
+form; the Beta log-likelihood's score/Hessian equations have a known
 closed form in terms of \code{digamma()}/\code{trigamma()} (both vectorized base-R
 functions), so a fixed-iteration-count Newton-Raphson solver updates ALL
 cells' \verb{(alpha, beta)} estimates simultaneously per iteration.

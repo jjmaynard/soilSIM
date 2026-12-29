@@ -11,16 +11,19 @@ assess_workflow_quality(
 )
 }
 \arguments{
-\item{validation_results}{Complete validation results}
+\item{validation_results}{Complete validation results (the accumulating result list of \code{\link[=diagnose_workflow]{diagnose_workflow()}}).}
 
-\item{validation_config}{Validation configuration}
+\item{validation_config}{Validation configuration; reads \code{quality_weights} and \code{minimum_acceptable_score}.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Overall quality assessment
+List with \code{quality_score}, \code{quality_grade}, \code{component_scores}, \code{critical_issues},
+\code{workflow_status}, \code{confidence_level}, \code{assessment_metadata}.
 }
 \description{
-Assess Workflow Quality
+Combines the per-component quality scores (Monte Carlo, correlation, GP models, soil science) into an
+overall score with a weighted mean (falling back to an unweighted mean when the weights are a list, as
+the defaults are), a grade, critical issues and a PASSED/FAILED status.
 }
 \keyword{internal}

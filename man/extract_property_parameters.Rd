@@ -30,6 +30,11 @@ Resolves the property's distribution family - from
 \code{config$monte_carlo$property_distributions[[property_name]]$family}, else
 \code{config$monte_carlo$distribution_type} (default \code{"triangular"}) - and fits
 family-appropriate parameters from its SSURGO \verb{_l/_r/_h} triplet via
-\code{core-distributions.R}'s \code{fit_percentile_triplet()}.
+\code{core-distributions.R}'s \code{fit_percentile_triplet()} (\code{source = "complete"}; a
+zero-width triplet such as an exact \verb{(0, 0, 0)} rock-fragment value becomes a degenerate
+triangular fit that always draws \code{r}). When only the representative value is finite, a
+triangular estimate of +/- 20\% around the representative value (lower end floored at 0, \code{source = "estimated"}) is used;
+when \code{r} is not finite the property is invalid for that horizon. A \code{beta} family needs
+\code{bounds} in the property's \code{property_distributions} entry.
 }
 \keyword{internal}

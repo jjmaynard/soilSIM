@@ -13,17 +13,28 @@ build_cache_key(aoi_vect, id, top_depth, bottom_depth, kind)
 
 \item{top_depth, bottom_depth}{Numeric depth bounds in cm.}
 
-\item{kind}{A short string distinguishing what's cached for this key (e.g. \code{"ssurgo"},
-\code{"solus"}, \code{"texture_group"}, \code{"posterior"}).}
+\item{kind}{A short string distinguishing what's cached for this key. Kinds used by the
+package: \code{"ssurgo"}, \code{"solus"}, \code{"texture_group"}, \code{"texture_group_raw_draws"},
+\code{"posterior"}, \code{"posterior_raw_draws"}, \code{"mukey_grid"}, \code{"ssurgo_tabular"}.}
 }
 \value{
 A character string, safe for use as a filename.
 }
 \description{
-Build a cache key for one AOI/property/depth-window/kind combination
+The key is \code{"raster_"}, the first 12 characters of \code{digest::digest()} of the AOI's WKT,
+then \code{id}, \code{top_depth}, \code{bottom_depth}, and \code{kind}, joined with underscores, with every
+character outside \verb{[A-Za-z0-9_-]} replaced by \code{"_"}.
+}
+\details{
+Only the WKT of the AOI's FIRST geometry (\code{terra::geom(aoi_vect, wkt = TRUE)[1]}) is hashed,
+so a multi-feature \code{SpatVector} shares keys with its first feature alone; and neither the CRS
+nor options such as \code{resampling}/\code{prior_fusion_method} are part of the key (the orchestrators
+encode the latter via \code{kind}, e.g. \code{"texture_group"} vs \code{"texture_group_raw_draws"}).
 }
 \seealso{
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{cache_get}()},
 \code{\link{cache_set}()},

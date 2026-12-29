@@ -3,7 +3,7 @@
 \name{fit_metalog_linear_raster}
 \alias{fit_metalog_linear_raster}
 \alias{quantile_metalog_linear_raster}
-\title{Fit a metalog distribution via linear solve, vectorized as raster arithmetic.}
+\title{Metalog Fit via Linear Solve (Raster)}
 \usage{
 fit_metalog_linear_raster(value_rasters, probs, bounds, boundedness)
 
@@ -23,7 +23,14 @@ p=0/p=1 if present).}
 
 \item{q}{Target quantile probability.}
 }
+\value{
+\code{fit_metalog_linear_raster()}: \verb{list(a = <list of coefficient SpatRasters>, term = <number of metalog terms>)}. \code{quantile_metalog_linear_raster()}: a \code{SpatRaster} of the
+metalog quantile at \code{q}.
+}
 \description{
+Fits a metalog distribution via linear solve, vectorized as raster arithmetic.
+}
+\details{
 For a standard percentile setup where the number of interior percentiles
 (excluding p=0/p=1, where logit is undefined) equals the number of
 metalog terms, the fit is an EXACTLY-DETERMINED linear system
@@ -32,17 +39,18 @@ metalog terms, the fit is an EXACTLY-DETERMINED linear system
 arithmetic: \code{Y}/\code{Y_inv} are computed once (fixed, non-spatial probability
 grid, via the existing \code{metalog_basis_matrix()}), then applied to
 different right-hand-side rasters per coefficient.
-}
-\details{
+
 CAVEAT (from validation): this is the same fast path \code{rmetalog}
 itself takes when its solution is already feasible (implied density
 non-negative); \code{rmetalog} also has an LP-based feasibility-correction
 fallback for when it isn't - not reproduced here. Use
 \code{check_metalog_feasibility_raster()} + \code{quantile_metalog_linear_with_fallback_raster()}
-below rather than trusting this fit unconditionally.
+rather than trusting this fit unconditionally.
 }
 \seealso{
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},
@@ -70,6 +78,8 @@ Other raster-fusion:
 \code{\link{wrap_nested_rasters}()}
 
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

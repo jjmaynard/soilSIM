@@ -14,18 +14,17 @@ backup_data(source_path, backup_dir = NULL, max_backups = 5)
 \item{max_backups}{Maximum number of backups to keep}
 }
 \value{
-Backup file path
+Backup file path (the file is copied to \verb{<base>_backup_<YYYYmmdd_HHMMSS>.<ext>};
+older backups beyond \code{max_backups} are deleted; errors if the source is missing).
 }
 \description{
 Creates versioned backups of important data files.
 }
 \section{Usage note}{
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package (confirmed by source grep) - standalone public API
-for callers who need standalone/versioned backups (as opposed to
-\code{\link{write_soil_data}}'s single-backup-on-overwrite behavior), not
-dead/broken code.
+Internal (not exported; reach it with \code{soilSIM:::backup_data()}). No other function in the
+package calls it. Unlike \code{\link[=write_soil_data]{write_soil_data()}}'s single backup on overwrite, it keeps a rolling
+set of versioned backups.
 }
 
 \keyword{internal}

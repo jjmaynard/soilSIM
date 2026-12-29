@@ -26,21 +26,20 @@ update_prior(
 
 \item{winsorize_probs}{Optional length-2 vector \code{c(lower, upper)} (e.g. \code{c(0.01, 0.99)}). When
 supplied, each side's sample is independently clipped to its OWN \code{quantile()} range at these
-probabilities before the \code{stats::density(bw = "nrd0")} call. \code{NULL} (default) preserves this
-function's original behavior exactly.}
+probabilities before the \code{stats::density(bw = "nrd0")} call. \code{NULL} (default) applies no
+clipping.}
 
 \item{posterior_probs}{Optional numeric vector of probabilities (0-1) at which to report
-posterior percentiles (e.g. \code{c(0.05, 0.5, 0.95)}). \code{NULL} (default) preserves this function's
-original return shape EXACTLY - a plain numeric vector of \code{n} posterior samples - so every
-existing caller (\code{fuse_property()}, \code{R/core-montecarlo.R}'s \code{fuse_observed_data_into_priors()},
-this file's own tests) is completely unaffected. When supplied, the return shape changes to
-the richer list described below (see \verb{@return}); see \verb{@section Grid-based percentiles} for why
-this is the primary use case for \code{posterior_probs}, not \code{quantile()} on the resampled vector.}
+posterior percentiles (e.g. \code{c(0.05, 0.5, 0.95)}). \code{NULL} (default) returns a plain numeric
+vector of \code{n} posterior samples, which is the shape every scalar caller (\code{fuse_property()},
+\code{core-montecarlo.R}'s \code{fuse_observed_data_into_priors()}) uses. When supplied, the return
+value is the richer list described in \verb{@return}; see the "Grid-based percentiles" section for
+why percentiles are read off the discretized posterior rather than from \code{quantile()} on the
+resampled vector.}
 }
 \value{
 When \code{posterior_probs} is \code{NULL} (default): a numeric vector of \code{n} samples drawn from
-the posterior distribution (unchanged from this function's original contract). When
-\code{posterior_probs} is supplied: a list with -
+the posterior distribution. When \code{posterior_probs} is supplied: a list with -
 \itemize{
 \item \code{samples}: the same \code{n}-length resampled vector as the \code{NULL} case (still available for
 callers that want actual posterior draws, e.g. downstream Monte Carlo propagation).
@@ -48,9 +47,9 @@ callers that want actual posterior draws, e.g. downstream Monte Carlo propagatio
 \code{posterior_prob}/\code{value_grid} distribution (\code{sum(value_grid * posterior_prob)} and its
 variance analogue) - zero resampling noise, strictly at least as accurate as \code{mean(samples)}/
 \code{var(samples)} for any \code{n}.
-\item \code{percentiles}: a named numeric vector (names \code{"P5"}, \code{"P50"}, ... matching \code{posterior_probs}),
-read directly off \code{cumsum(posterior_prob)} - also zero resampling noise, accurate to within
-\code{grid_resolution}.
+\item \code{percentiles}: a named numeric vector (names \code{paste0("P", round(posterior_probs * 100))},
+e.g. \code{"P5"}, \code{"P50"}), read directly off \code{cumsum(posterior_prob)} - also zero resampling
+noise, accurate to within \code{grid_resolution}.
 \item \code{value_grid}, \code{posterior_prob}: the underlying discretized distribution itself, for callers
 that want to compute something these three summaries don't cover.
 }
@@ -65,32 +64,27 @@ being considerably more expensive than the closed-form tiers above.
 }
 \section{Grid-based percentiles have zero resampling noise}{
 
-This function already computes the FULL discretized posterior distribution
-(\code{posterior_prob} over \code{value_grid}) before its final step, which historically only existed to
-hand back a plain vector (\code{sample(value_grid, size = n, prob = posterior_prob, replace = TRUE)}).
-Reading percentiles/moments directly off \code{posterior_prob}'s cumulative distribution - finding
-where \code{cumsum(posterior_prob)} crosses each target probability - is exact relative to
-\code{grid_resolution} and has no resampling noise at all, unlike \code{quantile(samples, probs = ...)}
-would have. No amount of increasing \code{n} improves on reading percentiles directly off an
-already-fully-known discrete distribution, so this is \code{posterior_probs}' primary computation
-path, not a convenience wrapper around the resampled \code{samples} vector.
+This function computes the FULL discretized posterior distribution (\code{posterior_prob} over
+\code{value_grid}) before its final \code{sample(value_grid, size = n, prob = posterior_prob, replace = TRUE)} step. Reading percentiles/moments directly off \code{posterior_prob}'s cumulative
+distribution - finding where \code{cumsum(posterior_prob)} crosses each target probability - is exact
+relative to \code{grid_resolution} and has no resampling noise at all, unlike
+\code{quantile(samples, probs = ...)}. No amount of increasing \code{n} improves on reading percentiles
+directly off an already-fully-known discrete distribution, so this is \code{posterior_probs}' primary
+computation path, not a convenience wrapper around the resampled \code{samples} vector.
 }
 
 \section{Known limitation (raw-draws fusion vs. percentile-reconstruction fusion)}{
 
-A dedicated adversarial test found that for
-a skewed prior fused against a weak/wide likelihood, \code{soilSIM}'s \code{prior_fusion_method = "raw_draws"} route (a genuine empirical resample as the prior side) can produce a fused posterior
-mean measurably \emph{less} close to the prior population's true mean than the default
-percentile-reconstruction route, in a way that first looked like a bandwidth-selection bug. Task
-P3.1's follow-up investigation ruled that out directly (forcing both routes onto the exact same
-\code{stats::density()} bandwidth left the gap essentially unchanged) and traced the real mechanism to
-\code{R/core-distributions.R}'s \code{sim_linear_cdf_batch()}: reconstructing a distribution from only 5
-percentile knots is an inherent information-loss approximation for skewed shapes (confirmed
-method-agnostic - \code{linear_cdf}/\code{spline}/\code{kde} reconstruction all show a comparable P75-P95
-overshoot on the same synthetic scenario), not a defect in this function or in raw_draws. See
-that task's write-up for the full investigation; \code{winsorize_probs} remains available below as a
-harmless, independently-useful safety net for genuine extreme-outlier inputs, not as a fix for
-this finding (there was nothing here to fix).
+For a skewed prior fused against a weak/wide likelihood, the raster pipeline's
+\code{prior_fusion_method = "raw_draws"} route (a genuine empirical resample as the prior side) can
+produce a fused posterior mean measurably \emph{less} close to the prior population's true mean than
+the default percentile-reconstruction route. This is not a bandwidth-selection problem (forcing
+both routes onto the same \code{stats::density()} bandwidth leaves the gap essentially unchanged); it
+comes from \code{core-distributions.R}'s \code{sim_linear_cdf_batch()}: reconstructing a distribution from
+only 5 percentile knots is an inherent information-loss approximation for skewed shapes (all of
+\code{linear_cdf}/\code{spline}/\code{kde} reconstruction show a comparable P75-P95 overshoot on the same
+synthetic scenario), not a defect in this function or in raw_draws. \code{winsorize_probs} remains
+available as a safety net for genuine extreme-outlier inputs, not as a fix for this behavior.
 }
 
 \seealso{

@@ -29,9 +29,13 @@ log level so \code{INFO}-level progress messages print for the duration
 of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Validation results
+\code{list(valid, errors, warnings, data_validation, property_validation, parameter_validation)}
 }
 \description{
-Comprehensive input validation
+Checks \code{n_realizations} (range 1-100000, an error when violated), data quality
+(\code{validate_data_quality()} on \code{cokey} and the \verb{_l/_r/_h} columns), property names
+(\code{validate_properties_with_synonyms()}; errors only under \code{strict_property_validation}),
+an optional user correlation matrix (warning only), and data sufficiency. Operates on the
+caller-facing \code{properties}, before composition resolution.
 }
 \keyword{internal}

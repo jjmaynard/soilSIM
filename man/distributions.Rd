@@ -2,18 +2,30 @@
 % Please edit documentation in R/core-distributions.R
 \name{distributions}
 \alias{distributions}
-\title{Percentile-Triplet Distribution Fitting, ILR Composition Utilities, and
-Matrix Utilities}
+\title{Distribution Fitting, ILR Composition Utilities, Correlation-Matrix Utilities,
+and Percentile Sampling}
 \description{
-Shared foundation used by both \code{statistics.R} and
-\code{core-montecarlo.R} (and, for the ILR pieces, \code{core-fusion.R}).
+Data-source-agnostic statistical core shared by \code{core-montecarlo.R}
+(percentile-triplet fitting, composition groups, correlation-matrix utilities),
+\code{core-fusion.R} (ILR transforms, percentile sampling), \code{core-simulation.R}
+(\code{tri_dist()}, ILR, matrix repair), \code{core-gp.R} (matrix repair), \code{statistics.R}
+(\code{ilr_forward()}, \code{validate_correlation_matrix()}), and \code{diagnostics-checks.R}
+(\code{quantile_from_fit()}).
+
+Contents: (1) percentile-triplet fitters and quantile dispatch
+(\code{fit_percentile_triplet()} / \code{quantile_from_fit()} and the family-specific
+helpers); (2) the ILR (isometric log-ratio) transform for 3-part compositions;
+(3) correlation-matrix repair, validation, and robust estimation; (4)
+composition-group orchestration used by the Monte Carlo engine; (5)
+arbitrary-percentile-count sampling (\code{simulate_from_percentiles()}, documented under
+the \code{percentile_sampling} topic below).
 
 The percentile-triplet fitting/quantile functions are closed-form base-R vector
-arithmetic. The Beta fit is a vectorized Newton-Raphson MLE (matches
+arithmetic. The Beta fit is a vectorized Newton-Raphson MLE (agrees with
 \code{fitdistrplus::fitdist()} to ~1e-3 to 1e-5); the metalog fit is an exact linear solve
-when the number of interior percentiles equals the number of terms (matches
+when the number of interior percentiles equals the number of terms (agrees with
 \code{rmetalog::metalog()} to ~1e-12), so the \code{rmetalog} package is not required.
 
-The ILR (isometric log-ratio) transform matches \code{compositions::ilr()} exactly, so the
-\code{compositions} package is not required either.
+The ILR transform equals \code{compositions::ilr()}, so the \code{compositions} package is not
+required either.
 }

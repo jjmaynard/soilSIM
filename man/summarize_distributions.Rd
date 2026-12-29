@@ -23,3 +23,4 @@ distribution configs from \code{create_distribution_config()}/
 \code{create_fallback_distribution()}, both of which carry a \code{valid} and a
 \code{family} field): counts and per-family breakdown.
 }
+\keyword{internal}

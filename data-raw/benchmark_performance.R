@@ -39,7 +39,7 @@ benchmark_ssurgo_simulation <- function() {
 # 2. Texture-group raster fusion (exercises fuse_texture_group()'s per-cell Monte Carlo path)
 # ---------------------------------------------------------------------------
 benchmark_texture_group_fusion <- function() {
-  cat("== [2] run_stage1_fusion_group() for texture (small AOI) ==\n")
+  cat("== [2] run_fusion_group() for texture (small AOI) ==\n")
   aoi <- small_aoi()
   cache_dir <- tools::R_user_dir("soilSIM", "cache")
   if (dir.exists(cache_dir)) unlink(cache_dir, recursive = TRUE)
@@ -51,7 +51,7 @@ benchmark_texture_group_fusion <- function() {
     silt = list(id = "silt", solus_variable = "silttotal", composition_group = "texture")
   )
   t <- system.time(
-    result <- run_stage1_fusion_group(aoi, "texture", composition_groups, property_configs,
+    result <- run_fusion_group(aoi, "texture", composition_groups, property_configs,
                                        top_depth = 0, bottom_depth = 5)
   )
   print(t)
@@ -63,20 +63,20 @@ benchmark_texture_group_fusion <- function() {
 # 3. Tabular Monte Carlo simulation (exercises apply_sum_constraints()) - uses the same cached
 #    real Amador-area SSURGO data the vignettes use, so this runs offline/deterministically.
 #
-#    NOTE: `integrate_monte_carlo_with_gp()` (which reaches the Tier 1 `process_single_cokey()`
+#    NOTE: `apply_depth_gp_to_simulation()` (which reaches the Tier 1 `process_single_cokey()`
 #    hot path via `process_cokeys_sequential()`/`process_cokeys_parallel()`) is deliberately not
 #    exercised here - it has zero internal callers (confirmed via
-#    `grep -rn "integrate_monte_carlo_with_gp(" R/`, only this doc cross-reference:
+#    `grep -rn "apply_depth_gp_to_simulation(" R/`, only this doc cross-reference:
 #    R/soilSIM-package.R:56) and its real usage contract (per
 #    docs/05_gp_modeling_multivariate_adjustment.md) requires a `cokey_mapping` from
 #    `match_soils_to_gp_models()` plus Monte Carlo realizations generated under the same
 #    canonical property names (`clay_pct`/`sand_pct`/...) the GP models are trained on, not the
-#    raw SSURGO names (`claytotal`/`sandtotal`/...) `generate_monte_carlo_realizations()` uses
+#    raw SSURGO names (`claytotal`/`sandtotal`/...) `simulate_monte_carlo()` uses
 #    here. When the `process_single_cokey()` fix (Tier 1) is implemented, benchmark/test it via a
 #    purpose-built call using that real contract instead of stretching this generic harness to fit.
 # ---------------------------------------------------------------------------
 benchmark_monte_carlo_integration <- function() {
-  cat("== [3] generate_monte_carlo_realizations() (cached Amador data) ==\n")
+  cat("== [3] simulate_monte_carlo() (cached Amador data) ==\n")
   cached_path <- system.file("extdata", "ssurgo_amador.rds", package = "soilSIM")
   if (!nzchar(cached_path)) {
     cat("Cached Amador data not found (package not installed?) - skipping.\n\n")
@@ -90,13 +90,13 @@ benchmark_monte_carlo_integration <- function() {
   infilled <- process_soil_properties_comprehensive(horizon_data, properties = properties, verbose = FALSE)
 
   t_mc <- system.time(
-    mc_result <- generate_monte_carlo_realizations(
+    mc_result <- simulate_monte_carlo(
       soil_data = infilled, properties = properties, n_realizations = 200,
       simulation_config = list(max_depth = 150, auto_correlation = TRUE, correlation_fallback = "kssl_global"),
       parallel = FALSE, seed = 123
     )
   )
-  cat("generate_monte_carlo_realizations():\n"); print(t_mc)
+  cat("simulate_monte_carlo():\n"); print(t_mc)
   cat("\n")
   invisible(list(mc = t_mc))
 }
@@ -106,7 +106,7 @@ benchmark_monte_carlo_integration <- function() {
 #    optimize_gp_hyperparameters()'s ~16 GP_fit() calls per (property, group) pair)
 # ---------------------------------------------------------------------------
 benchmark_gp_hyperparameter_optimization <- function() {
-  cat("== [4] build_stratified_gp_models(optimize_hyperparameters = TRUE) (cached Amador data) ==\n")
+  cat("== [4] fit_depth_gp_models(optimize_hyperparameters = TRUE) (cached Amador data) ==\n")
   cached_path <- system.file("extdata", "ssurgo_amador.rds", package = "soilSIM")
   if (!nzchar(cached_path)) {
     cat("Cached Amador data not found (package not installed?) - skipping.\n\n")
@@ -119,7 +119,7 @@ benchmark_gp_hyperparameter_optimization <- function() {
   gp_train <- prepare_nrcs_training_data(horizon_data, max_depth = 150)
 
   t <- system.time(
-    gp_models <- build_stratified_gp_models(
+    gp_models <- fit_depth_gp_models(
       gp_train, properties = c("clay_pct", "sand_pct", "pH", "organic_matter"),
       min_profiles_per_group = 3, min_observations_per_group = 15, optimize_hyperparameters = TRUE
     )
@@ -270,7 +270,7 @@ benchmark_apply_cross_property_constraints <- function(n_rows = 50000) {
 # ---------------------------------------------------------------------------
 # 9. check_property_data_availability() (nested per-row/per-property NA check, re-indexing the
 #    same column on every (row, property) pair instead of once) - real caller in
-#    generate_monte_carlo_realizations()'s pipeline (monte-carlo.R:1840).
+#    simulate_monte_carlo()'s pipeline (R/core-montecarlo.R).
 # ---------------------------------------------------------------------------
 benchmark_check_property_data_availability <- function(n_rows = 20000) {
   cat("== [9] check_property_data_availability() (", n_rows, "synthetic rows) ==\n")
@@ -434,7 +434,7 @@ benchmark_fuse_texture_group_batch_raw_draws <- function(ncell = 2000, n_unique_
 # A.6 - per-pixel ensemble re-marginalization (raster-fusion-bridge.R). Live: SDA + SOLUS.
 #   `benchmark_perpixel_remarginalization()` - times the ensemble build, per-window fusion of the
 #     Saxton-Rawls inputs (sand/silt/clay/db - SOLUS100 has NO water-retention variable), and
-#     remarginalized_awc() whole-grid vs tiled (asserts they agree).
+#     remarginalize_awc() whole-grid vs tiled (asserts they agree).
 #   `compare_perpixel_vs_zonal(prop_id, solus_var)` - the "does sub-mukey spatial structure
 #     matter?" number: within-mukey SD of the per-pixel re-marginalized P50 vs. between-mukey SD.
 #     ratio << 1 => a mukey-collapsed (zonal) feed loses little => promote
@@ -442,13 +442,13 @@ benchmark_fuse_texture_group_batch_raw_draws <- function(ncell = 2000, n_unique_
 # ---------------------------------------------------------------------------
 .awc_windows <- list(c(0, 5), c(5, 15), c(15, 30))
 
-# Per-window run_stage1_fusion() posteriors for a set of {sim-column id -> SOLUS variable} configs.
+# Per-window run_fusion() posteriors for a set of {sim-column id -> SOLUS variable} configs.
 .perpixel_posteriors <- function(aoi, windows, cfgs) {
   out <- list()
   for (nm in names(cfgs)) {
     per_w <- list()
     for (w in windows) {
-      r <- tryCatch(run_stage1_fusion(aoi, list(id = nm, solus_variable = cfgs[[nm]], dist = "auto"),
+      r <- tryCatch(run_fusion(aoi, list(id = nm, solus_variable = cfgs[[nm]], dist = "auto"),
                                       top_depth = w[1], bottom_depth = w[2]),
                     error = function(e) NULL)
       if (!is.null(r)) per_w[[paste0(w[1], "-", w[2])]] <- list(percentiles = r$posterior$percentiles)
@@ -463,7 +463,7 @@ benchmark_fuse_texture_group_batch_raw_draws <- function(ncell = 2000, n_unique_
                clay_total = "claytotal", db = "dbovendry")
 
 benchmark_perpixel_remarginalization <- function() {
-  cat("== [A.6] extract_mukey_joint_ensemble() + run_stage1_fusion() + remarginalized_awc() ==\n")
+  cat("== [A.6] extract_mukey_joint_ensemble() + run_fusion() + remarginalize_awc() ==\n")
   aoi <- small_aoi()
   windows <- .awc_windows
 
@@ -473,16 +473,16 @@ benchmark_perpixel_remarginalization <- function() {
   cat("ensemble properties present:", paste(ens$properties, collapse = ", "), "\n")
 
   t_post <- system.time(pbpw <- .perpixel_posteriors(aoi, windows, .awc_cfgs))
-  cat("run_stage1_fusion() x (", length(.awc_cfgs), "props x", length(windows), "windows):\n"); print(t_post)
+  cat("run_fusion() x (", length(.awc_cfgs), "props x", length(windows), "windows):\n"); print(t_post)
   if (!all(names(.awc_cfgs) %in% names(pbpw))) {
     cat("SOLUS fusion unavailable for", paste(setdiff(names(.awc_cfgs), names(pbpw)), collapse = ", "),
         "- skipping.\n\n"); return(invisible(NULL))
   }
 
-  t_whole <- system.time(res_whole <- remarginalized_awc(ens, pbpw, n_out = 250))
-  cat("remarginalized_awc() whole-grid (n_kept =", res_whole$n_kept, "):\n"); print(t_whole)
-  t_tiled <- system.time(res_tiled <- remarginalized_awc(ens, pbpw, n_out = 250, tile_rows = 64))
-  cat("remarginalized_awc() tiled (n_tiles =", res_tiled$n_tiles, "):\n"); print(t_tiled)
+  t_whole <- system.time(res_whole <- remarginalize_awc(ens, pbpw, n_out = 250))
+  cat("remarginalize_awc() whole-grid (n_kept =", res_whole$n_kept, "):\n"); print(t_whole)
+  t_tiled <- system.time(res_tiled <- remarginalize_awc(ens, pbpw, n_out = 250, tile_rows = 64))
+  cat("remarginalize_awc() tiled (n_tiles =", res_tiled$n_tiles, "):\n"); print(t_tiled)
   d <- as.numeric(terra::global(abs(res_whole$awc_cm$P50 - res_tiled$awc_cm$P50), "max", na.rm = TRUE))
   cat(sprintf("max |whole - tiled| P50 AWC: %.3g (should be ~0)\n", d))
   m <- as.numeric(terra::global(res_whole$awc_cm$P50, "mean", na.rm = TRUE))
@@ -518,8 +518,8 @@ compare_perpixel_vs_zonal <- function(prop_id = "clay_total", solus_var = "clayt
 }
 
 # ---------------------------------------------------------------------------
-# A.7 - run_stage1_fusion_multi() vs a run_stage1_fusion() loop.
-#   The whole point of run_stage1_fusion_multi() is to run the (dominant-cost) SSURGO Monte Carlo
+# A.7 - run_fusion_multiproperty() vs a run_fusion() loop.
+#   The whole point of run_fusion_multiproperty() is to run the (dominant-cost) SSURGO Monte Carlo
 #   simulation ONCE for N properties x M windows instead of N*M times. This measures that.
 #   Live: SDA + SOLUS. Clears the soilSIM disk cache between arms so both actually simulate.
 # ---------------------------------------------------------------------------
@@ -545,7 +545,7 @@ compare_perpixel_vs_zonal <- function(prop_id = "clay_total", solus_var = "clayt
 }
 
 benchmark_multi_property_fusion <- function() {
-  cat("== [A.7/S1] run_stage1_fusion_multi() vs a run_stage1_fusion() loop ==\n")
+  cat("== [A.7/S1] run_fusion_multiproperty() vs a run_fusion() loop ==\n")
   aoi <- small_aoi()
   windows <- .awc_windows
   configs <- stats::setNames(
@@ -561,7 +561,7 @@ benchmark_multi_property_fusion <- function() {
     t_loop
   })
   t_loop <- loop_counted$result
-  cat(sprintf("run_stage1_fusion() loop (%d props x %d windows): %d fetchSOLUS() call(s)\n",
+  cat(sprintf("run_fusion() loop (%d props x %d windows): %d fetchSOLUS() call(s)\n",
               length(.awc_cfgs), length(windows), loop_counted$n_calls))
   print(t_loop)
   if (!all(names(.awc_cfgs) %in% names(post_loop))) {
@@ -570,11 +570,11 @@ benchmark_multi_property_fusion <- function() {
 
   clear_cache()
   multi_counted <- .count_fetchSOLUS_calls({
-    t_multi <- system.time(post_multi <- run_stage1_fusion_multi(aoi, configs, windows, simplify = TRUE))
+    t_multi <- system.time(post_multi <- run_fusion_multiproperty(aoi, configs, windows, simplify = TRUE))
     t_multi
   })
   t_multi <- multi_counted$result
-  cat(sprintf("run_stage1_fusion_multi() (batched, S1): %d fetchSOLUS() call(s)  (%d window(s), expect 1/window)\n",
+  cat(sprintf("run_fusion_multiproperty() (batched, S1): %d fetchSOLUS() call(s)  (%d window(s), expect 1/window)\n",
               multi_counted$n_calls, length(windows)))
   print(t_multi)
 

@@ -21,3 +21,4 @@ List with \code{quantile_differences} (relative, length 3),
 Compares \code{simulated_values}' 10th/50th/90th percentiles against the
 fitted distribution's theoretical quantiles at those same probabilities.
 }
+\keyword{internal}

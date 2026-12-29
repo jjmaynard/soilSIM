@@ -2,7 +2,7 @@
 % Please edit documentation in R/adapter-solus.R
 \name{fetch_solus_restriction_depth}
 \alias{fetch_solus_restriction_depth}
-\title{Fetch a SOLUS100 Restriction-Depth Raster, Right-Censoring-Guarded (S2)}
+\title{Fetch a SOLUS100 Restriction-Depth Raster, Right-Censoring-Guarded}
 \usage{
 fetch_solus_restriction_depth(aoi_vect, variable = "anylithicdpt")
 }

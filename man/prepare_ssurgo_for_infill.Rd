@@ -15,19 +15,23 @@ prepare_ssurgo_for_infill(
 \arguments{
 \item{raw_data}{Original raw data}
 
-\item{horizon_processing}{Horizon processing results}
+\item{horizon_processing}{Horizon processing results (currently unused; kept for the caller's
+statistics)}
 
-\item{component_processing}{Component processing results}
+\item{component_processing}{Component processing results (currently unused)}
 
 \item{options}{Processing options}
 
 \item{verbose}{Logical; provide progress messages}
 }
 \value{
-Data frame compatible with existing infill workflow
+Data frame ready for \code{\link[=process_soil_properties_comprehensive]{process_soil_properties_comprehensive()}}
 }
 \description{
-Creates main processed dataset that's fully compatible with infill_soil_property()
-Uses shared utilities for data manipulation
+Builds the combined processed data set consumed by the infilling functions. Starts from
+\code{raw_data} (not from the separately processed horizon/component views): flags unsuitable
+horizons, cleans each known property column with \code{outlier_policy = "soil_aware"}, guarantees
+essential columns, keeps rows with \code{hzdepb_r <= max_depth} (or \code{NA}; \code{options$max_depth}, which
+defaults to \code{DEFAULT_MAX_DEPTH_CM}) and sorts by \code{cokey}, \code{hzdept_r}.
 }
 \keyword{internal}

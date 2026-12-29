@@ -20,26 +20,29 @@ simulate_soil_properties(
 \arguments{
 \item{target_cokey}{Character string of the cokey to simulate}
 
-\item{nrcs_gp_models}{Your fitted NRCS GP models (optional)}
+\item{nrcs_gp_models}{Fitted NRCS GP models from \code{\link[=fit_depth_gp_models]{fit_depth_gp_models()}} (optional)}
 
-\item{cokey_mapping}{Mapping from match_simulated_soils_to_gp_models (optional)}
+\item{cokey_mapping}{Cokey-to-group mapping from \code{match_soils_to_gp_models()} (optional)}
 
-\item{sim_data}{Your processed simulation data for this cokey}
+\item{sim_data}{Processed per-horizon simulation input (filtered to \code{target_cokey} internally)}
 
-\item{correlation_matrices}{Your existing correlation matrices by genetic horizon}
+\item{correlation_matrices}{Correlation matrices by genetic horizon (a genhz-keyed list) or one
+flat matrix}
 
-\item{txt_correlation_matrices}{Your existing texture correlation matrices}
+\item{txt_correlation_matrices}{Texture correlation matrices (same shape; used when
+\code{correlation_matrices} is unusable)}
 
 \item{n_simulations}{Number of Monte Carlo realizations}
 
-\item{use_nrcs_gp}{Whether to use NRCS GP models (TRUE) or local GP models (FALSE)}
+\item{use_nrcs_gp}{Whether to use NRCS GP models (TRUE) or locally fitted GP models (FALSE)}
 
 \item{preserve_correlations}{Whether to preserve within-depth correlations}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-simulation results with realistic depth trends and preserved correlations
+Long-format data frame of enhanced simulations for the cokey (empty when the cokey has no
+data), with attributes \code{validation}, \code{n_simulations}, \code{use_nrcs_gp} and \code{preserve_correlations}.
 }
 \description{
 Combines triangular-distribution + Cholesky-correlated sampling with NRCS GP

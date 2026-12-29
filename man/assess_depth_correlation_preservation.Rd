@@ -31,3 +31,4 @@ Compares a depth-specific correlation matrix (\code{depth_cor}) against the
 overall/original correlation structure, reusing
 \code{\link[=assess_correlation_differences]{assess_correlation_differences()}} on the common properties.
 }
+\keyword{internal}

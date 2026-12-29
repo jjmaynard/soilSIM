@@ -2,7 +2,7 @@
 % Please edit documentation in R/adapter-ssurgo-acquire.R
 \name{aggregate_rock_fragment_volume_working}
 \alias{aggregate_rock_fragment_volume_working}
-\title{Aggregate Rock Fragment Volume (Working Version)}
+\title{Aggregate Rock Fragment Volume}
 \usage{
 aggregate_rock_fragment_volume_working(ssurgo_data, verbose = FALSE)
 }
@@ -21,5 +21,7 @@ fine-textured horizons) is explicitly set to \code{rfv_l = rfv_r = rfv_h = 0}, d
 a chorizon whose fragment data was never queried at all (which stays \code{NA}) - both would
 otherwise collapse to the same \code{NA} after the aggregate's \code{left_join()}, and downstream
 \code{impute_rfv_values()} treats any \code{NA} as "missing," fabricating a non-zero estimate for what was
-actually a real zero.
+actually a real zero. Within a horizon, \code{chfrags} rows are keyed by \code{fragsize_r} (the first value
+per size class is kept, which removes join fan-out) and the class totals are summed; rows whose
+\code{fragsize_r} is \code{NA} are ignored.
 }

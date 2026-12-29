@@ -55,10 +55,11 @@ clay_fit <- fit_percentile_triplet(l = 12, r = 22, h = 34, family = "normal")
 quantile_from_fit(u = c(0.05, 0.5, 0.95), family = clay_fit$family, fit = clay_fit$fit)
 ```
 
-That single fit is the unit `generate_monte_carlo_realizations()` scales up into a full,
+That single fit is the unit `simulate_monte_carlo()` scales up into a full,
 cross-property-correlated Monte Carlo simulation across every horizon in a real SSURGO dataset -
 see `vignette("getting-started-monte-carlo")` for the end-to-end pipeline against a real area of
-interest.
+interest. Several top-level orchestrators used by the vignettes (for example `run_fusion()` and
+`fetch_ssurgo_data()`) are internal rather than exported; call them as `soilSIM:::run_fusion()`.
 
 ## Learn more
 
@@ -67,9 +68,10 @@ interest.
   SSURGO data. Further vignettes cover profile and depth simulation, available water storage via
   Van Genuchten/ROSETTA, multi-source raster fusion (SSURGO x SOLUS100), per-pixel fused
   ensembles, and function-by-function tours of each subsystem.
-- **Function reference**: grouped by pipeline area (data acquisition, distribution fitting, Monte
-  Carlo, GP modeling, Bayesian fusion, and the SSURGO/SOLUS100 adapters) rather than a flat
-  alphabetical list.
+- **Function reference**: grouped by pipeline area (data acquisition, statistics and diagnostics,
+  distribution fitting, Monte Carlo, GP modeling, profile and depth simulation, available water
+  storage, Bayesian and raster fusion, S3 result classes, and utilities) rather than a flat
+  alphabetical list; helpers that are not exported are listed separately as internal.
 - **Architecture articles**: a deeper dive into each functional area's internal design, call
   graphs, and known limitations, for anyone extending the package (e.g. adding a new data-source
   adapter).

@@ -9,9 +9,25 @@ NULL
 
 #' Download SSURGO Tabular Data with Comprehensive Processing
 #'
-#' Version of the proven download_ssurgo_tabular function with additional
-#' caching, validation, and reporting capabilities while maintaining compatibility
-#' with existing soil property simulation workflows.
+#' Master SSURGO tabular download: resolves an area of interest to map unit keys, runs one
+#' Soil Data Access (SDA) query for component, horizon, rock-fragment (`chfrags`) and
+#' (optionally) restriction/texture rows, aggregates rock-fragment volume to one value per
+#' horizon, flags restrictive/organic/unsuitable horizons, recovers components that have no
+#' horizon rows, validates the result, and optionally caches it on disk. Internal (not
+#' exported); call it as `soilSIM:::download_ssurgo_tabular()`. The AOI polygon is replaced by
+#' its bounding box (EPSG:5070) before the mukey lookup.
+#'
+#' @details
+#' Property names in `properties` are matched exactly (no synonyms) against
+#' `build_ssurgo_property_lookup()`; names without a lookup row are silently left out of the SQL
+#' query. Rock-fragment volume (`"rfv"`) is fetched from `chfrags` (`fragvol_l/r/h` aliased to
+#' `rfv_l/r/h`) and summed per horizon by `aggregate_rock_fragment_volume_working()`; a horizon
+#' with no `chfrags` rows gets an explicit `rfv_l = rfv_r = rfv_h = 0`. The `unsuitable_horizon`
+#' column written here comes from `is_unsuitable()` with its default `exclude_organic = FALSE`
+#' (organic horizons are flagged unsuitable); the infilling stage recomputes it with
+#' `exclude_organic = TRUE`. Cache files are `.rds` files named from digests of the AOI WKT, the
+#' sorted `properties` and the `include_restrictions` flag, and are ignored once older than 30
+#' days.
 #'
 #' @param aoi_wkt Character. Well-Known Text (WKT) representation of the area of interest
 #' @param properties Character vector. Soil properties to download.
@@ -59,16 +75,15 @@ NULL
 #' `synthesize_component_horizons_from_siblings()`'s docs for the exact averaging rule. Synthesized
 #' rows are tagged `component_synthesized = TRUE` and `infill_method = "component_aoi_average"` in
 #' `ssurgo_data` for traceability. A component with no AOI sibling to recover from is left out of
-#' `ssurgo_data` (same as before this feature existed) but reported in
-#' `components_missing_horizons` instead of vanishing with zero trace.
+#' `ssurgo_data` but reported in `components_missing_horizons` instead of vanishing with zero
+#' trace.
 #'
-#' @section Cache invalidation:
-#' A cache entry (`cache_dir`) written before this feature shipped, or before it was extended,
-#' predates component recovery entirely - `ssurgo_data` in that cached entry won't contain any
-#' synthesized rows, and a cache hit always returns empty `components_missing_horizons`/
-#' `components_recovered` placeholders regardless of what a fresh download would find (only counts,
-#' not the full data frames, are persisted via `metadata`). Clear the cache to pick up recovered
-#' components.
+#' @section Cache behavior:
+#' A cache hit returns the cached `ssurgo_data` exactly as it was written, and always returns empty
+#' `components_missing_horizons`/`components_recovered` placeholders (the full data frames are not
+#' persisted). A cache file contains only what the download that wrote it produced, so an entry
+#' written by an older version has no synthesized components or rock-fragment values. Use
+#' `force_download = TRUE` or clear `cache_dir` to refresh it.
 #'
 #' @keywords internal
 download_ssurgo_tabular <- function(aoi_wkt,
@@ -318,11 +333,17 @@ download_ssurgo_tabular <- function(aoi_wkt,
 # SSURGO-SPECIFIC WORKING CODE INTEGRATION FUNCTIONS
 # ==============================================================================
 
-#' Create SSURGO Property Lookup Table (Working Version)
+#' Create SSURGO Property Lookup Table
 #'
-#' Creates lookup table exactly as used in the working soil_infill_functions.R
+#' Builds the property lookup that `execute_ssurgo_query_working()` pastes into its SQL
+#' `SELECT`: one row per supported property, giving the SDA column expression for the low,
+#' representative and high value. Rock-fragment volume (`rfv`) is backed by the `chfrags` child
+#' table (`chf.fragvol_l/r/h AS rfv_l/r/h`); every other property is a plain `chorizon` column.
 #'
-#' @return Data frame with property mappings for low, representative, and high values
+#' @return Data frame with 15 rows and columns `Property`, `SSURGO_Label_Low`,
+#'   `SSURGO_Label_Rep`, `SSURGO_Label_High` (rows: `sandtotal`, `claytotal`, `silttotal`,
+#'   `dbovendry`, `ph1to1h2o`, `cec7`, `om`, `wthirdbar`, `wfifteenbar`, `caco3`, `ec`, `ecec`,
+#'   `gypsum`, `sar`, `rfv`).
 #'
 #' @keywords internal
 build_ssurgo_property_lookup <- function() {
@@ -359,9 +380,11 @@ build_ssurgo_property_lookup <- function() {
   )
 }
 
-#' Process AOI and Get Map Unit Keys (Working Version)
+#' Process AOI and Get Map Unit Keys
 #'
-#' Handles spatial processing exactly as in working code
+#' Converts the WKT AOI (EPSG:4326) to a terra vector, projects it to EPSG:5070 and collapses it
+#' to its bounding-box polygon, then obtains the gridded gSSURGO mukey coverage (via
+#' `soilDB::mukey.wcs()` unless `mukey_raster` is supplied) and its unique non-NA mukeys.
 #'
 #' @param aoi_wkt Well-Known Text representation of area of interest
 #' @param verbose Logical; provide progress messages
@@ -370,7 +393,8 @@ build_ssurgo_property_lookup <- function() {
 #'   its own \code{soilDB::mukey.wcs()} call entirely and derives `mu`/`mukey_list` directly from
 #'   it. `NULL` (default): this function makes its own `soilDB::mukey.wcs()` call.
 #'
-#' @return List with processed AOI, map units, and mukey list
+#' @return List with `aoi` (bounding-box polygon, EPSG:5070), `mu` (`terra::SpatRaster` of
+#'   mukeys) and `mukey_list` (unique non-NA mukeys).
 process_aoi_and_get_mukeys_working <- function(aoi_wkt, verbose = FALSE, mukey_raster = NULL) {
 
   # Convert AOI WKT to spatial object and reproject (exact working logic)
@@ -421,9 +445,14 @@ process_aoi_and_get_mukeys_working <- function(aoi_wkt, verbose = FALSE, mukey_r
   ))
 }
 
-#' Execute SSURGO Query (Working Version)
+#' Execute SSURGO Query
 #'
-#' Executes SSURGO database query exactly as in working code
+#' Builds and submits the SDA SQL query: `mapunit` INNER JOIN `component` INNER JOIN `chorizon`,
+#' LEFT JOIN `chfrags` (always selecting `chf.fragsize_r`, plus the `fragvol_*` values when `rfv`
+#' is requested) and, when `include_restrictions = TRUE`, LEFT JOIN `corestrictions` and
+#' `chtexture`. Components without any `chorizon` row are dropped by the INNER JOIN (see
+#' `fetch_ssurgo_all_components_working()`). `properties` are matched exactly against
+#' `ssurgo_lookup$Property`.
 #'
 #' @param mukey_list Vector of map unit keys
 #' @param properties Vector of properties to retrieve
@@ -431,7 +460,8 @@ process_aoi_and_get_mukeys_working <- function(aoi_wkt, verbose = FALSE, mukey_r
 #' @param include_restrictions Logical; include restriction data
 #' @param verbose Logical; provide progress messages
 #'
-#' @return Data frame with SSURGO data
+#' @return Data frame of raw query rows (one per horizon x fragment class x restriction x
+#'   texture row), or an empty data frame when nothing is returned.
 execute_ssurgo_query_working <- function(mukey_list, properties, ssurgo_lookup,
                                          include_restrictions = TRUE, verbose = FALSE) {
 
@@ -737,7 +767,7 @@ recover_missing_horizon_components <- function(ssurgo_data, all_components, verb
   )
 }
 
-#' Aggregate Rock Fragment Volume (Working Version)
+#' Aggregate Rock Fragment Volume
 #'
 #' Sums `chfrags`' per-fragment-size-class `rfv_l`/`rfv_r`/`rfv_h` values into one horizon-level
 #' (`chkey`) total. A chorizon with zero `chfrags` rows (genuinely 0% rock fragments - common for
@@ -745,7 +775,9 @@ recover_missing_horizon_components <- function(ssurgo_data, all_components, verb
 #' a chorizon whose fragment data was never queried at all (which stays `NA`) - both would
 #' otherwise collapse to the same `NA` after the aggregate's `left_join()`, and downstream
 #' `impute_rfv_values()` treats any `NA` as "missing," fabricating a non-zero estimate for what was
-#' actually a real zero.
+#' actually a real zero. Within a horizon, `chfrags` rows are keyed by `fragsize_r` (the first value
+#' per size class is kept, which removes join fan-out) and the class totals are summed; rows whose
+#' `fragsize_r` is `NA` are ignored.
 #'
 #' @param ssurgo_data SSURGO data frame
 #' @param verbose Logical; provide progress messages
@@ -831,14 +863,22 @@ aggregate_rock_fragment_volume_working <- function(ssurgo_data, verbose = FALSE)
 }
 
 
-#' Add Restriction Indicators (Working Version)
+#' Add Restriction Indicators
 #'
-#' Adds restriction analysis exactly as in working code plus unsuitable_horizon flag
+#' Derives restriction/suitability indicator columns from the restriction (`reskind`,
+#' `resdept_*`), texture (`texcl`, `lieutex`) and horizon-name (`hzname`, `desgnmaster`) fields,
+#' then sets `unsuitable_horizon` from `is_unsuitable()` with its default `exclude_organic =
+#' FALSE`, so organic (O) horizons are flagged unsuitable at this stage (the infilling stage
+#' recomputes the flag with `exclude_organic = TRUE`). Requires the columns the
+#' `include_restrictions = TRUE` query returns.
 #'
 #' @param ssurgo_data SSURGO data frame with restriction data
 #' @param verbose Logical; provide progress messages
 #'
-#' @return Data frame with restriction indicators and unsuitable horizon flags
+#' @return `ssurgo_data` with added columns `missing_required_properties`, `restriction_top`,
+#'   `hz_below_restriction`, `has_reskind_restriction`, `is_cemented`,
+#'   `horizon_suggests_restriction`, `organic_horizon`, `texture_suggests_restriction`,
+#'   `is_potentially_restrictive` and `unsuitable_horizon`.
 add_restriction_indicators_working <- function(ssurgo_data, verbose = FALSE) {
 
   if (verbose) log_message("DEBUG", "Analyzing restriction data and horizon suitability", category = "Processing")
@@ -1462,6 +1502,8 @@ diagnose_ssurgo_download <- function(validation_results) {
 
 #' Check SSURGO Data Cache
 #'
+#' Looks for `<cache_dir>/<generate_ssurgo_cache_key()>.rds` and returns it if it exists, is not
+#' older than `max_age_days` and holds `data`, `mu` and `metadata`.
 #'
 #' @param aoi_wkt Area of interest WKT
 #' @param properties Vector of properties
@@ -1534,6 +1576,8 @@ check_ssurgo_cache <- function(aoi_wkt, properties, include_restrictions,
 
 #' Cache SSURGO Data
 #'
+#' Writes the downloaded data, the `mu` mukey raster and a small metadata list to
+#' `<cache_dir>/<generate_ssurgo_cache_key()>.rds` (creating `cache_dir` if needed).
 #'
 #' @param data Downloaded SSURGO data
 #' @param mu Spatial map unit data
@@ -1695,10 +1739,13 @@ create_download_metadata <- function(start_time, end_time, aoi_wkt, properties, 
 #' Thin convenience wrapper around [download_ssurgo_tabular()] that always
 #' requests restriction data and validation, then filters the result to
 #' `max_depth` - a one-call entry point for the common "download, ready for
-#' simulation" path.
+#' simulation" path. Internal (not exported); call it as `soilSIM:::fetch_ssurgo_data()`.
 #'
 #' @param aoi_wkt Area of interest in WKT format.
-#' @param properties Character vector of SSURGO properties to download.
+#' @param properties Character vector of SSURGO base property names as listed in
+#'   [build_ssurgo_property_lookup()] (e.g. `"sandtotal"`, `"claytotal"`, `"dbovendry"`). Pass
+#'   these explicitly: the short names in the default value are not matched by the SQL query
+#'   (which matches property names exactly), so only `"rfv"` would be requested by the default.
 #' @param max_depth Maximum depth (cm); horizons deeper than this are dropped.
 #'   Pass `NULL` to skip depth filtering.
 #' @param cache_dir Optional cache directory (see [download_ssurgo_tabular()]).

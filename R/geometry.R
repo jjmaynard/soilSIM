@@ -15,7 +15,12 @@
 #' @param strict_mode Enable strict validation checks
 #' @param return_geometry Whether to return the parsed geometry object
 #'
-#' @return Comprehensive geometry validation results
+#' @return List with `valid` (logical), `errors`, `warnings` (character vectors) and
+#'   `geometry_stats` (`bbox` = xmin, ymin, xmax, ymax; `area_deg2` and `area_value` (square
+#'   meters); `area_units`; `geometry_type`; `n_vertices`; `complexity_validation`), plus
+#'   `geometry` (the `terra` vector) when `return_geometry = TRUE`. A WKT string that fails the
+#'   basic string check or is topologically invalid in strict mode returns early without
+#'   `geometry_stats`.
 #'
 #' @section Implementation note:
 #' This is the package's single WKT validation entry point. It delegates to
@@ -287,9 +292,9 @@ validate_wkt_string <- function(wkt_string) {
 #' @return Parsing results with geometry object and statistics
 #'
 #' @section Usage note:
-#' Fully implemented and exported, but not currently called from anywhere
-#' else in the package (confirmed by source grep) - standalone public API,
-#' not dead/broken code. \code{\link{validate_wkt_geometry}} (the package's
+#' Fully implemented but internal (`@keywords internal`, not exported) and not currently
+#' called from anywhere else in the package (confirmed by source grep) - a standalone
+#' helper, not dead/broken code. \code{\link{validate_wkt_geometry}} (the package's
 #' live WKT validation entry point) parses independently rather than
 #' delegating here, since its area-statistics calculation intentionally
 #' differs from this function's bounding-box approximation for geographic
@@ -424,9 +429,9 @@ validate_geometry_validity <- function(geom, strict_mode = TRUE) {
 #' @return Area validation results
 #'
 #' @section Usage note:
-#' Fully implemented and exported, but not currently called from anywhere
-#' else in the package (confirmed by source grep) - standalone public API,
-#' not dead/broken code. \code{\link{validate_wkt_geometry}} (the package's
+#' Fully implemented but internal (`@keywords internal`, not exported) and not currently
+#' called from anywhere else in the package (confirmed by source grep) - a standalone
+#' helper, not dead/broken code. \code{\link{validate_wkt_geometry}} (the package's
 #' live WKT validation entry point) does its own area check inline rather
 #' than delegating here, since its area calculation intentionally differs
 #' from this function's bounding-box approximation for geographic
@@ -543,9 +548,9 @@ validate_geometry_complexity <- function(geom, complexity_limits) {
 #' @return Bounds validation results
 #'
 #' @section Usage note:
-#' Fully implemented and exported, but not currently called from anywhere
-#' else in the package (confirmed by source grep) - standalone public API,
-#' not dead/broken code. \code{\link{validate_wkt_geometry}} (the package's
+#' Fully implemented but internal (`@keywords internal`, not exported) and not currently
+#' called from anywhere else in the package (confirmed by source grep) - a standalone
+#' helper, not dead/broken code. \code{\link{validate_wkt_geometry}} (the package's
 #' live WKT validation entry point) does its own bounds check inline rather
 #' than delegating here: this function treats an out-of-bounds geometry as
 #' an error (`valid = FALSE`), while the live path treats it as a
@@ -587,12 +592,17 @@ validate_coordinate_bounds <- function(geom, bounds_check, context = "general") 
 
 #' Get Validation Defaults by Context
 #'
-#' Get appropriate default validation parameters for different contexts
+#' Returns default geometry-validation parameters (`area_limits`, `complexity_limits`,
+#' `bounds_check`) for the `"geographic"`, `"projected"` and `"custom"` validation contexts; any
+#' other value returns a generic set. Despite its name it does not configure the diagnostics
+#' functions.
 #'
-#' @param context Validation context
-#' @param crs Coordinate reference system
+#' @param context Validation context: `"geographic"`, `"projected"` or `"custom"` (anything else
+#'   returns the generic defaults).
+#' @param crs Coordinate reference system (currently unused).
 #'
-#' @return Default validation parameters
+#' @return Named list with `area_limits`, `complexity_limits` and `bounds_check`; the first and
+#'   last can be `NULL` for the `"projected"`/`"custom"`/generic contexts.
 #'
 #' @section Usage note:
 #' Fully implemented and exported, but not currently called from anywhere

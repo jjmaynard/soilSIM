@@ -11,7 +11,7 @@ validate_monte_carlo_config(
 )
 }
 \arguments{
-\item{config}{Configuration to validate}
+\item{config}{Configuration to validate (nested under \code{monte_carlo} or flat)}
 
 \item{n_realizations}{Number of realizations (for validation)}
 
@@ -20,9 +20,16 @@ log level so \code{INFO}-level progress messages print for the duration
 of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Validation results
+\code{list(valid, errors, warnings, corrected_parameters)} (from \code{validate_parameters()})
 }
 \description{
-Validate Monte Carlo configuration
+Runs \code{validate_parameters()} (\code{strict_mode = FALSE}, so out-of-range numbers are
+warnings while wrong types/choices and missing required keys are errors) over
+\code{distribution_type}, \code{max_depth} (10-1000), \code{min_quality_score}, \code{min_success_rate},
+\code{outlier_threshold} (1-5), \code{max_outlier_rate}, \code{error_recovery_action},
+\code{normalization_method}, and \code{correlation_fallback}; the optional keys
+\code{vertical_correlation_method} and \code{vertical_correlation_gating} are checked only when
+present. A large-\code{n_realizations} warning is added only if the config has an explicit
+\code{parallel = FALSE} entry.
 }
 \keyword{internal}

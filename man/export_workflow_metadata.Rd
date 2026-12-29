@@ -12,25 +12,30 @@ export_workflow_metadata(
 )
 }
 \arguments{
-\item{workflow_results}{Workflow results}
+\item{workflow_results}{Workflow results (a list; the extractors look for
+\code{processing_metadata}, \code{validation_results}, \code{quality_report}, \code{processed_data})}
 
 \item{output_path}{Output file path}
 
 \item{include_data_summary}{Whether to include data summaries}
 
-\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
+\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level
+messages print for the duration of this call (default \code{getOption("ssurgo.verbose", FALSE)},
+i.e. quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Success status
+\code{TRUE} if the file was written, \code{FALSE} (after logging an error) otherwise.
 }
 \description{
-Exports comprehensive metadata about the workflow execution.
+Writes a JSON snapshot of a workflow run: \code{workflow_info} (timestamp, R version, platform,
+versions of key dependencies), \code{execution_summary}, \code{configuration}, \code{quality_assessment} and
+optionally \code{data_summary}. Sections that cannot be found in \code{workflow_results} are filled
+with \code{"Not available"}.
 }
 \section{Usage note}{
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package (confirmed by source grep) - standalone public API
-for callers who need it, not dead/broken code.
+Internal (not exported; reach it with \code{soilSIM:::export_workflow_metadata()}). No other
+function in the package calls it.
 }
 
 \keyword{internal}

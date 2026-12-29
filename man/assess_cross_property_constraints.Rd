@@ -13,11 +13,12 @@ assess_cross_property_constraints(simulation_data, cross_property_rules)
 }
 \value{
 List with \code{texture_sum_violations}, \code{relationship_violations},
-\code{overall_compliance}.
+\code{overall_compliance} (one minus violations per row, floored at 0).
 }
 \description{
-Checks the texture sum-to-100 constraint (when \code{sandtotal}/\code{claytotal}/
-\code{silttotal} are present) and any explicit \code{cross_property_rules} (in the
-same shape as \code{\link[=create_validation_config]{create_validation_config()}}'s \code{relationship_rules} -
+Checks the texture sum-to-100 constraint (tolerance 5) when the columns \code{sandtotal}, \code{claytotal} and
+\code{silttotal} (no \verb{_r} suffix) are all present, and any explicit \code{cross_property_rules} of type \code{"sum"} (in the
+shape of \code{\link[=create_validation_config]{create_validation_config()}}'s \code{relationship_rules}:
 \code{list(properties=, type=, expected_sum=, tolerance=)}).
 }
+\keyword{internal}

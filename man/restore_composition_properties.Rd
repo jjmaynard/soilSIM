@@ -32,6 +32,8 @@ For each active composition group, applies \code{ilr_inverse()} per horizon
 \code{properties} vector - non-group properties are copied through unchanged,
 group members are filled from the inverse-ILR output (guaranteed
 sum-to-\code{total} and in-bounds for every realization by construction), and
-the pseudo-properties are dropped.
+the pseudo-properties are dropped. \code{total} is fixed at 100. A horizon whose ILR
+draws are \code{NA} (its texture triplet was not fully finite, so no ILR parameters were
+fitted) yields \code{NA} for every member in every realization.
 }
 \keyword{internal}

@@ -23,3 +23,4 @@ sequential batches and checks whether each numeric property's running
 mean has stabilized (relative change between the last two batches below
 \code{criteria$tolerance}).
 }
+\keyword{internal}

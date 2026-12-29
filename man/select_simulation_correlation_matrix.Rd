@@ -30,3 +30,4 @@ Chooses a single flat correlation matrix (and its associated property set)
 to hand to \code{\link[=simulate_monte_carlo]{simulate_monte_carlo()}} for one cokey's data,
 from either a plain matrix or a genhz-keyed list of matrices.
 }
+\keyword{internal}

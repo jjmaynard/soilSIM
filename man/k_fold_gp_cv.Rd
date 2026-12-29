@@ -22,12 +22,14 @@ default. This is the highest-multiplier call site in the package: \verb{n_folds 
 }
 \value{
 List with \code{mean_rmse_by_candidate}, a named list of mean held-out
-RMSE per candidate (\code{NA} for a candidate that failed on every fold).
+RMSE per candidate (\code{NA} for a candidate that failed on every fold), and \code{folds} (the number
+of folds used). Fold membership is drawn with \code{sample()} from the global RNG.
 }
 \description{
 Runs \code{n_folds}-fold cross-validation of \code{\link[GPfit:GP_fit]{GPfit::GP_fit()}} for each supplied
 correlation-family candidate, returning the mean held-out RMSE per
 candidate. Shared helper used by \code{\link[=optimize_gp_hyperparameters]{optimize_gp_hyperparameters()}} and
-\code{perform_gp_cross_validation()} (diagnostics.R) so the
+\code{perform_gp_cross_validation()} (diagnostics-checks.R) so the
 fold-splitting logic is not duplicated across files.
 }
+\keyword{internal}

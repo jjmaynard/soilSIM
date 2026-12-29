@@ -3,7 +3,7 @@
 \docType{data}
 \name{SOLUS_RESTRICTION_CENSOR_CM}
 \alias{SOLUS_RESTRICTION_CENSOR_CM}
-\title{SOLUS100's Right-Censoring Depth for \code{anylithicdpt}/\code{resdept} (S2)}
+\title{SOLUS100's Right-Censoring Depth for \code{anylithicdpt}/\code{resdept}}
 \format{
 An object of class \code{numeric} of length 1.
 }

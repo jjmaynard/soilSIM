@@ -40,8 +40,9 @@ correlation simultaneously) and \code{"gp_quantile_retrofit"} (an explicit opt-o
 \code{config$monte_carlo$vertical_correlation_method = "gp_quantile_retrofit"} explicitly to
 select the quantile-retrofit method. Under \code{"joint_copula"},
 \code{config$monte_carlo$vertical_correlation_gating} (default \code{FALSE}) separately
-controls whether \code{bound_sd}-based discontinuity gating is applied. Its numeric defaults are conservative and kept independent of the core
-method choice.}
+controls whether \code{bound_sd}-based discontinuity gating is applied. The config must be
+nested (\code{list(monte_carlo = list(...))}); any method value other than exactly
+\code{"joint_copula"} runs the quantile-retrofit method.}
 
 \item{gp_models}{Optional named list of fitted GP models (as \code{fit_local_gp_model_single()}
 returns), keyed by property - passed through to \code{preserve_correlation_structure_joint()}
@@ -51,7 +52,9 @@ property's already-fitted, already-cross-validated length-scale (see
 Ignored entirely under \code{"gp_quantile_retrofit"}.}
 }
 \value{
-Adjusted simulation data
+\code{cokey_data} with the adjusted property columns merged back in (same rows and order);
+returned unchanged when there are fewer than two rows or valid depths, no property with a GP
+prediction, or an internal step fails. The copula draws use the global RNG (not seeded here).
 }
 \description{
 Applies GP-predicted depth trends to one component's simulation data, optionally
@@ -66,11 +69,11 @@ Other gp-modeling:
 \code{\link{extract_depth_length_scale}()},
 \code{\link{fit_depth_gp_models}()},
 \code{\link{fit_individual_gp_model}()},
-\code{\link{fit_local_gp_model_single}()},
 \code{\link{predict.soilSIM_gp_models}()},
 \code{\link{predict_gp_depth_trends}()},
 \code{\link{prepare_nrcs_training_data}()},
 \code{\link{select_optimal_grouping}()},
-\code{\link{validate_gp_models}()}
+\code{\link{validate_gp_models}()},
+\code{\link{validate_joint_correlation_structure}()}
 }
 \concept{gp-modeling}

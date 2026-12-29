@@ -20,3 +20,4 @@ saved file path (output_dir provided and save succeeded).
 \description{
 Save a ggplot object to output_dir if one was provided
 }
+\keyword{internal}

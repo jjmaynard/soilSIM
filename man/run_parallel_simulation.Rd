@@ -35,6 +35,9 @@ simulate_correlated_properties() generates all n_realizations for every
 horizon in one call, with no state carried across horizons or
 realizations, so it can safely be called once per worker with a smaller
 n_realizations chunk and the resulting arrays concatenated along the
-realization dimension. Uses the same Windows-PSOCK-vs-mclapply pattern as process_cokeys_parallel() in
-core-gp.R, with a sequential fallback on any error.
+realization dimension. Dispatch goes through \code{run_parallel_lapply()}
+(\code{future} multisession workers, \code{future_seed = TRUE}); the worker count is
+\code{config$monte_carlo$n_cores} (default \code{parallel::detectCores() - 1}), capped at
+\code{n_realizations}, and one worker or a dispatch failure runs sequentially instead.
 }
+\keyword{internal}

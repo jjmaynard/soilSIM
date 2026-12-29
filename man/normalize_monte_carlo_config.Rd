@@ -24,16 +24,12 @@ of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 \code{simulation_config}, wrapped under \code{monte_carlo} if it was flat.
 }
 \description{
-\code{simulate_monte_carlo()}'s own \verb{@examples} have always shown
-a FLAT \code{simulation_config} (e.g. \code{list(distribution_type = "normal", max_depth = 200)}),
-but \code{default_monte_carlo_config()} nests every Monte Carlo setting under
-\verb{$monte_carlo}, and \code{merge_configurations()} merges strictly by matching
-key path - so a flat user config silently landed as a new, unused
-top-level \code{config$distribution_type} and had NO effect at all (confirmed
-by testing: \code{distribution_type = "normal"} passed flat left
-\code{config$monte_carlo$distribution_type} at its default \code{"triangular"},
-every time). This accepts either shape: already-nested
-(\code{list(monte_carlo = list(...))}) configs pass through unchanged; a flat
-config whose names match known \code{monte_carlo} settings gets wrapped.
+\code{default_monte_carlo_config()} nests every Monte Carlo setting under
+\verb{$monte_carlo}, and \code{merge_configurations()} merges strictly by matching key path, so a
+flat user config such as \code{list(distribution_type = "normal", max_depth = 200)} would land
+as unused top-level keys. This accepts either shape: an already-nested
+(\code{list(monte_carlo = list(...))}) config passes through unchanged; a flat config with at
+least one name matching a known \code{monte_carlo} key is wrapped whole as
+\verb{list(monte_carlo = <config>)}; anything else is returned unchanged.
 }
 \keyword{internal}

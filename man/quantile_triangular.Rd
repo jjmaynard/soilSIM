@@ -2,7 +2,7 @@
 % Please edit documentation in R/core-distributions.R
 \name{quantile_triangular}
 \alias{quantile_triangular}
-\title{Degenerate quantile function for a min/mode/max triangular fit}
+\title{Quantile function for a min/mode/max triangular fit}
 \usage{
 quantile_triangular(fit, q)
 }
@@ -11,8 +11,14 @@ quantile_triangular(fit, q)
 
 \item{q}{Vector of probabilities.}
 }
+\value{
+Numeric vector of quantiles, one per element of \code{q}.
+}
 \description{
-Degenerate quantile function for a min/mode/max triangular fit
+Closed-form triangular inverse CDF. \code{min}/\code{max} are the 0th/100th percentiles, so a
+triangular fit built from a low/representative/high triplet does not pass through
+the low/high values at their nominal probabilities. A degenerate fit (\code{max <= min}
+or non-finite width) returns the mode for every probability.
 }
 \seealso{
 Other distributions: 

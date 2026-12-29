@@ -20,3 +20,4 @@ validate_distribution_parameters(parameters, distribution_type, property_name)
 \description{
 Thin wrapper around \code{core-distributions.R}'s \code{validate_fit_parameters()}.
 }
+\keyword{internal}

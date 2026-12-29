@@ -7,15 +7,17 @@
 filter_valid_numeric_properties(data, properties, verbose = FALSE)
 }
 \arguments{
-\item{data}{Input data}
+\item{data}{Input data frame.}
 
-\item{properties}{Properties to check}
+\item{properties}{Character vector of candidate property (column) names.}
 
-\item{verbose}{Logical; provide progress messages}
+\item{verbose}{Logical; log excluded properties.}
 }
 \value{
-Filtered properties list
+Character vector: the subset of \code{properties} present in \code{data} with at least one finite value.
 }
 \description{
-FIXED: Remove empty or all-NA columns to prevent min/max warnings
+Drops properties that are absent from \code{data} or have no finite values, so downstream
+min/max/quantile calls do not warn on empty columns.
 }
+\keyword{internal}

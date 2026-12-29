@@ -2,11 +2,7 @@
 % Please edit documentation in R/core-distributions-raster.R
 \name{quantile_linear_cdf_raster}
 \alias{quantile_linear_cdf_raster}
-\title{Evaluate the piecewise-linear inverse-CDF at a fixed quantile \code{q} across a
-raster. Because the percentile breakpoints (\code{probs}) are the same at
-every cell, only the two value-rasters bracketing \code{q} and a single scalar
-interpolation weight are needed - no per-cell branching required since
-the bracket is resolved once, outside the raster arithmetic.}
+\title{Piecewise-Linear Inverse CDF at a Fixed Quantile (Raster)}
 \usage{
 quantile_linear_cdf_raster(value_rasters, probs, q)
 }
@@ -15,10 +11,14 @@ quantile_linear_cdf_raster(value_rasters, probs, q)
 
 \item{probs}{Numeric probabilities matching \code{value_rasters}' order.}
 
-\item{q}{Target quantile probability.}
+\item{q}{Target quantile probability; must satisfy \verb{min(probs) <= q <= max(probs)}
+(\code{stopifnot}).}
+}
+\value{
+A single \code{SpatRaster} of interpolated values.
 }
 \description{
-Evaluate the piecewise-linear inverse-CDF at a fixed quantile \code{q} across a
+Evaluates the piecewise-linear inverse-CDF at a fixed quantile \code{q} across a
 raster. Because the percentile breakpoints (\code{probs}) are the same at
 every cell, only the two value-rasters bracketing \code{q} and a single scalar
 interpolation weight are needed - no per-cell branching required since

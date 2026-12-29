@@ -18,3 +18,4 @@ Constrained matrix (same dimensions as input).
 Clamps \code{normalized_realizations} (an \verb{[n_components, n_realizations]}
 matrix) to \code{constraints$min}/\code{constraints$max} when supplied.
 }
+\keyword{internal}

@@ -33,10 +33,18 @@ prepare_nrcs_training_data(
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Processed data frame ready for GP model building
+Data frame (arranged by \code{cokey}, \code{hzdept_r}) holding the input columns plus the eight
+standard property columns, \code{unsuitable_horizon}, \code{depth_midpoint} and \code{soil_group}.
 }
 \description{
-Prepare NRCS Training Data for GP Model Building
+Turns combined NRCS/SSURGO component-horizon rows into a cleaned, grouped training set for
+\code{\link[=fit_depth_gp_models]{fit_depth_gp_models()}}. Validates data quality, standardizes property names, removes
+unsuitable horizons (\code{is_unsuitable(strict_mode = TRUE)}), optionally auto-selects the soil
+grouping strategy (\code{\link[=select_optimal_grouping]{select_optimal_grouping()}}), reconciles horizon depths, coalesces synonym
+columns into eight standard property columns (\code{clay_pct}, \code{sand_pct}, \code{silt_pct}, \code{pH},
+\code{organic_matter}, \code{bulk_density}, \code{cec}, \code{awc}), assigns \code{soil_group}, and drops groups with
+fewer than \code{min_observations_per_group} rows. Only horizons lying entirely above \code{max_depth}
+(\code{hzdepb_r <= max_depth}) are kept.
 }
 \seealso{
 Other gp-modeling: 
@@ -48,10 +56,10 @@ Other gp-modeling:
 \code{\link{extract_depth_length_scale}()},
 \code{\link{fit_depth_gp_models}()},
 \code{\link{fit_individual_gp_model}()},
-\code{\link{fit_local_gp_model_single}()},
 \code{\link{predict.soilSIM_gp_models}()},
 \code{\link{predict_gp_depth_trends}()},
 \code{\link{select_optimal_grouping}()},
-\code{\link{validate_gp_models}()}
+\code{\link{validate_gp_models}()},
+\code{\link{validate_joint_correlation_structure}()}
 }
 \concept{gp-modeling}

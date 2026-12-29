@@ -31,9 +31,17 @@ log level so \code{INFO}-level progress messages print for the duration
 of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-correlation configuration
+\code{list(matrix, method, properties, validation, statistics)}, plus
+\code{estimation_info = list(method, n_obs)} when the matrix was estimated from data.
 }
 \description{
-Configure Correlation Structure
+Chooses the property correlation matrix for the copula: a valid user-supplied matrix
+(\code{method = "user_provided"}; an invalid one falls back to identity with WARN,
+\code{"identity_fallback"}), else an across-horizon estimate when
+\code{config$monte_carlo$auto_correlation} is \code{TRUE} (\code{"estimated_from_data"}), else the
+identity (\code{"identity_default"}). A user matrix is not reordered: it must already be in
+\code{properties} order. The final matrix is named by \code{properties}, made positive definite with
+\code{ensure_positive_definite_matrix()}, summarized with \code{calculate_matrix_statistics()}, and
+validated.
 }
 \keyword{internal}

@@ -13,20 +13,24 @@ generate_validation_report(
 )
 }
 \arguments{
-\item{validation_results}{Results from diagnose_workflow()}
+\item{validation_results}{Results from \code{\link[=diagnose_workflow]{diagnose_workflow()}}.}
 
-\item{output_format}{Format for report: "html", "pdf", or "markdown"}
+\item{output_format}{Format for report: "html", "pdf", or "markdown".}
 
-\item{output_file}{Output file path}
+\item{output_file}{Output file path; \code{NULL} writes \verb{soil_simulation_validation_<timestamp>.<output_format>}
+to the working directory (the extension is the format string, e.g. \code{.markdown}).}
 
-\item{include_plots}{Whether to include diagnostic plots}
+\item{include_plots}{Whether to include diagnostic plots.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Success status
+\code{TRUE} if the report was written, \code{FALSE} otherwise.
 }
 \description{
-Generate Validation Report
+Renders the result of \code{\link[=diagnose_workflow]{diagnose_workflow()}} as an HTML, PDF or markdown report. HTML/PDF use
+\code{rmarkdown} (and \code{tinytex} for PDF) when available and otherwise fall back to a dependency-free
+rendering. Returns \code{FALSE} (with a logged error) instead of throwing when the format is invalid or
+rendering fails.
 }
 \keyword{internal}

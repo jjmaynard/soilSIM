@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_correlation_preservation}
 \alias{diagnose_correlation_preservation}
-\title{Validate Correlation Preservation}
+\title{Diagnose Correlation Preservation}
 \usage{
 diagnose_correlation_preservation(
   original_correlations,
@@ -12,18 +12,23 @@ diagnose_correlation_preservation(
 )
 }
 \arguments{
-\item{original_correlations}{Original correlation matrices}
+\item{original_correlations}{List with a \code{global_correlation_matrix} entry.}
 
-\item{simulation_data}{Final simulation data}
+\item{simulation_data}{Final simulation data.}
 
-\item{criteria}{Preservation criteria}
+\item{criteria}{Preservation criteria; default \code{max_correlation_difference = 0.1} (unused),
+\code{correlation_rmse_threshold = 0.05} (unused), \code{min_samples_for_validation = 30}.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Correlation preservation assessment
+List with \code{overall_preservation} (max/mean difference and RMSE), \code{depth_specific_preservation}
+(keyed by depth) and \code{property_specific_preservation} (never populated).
 }
 \description{
-Validate Correlation Preservation
+Compares the simulated data's Pearson correlation matrix with the original global correlation matrix
+on the shared properties, then repeats the comparison within up to five distinct \code{hzdept_r} depths
+(first five in order of appearance, each with at least \code{min_samples_for_validation} rows), always
+against the global original matrix.
 }
 \keyword{internal}

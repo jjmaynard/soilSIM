@@ -21,7 +21,9 @@ this is ~16 \code{GP_fit()} calls per invocation.}
 }
 \value{
 A \code{"GP"}-classed \code{\link[GPfit:GP_fit]{GPfit::GP_fit()}} model, with a \code{cv_results}
-attribute describing the cross-validation that selected it.
+attribute describing the cross-validation that selected it. Cross-validation only runs when
+there are at least \code{2 * n_folds} points; otherwise a single default-correlation model is
+fitted and \code{cv_results$best_candidate} is \code{NA}.
 }
 \description{
 Performs real \code{n_folds}-fold cross-validation comparing a small set of
@@ -33,3 +35,4 @@ compared, winning candidate, per-candidate mean RMSE) are attached as the
 \code{cv_results} attribute on the returned model so the search performed is
 inspectable without changing the model's class/shape.
 }
+\keyword{internal}

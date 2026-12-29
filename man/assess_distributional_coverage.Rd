@@ -18,3 +18,4 @@ List with \code{distribution_coverage}, \code{outlier_percentage}, \code{coverag
 Assesses \code{values}' own distributional spread: outlier percentage (IQR
 method) and whether the interquartile range is non-degenerate.
 }
+\keyword{internal}

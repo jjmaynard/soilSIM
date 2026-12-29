@@ -19,10 +19,13 @@ quantile_normal(fit, q)
 \item{q}{Vector of probabilities to evaluate the quantile function at.}
 }
 \value{
-\code{list(mean=, sd=)}.
+\code{fit_normal_triplet()} returns \code{list(mean=, sd=)}; \code{quantile_normal()}
+returns a numeric vector of quantiles, one per element of \code{q}.
 }
 \description{
-Fit a Normal distribution from three percentiles (exact closed form)
+\code{mean} is the median value and \code{sd} is solved from the low/high spread, so the
+fitted Normal reproduces the median exactly but reproduces the low/high values at
+\code{p_lo}/\code{p_hi} only when the triplet is symmetric about the median.
 }
 \seealso{
 Other distributions: 

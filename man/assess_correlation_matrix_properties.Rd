@@ -17,3 +17,4 @@ List with \code{is_positive_definite}, \code{condition_number},
 Checks a correlation matrix's positive-definiteness (via eigenvalues) and
 condition number.
 }
+\keyword{internal}

@@ -15,7 +15,10 @@ fetch_ssurgo_data(
 \arguments{
 \item{aoi_wkt}{Area of interest in WKT format.}
 
-\item{properties}{Character vector of SSURGO properties to download.}
+\item{properties}{Character vector of SSURGO base property names as listed in
+\code{\link[=build_ssurgo_property_lookup]{build_ssurgo_property_lookup()}} (e.g. \code{"sandtotal"}, \code{"claytotal"}, \code{"dbovendry"}). Pass
+these explicitly: the short names in the default value are not matched by the SQL query
+(which matches property names exactly), so only \code{"rfv"} would be requested by the default.}
 
 \item{max_depth}{Maximum depth (cm); horizons deeper than this are dropped.
 Pass \code{NULL} to skip depth filtering.}
@@ -32,6 +35,6 @@ depth-filtered and a \code{preparation_metadata} element added.
 Thin convenience wrapper around \code{\link[=download_ssurgo_tabular]{download_ssurgo_tabular()}} that always
 requests restriction data and validation, then filters the result to
 \code{max_depth} - a one-call entry point for the common "download, ready for
-simulation" path.
+simulation" path. Internal (not exported); call it as \code{soilSIM:::fetch_ssurgo_data()}.
 }
 \keyword{internal}

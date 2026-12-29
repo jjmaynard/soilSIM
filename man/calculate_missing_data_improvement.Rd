@@ -16,6 +16,7 @@ Numeric improvement in \verb{[0, 1]} (0 = no improvement), or \code{NA} if
 not computable.
 }
 \description{
-Real reduction in missing-value rate (averaged across shared numeric
+Reduction in missing-value rate (averaged across shared numeric
 columns) between \code{original_data} and \code{processed_data}.
 }
+\keyword{internal}

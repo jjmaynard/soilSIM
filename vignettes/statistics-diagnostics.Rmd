@@ -25,8 +25,10 @@ can see what each parameter actually controls:
    `distributions_for_properties()`
 4. Outlier detection - `detect_comprehensive_outliers()`
 5. Texture-specific correlation handling - `analyze_texture_correlations()`
-6. The QA/reporting layer - `validate_statistical_results()`, `generate_statistical_quality_report()`,
+6. The statistics QA/reporting layer - `validate_statistical_results()`, `generate_statistical_quality_report()`,
    `default_statistics_config()`, `validate_statistical_config()`
+7. Workflow diagnostics - `diagnose_workflow()` (shown with non-evaluated code, since it needs the outputs
+   of a completed simulation workflow)
 
 See the "Statistics & Diagnostics" architecture article for the full function-level architecture reference
 behind this group.
@@ -119,10 +121,10 @@ flat_config <- list(
 )
 ```
 
-Note that this is *not* the same shape as `default_statistics_config()`'s return value (see
-section 6) - that function nests these same keys under a `$statistical_analysis` element for
-`analyze_soil_statistics()`'s own internal use, while the standalone functions demonstrated below read
-them unnested.
+`default_statistics_config()` (see section 6) nests these same keys under a `$statistical_analysis`
+element. The enhanced functions demonstrated below resolve each key through an internal helper that
+looks under `config$statistical_analysis` first, then at the top level of `config`, then falls back to a
+built-in default - so a flat list like this one and the nested default shape both work.
 
 ## 1. Descriptive statistics
 
@@ -130,7 +132,11 @@ them unnested.
 
 `analyze_soil_statistics()` is the orchestrator used by the getting-started vignette: validate data
 quality, identify numeric properties, handle missing values, then run correlation, distribution, and
-outlier analysis before assembling a quality report. Two of its arguments directly toggle whole
+outlier analysis before assembling a quality report. By default (`use_enhanced_chain = FALSE`) it runs a
+lightweight chain: global correlation matrices, descriptive per-property summaries in place of fitted
+distributions, and IQR-only outlier counts. With `use_enhanced_chain = TRUE` it runs the richer
+functions demonstrated in sections 2-4 and 6 instead (the two chains return differently shaped
+`distribution_analysis`, `outlier_analysis` and `quality_report` elements). Two of its arguments directly toggle whole
 pipeline stages - `distribution_fitting` and `outlier_detection` - so their effect is visible in the
 shape of the returned list, not just in log output:
 
@@ -153,8 +159,8 @@ stats_no_outliers <- analyze_soil_statistics(
 is.null(stats_no_outliers$outlier_analysis)
 ```
 
-`analysis_config` is merged on top of `default_statistics_config()` via
-`merge_configurations()`; `correlation_methods` controls which correlation methods Step 4 computes.
+`analysis_config` is merged on top of `default_statistics_config()` via the internal
+`merge_configurations()` (`soilSIM:::merge_configurations()`); `correlation_methods` controls which correlation methods Step 4 computes.
 Per-property descriptive statistics (from Step 7's internal `compute_property_statistics()` call - see
 below) are always present:
 
@@ -215,9 +221,11 @@ corr_result$matrices$pearson$matrix
 corr_result$matrices$pearson$condition_number
 ```
 
-The recovered Pearson correlations (~0.5-0.6 for clay-om, ~-0.4 for clay-pH, ~-0.3 for om-pH) track
-the `Sigma` matrix the synthetic data was built from in the previous section - correlation analysis is
-being validated against a *known* ground truth here, not just checked for "doesn't error."
+The recovered Pearson correlations should approximately track the `Sigma` matrix the synthetic data was
+built from in the previous section (positive for clay-om, negative for clay-pH and om-pH); compare the
+printed matrix against `Sigma`. Sampling noise (n = 90) and the three injected outliers move the values
+somewhat, but the signs and rough magnitudes give a *known* ground truth to check against, not just a
+"doesn't error" test.
 
 ```{r, fig.height = 4}
 cor_df <- as.data.frame(as.table(corr_result$matrices$pearson$matrix))
@@ -232,8 +240,8 @@ ggplot(cor_df, aes(x = property_1, y = property_2, fill = correlation)) +
 ```
 
 `config$include_texture_analysis` and `config$stratify_by_horizon` (both `TRUE` in `flat_config`)
-turned on two extra blocks - `texture_analysis` (section 5) and `stratified` (below), computed only
-when a `genhz` column exists:
+turned on two extra blocks - `texture_analysis` (section 5; computed when at least two of the sand/silt/clay
+columns are among the properties) and `stratified` (below; computed only when a `genhz` column exists):
 
 ```{r}
 names(corr_result$texture_analysis)
@@ -337,7 +345,7 @@ size.
 ### `analyze_property_distributions()` - the full per-property pipeline
 
 `analyze_property_distributions(data, properties, config)` combines fitting with goodness-of-fit
-testing (`perform_distribution_tests()`, via `fitdistrplus::gofstat()`) for every property with at
+testing (the internal `perform_distribution_tests()`, via `fitdistrplus::gofstat()`) for every property with at
 least `config$minimum_observations` finite values:
 
 ```{r}
@@ -376,9 +384,9 @@ outlier_result$property_outliers$claytotal_r$iqr$n_outliers
 ```
 
 Do the univariate methods actually catch the three injected outliers at their known row positions
-(`r paste(outlier_idx, collapse = ", ")`)? The IQR method's `outliers` vector is indexed against the
-finite values of that property in row order, so for `claytotal_r` (no missing values) row 5's flag can
-be read directly:
+(`r paste(outlier_idx, collapse = ", ")`)? Each method's `outliers` vector is a logical vector aligned
+with the rows of the input data (`NA` where the value itself is missing), so the flag for a known row can
+be read directly by its row index:
 
 ```{r}
 outlier_result$property_outliers$claytotal_r$iqr$outliers[outlier_idx[1]]
@@ -386,7 +394,8 @@ outlier_result$property_outliers$ph1to1h2o_r$iqr$outliers[outlier_idx[2]]
 outlier_result$property_outliers$om_r$iqr$outliers[outlier_idx[3]]
 ```
 
-Each injected outlier is caught by the IQR check on its own property. The multivariate check looks
+Each injected value is far outside the bulk of its own property, so the IQR check should flag it (see the
+printed `TRUE` values above). The multivariate check looks
 across all three properties jointly via Mahalanobis distance:
 
 ```{r}
@@ -438,7 +447,7 @@ texture_result$ilr_correlations$pearson
 texture_result$note
 ```
 
-Sand and clay in particular tend to look more strongly (and more spuriously) anti-correlated in raw
+Sand and clay in particular can look more strongly (and more spuriously) anti-correlated in raw
 space than in ILR space - the raw view is dominated by the closure constraint, while the ILR view
 reflects the underlying relationship between the properties. `analyze_texture_correlations()` only
 computes `ilr_correlations` when all three fractions are present with more than 4 complete rows;
@@ -531,7 +540,57 @@ quality_report$analysis_quality
 quality_report$recommendations
 ```
 
-This is the same composite report structure `analyze_soil_statistics()` returns as
-`$quality_report` in section 1 - `generate_statistical_quality_report()` is simply that step made
-callable on its own, over whatever correlation/distribution/outlier results you have already computed
-by hand.
+This is the report that `analyze_soil_statistics(use_enhanced_chain = TRUE)` returns as
+`$quality_report` - `generate_statistical_quality_report()` is simply that step made callable on its
+own, over whatever correlation/distribution/outlier results you have already computed by hand. (The
+default lightweight chain builds a thinner report whose `overall_quality_score` is just the input
+data-quality score and whose `recommendations` are empty.)
+
+## 7. Workflow diagnostics: `diagnose_workflow()`
+
+The statistics functions above characterize a *data set*. `diagnose_workflow()` instead audits a completed
+*simulation workflow*: it checks Monte Carlo convergence and coverage, whether simulated correlations
+preserve the original correlation structure, GP depth-model performance and depth-trend realism, and the
+soil-science plausibility of the final simulated values, then combines these into one quality score,
+grade, and `"PASSED"`/`"FAILED"` status. Every step is wrapped so that a missing or malformed component is
+recorded as `validation_skipped` or `validation_failed` rather than stopping the call. The chunk below is
+not evaluated because it needs the outputs of a full workflow.
+
+The diagnostics expect a **long-format** simulation data frame (one row per horizon per realization, with
+`cokey`, `simulation_number`, `hzdept_r`, `hzdepb_r` and numeric property columns), not the
+`[horizon, property, realization]` array that `simulate_monte_carlo()` returns. The
+correlation-preservation checks read `correlation_matrices$global_correlation_matrix`, the
+distribution-fidelity checks read `metadata$distribution_parameters`, and the soil-science checks run only
+when `integrated_data` is supplied. Inputs that do not match degrade the affected steps rather than
+raising errors.
+
+```{r, eval = FALSE}
+diag_result <- diagnose_workflow(
+  workflow_results = list(
+    simulation_data      = simulation_df,        # long data frame, see above
+    integrated_data      = final_simulation_df,  # enables the soil-science checks
+    gp_models            = gp_models,            # from fit_depth_gp_models()
+    correlation_matrices = list(global_correlation_matrix = cor_matrix),
+    training_data        = training_df
+  ),
+  original_data = processed_data,
+  generate_plots = FALSE
+)
+
+class(diag_result)                              # "soilSIM_diagnostics" ...
+diag_result$overall_assessment$quality_score
+diag_result$overall_assessment$quality_grade
+diag_result$overall_assessment$workflow_status  # "PASSED" or "FAILED"
+summary(diag_result)                            # component scores, issues, recommendations
+
+# Rendering a report uses an internal function:
+soilSIM:::generate_validation_report(diag_result, output_format = "markdown",
+                                     output_file = "validation_report.md")
+```
+
+Two behaviors to be aware of when reading the scores: the default component weights are stored as a list,
+so the overall score is an unweighted mean of the component scores that could be computed; and
+component scores that the diagnostics cannot derive (for example when property names in the data do not
+match the built-in range tables, which use names such as `clay_total` and `ph`) are `NA` and are dropped
+from that mean. Inspect the individual `*_validation` elements of the result for the detailed sub-check
+output.

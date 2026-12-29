@@ -19,7 +19,7 @@ length as the prior args).}
 Precision-weighted conjugate Normal-Normal posterior
 }
 \details{
-Invariants (see \code{tests/testthat/test-bayesian-updating.R}):
+Invariants (see \code{tests/testthat/test-core-fusion.R}):
 posterior \code{sigma <= min(prior_sigma, lik_sigma)}; posterior \code{mu} is
 bounded between \code{prior_mu} and \code{lik_mu}; symmetric under swapping
 \verb{(prior_mu, prior_sigma)} <-> \verb{(lik_mu, lik_sigma)}.

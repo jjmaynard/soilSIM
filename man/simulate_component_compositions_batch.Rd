@@ -26,6 +26,10 @@ of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 List with simulated component compositions and quality metrics
 }
 \description{
-Simulate Component Compositions
+Side pipeline for SSURGO component percent (\verb{comppct_l/_r/_h}), independent of the
+horizon-property engine and not called by \code{simulate_monte_carlo()}. Draws with
+\code{generate_component_values()} (currently a uniform \code{min}-\code{max} placeholder that ignores
+\code{distribution_type}), rescales each realization to sum to 100, optionally clamps, and
+scores the result against \code{comppct_r}.
 }
 \keyword{internal}

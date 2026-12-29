@@ -17,15 +17,21 @@ run_comprehensive_correlation_analysis_safe(
 
 \item{methods}{Character vector of correlation methods (e.g. \code{c("pearson","spearman")}).}
 
-\item{config}{Analysis configuration.}
+\item{config}{Analysis configuration (unused by this variant).}
 
 \item{available_properties}{Character vector of properties to correlate.}
 
 \item{verbose}{Logical; provide detailed progress messages.}
 }
 \value{
-\code{list(matrices=, summary=, validation=)}.
+\code{list(matrices=, summary=, validation=)}; each \code{matrices[[method]]} is
+\code{list(matrix, method, n_variables, n_observations)}, \code{summary} is
+\code{list(n_matrices, methods_used, n_properties, n_observations)}, and \code{validation} is an empty list.
 }
 \description{
-Safe version with error handling
+Lightweight correlation step used by \code{\link[=analyze_soil_statistics]{analyze_soil_statistics()}} when \code{use_enhanced_chain = FALSE}.
+Computes one global correlation matrix per method with \code{safe_correlation()} (constant columns handled
+as \code{"warn"}); no eigen diagnostics and no stratified or texture blocks. Returns the empty skeleton
+(with a warning) when fewer than two properties or no non-empty rows are available.
 }
+\keyword{internal}

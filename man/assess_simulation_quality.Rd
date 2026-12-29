@@ -32,3 +32,4 @@ from \code{diagnostics$per_property} (simulated vs. original mean/SD), and
 combines them with \code{output_validation$success_rate} into an overall
 quality score.
 }
+\keyword{internal}

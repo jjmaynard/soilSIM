@@ -18,3 +18,4 @@ List with \code{mean_r_squared}, \code{mean_rmse}, \code{overall_quality},
 Aggregates the per-property, per-group results of
 \code{\link[=assess_single_gp_performance]{assess_single_gp_performance()}} into overall mean RMSE/R-squared.
 }
+\keyword{internal}

@@ -30,6 +30,7 @@ check_ssurgo_cache(
 List with cache check results or NULL if no valid cache
 }
 \description{
-Check SSURGO Data Cache
+Looks for \verb{<cache_dir>/<generate_ssurgo_cache_key()>.rds} and returns it if it exists, is not
+older than \code{max_age_days} and holds \code{data}, \code{mu} and \code{metadata}.
 }
 \keyword{internal}

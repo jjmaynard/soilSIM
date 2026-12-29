@@ -31,7 +31,7 @@ header for the positional-role convention this depends on.
 
 \code{caco3}/\code{ec}/\code{ecec}/\code{gypsum}/\code{sar} -> themselves: these 5 chemistry
 properties have \strong{no} entry in
-\code{.kssl_property_matrices()} - the identity passthrough exists so
+\code{.kssl_property_matrices()} - the identity entries exist so
 \code{build_kssl_fallback_matrix()} recognizes them as "mapped" property names, but its own
 \code{mapped_kssl_names \%in\% rownames(kssl_source)} check (see that function's implementation)
 then finds no matching row in the actual KSSL matrix and silently excludes them - they get

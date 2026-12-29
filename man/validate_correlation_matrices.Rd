@@ -18,5 +18,6 @@ validate_correlation_matrices(matrices, config)
 }
 \description{
 Validates each matrix with the shared \code{validate_correlation_matrix()}
-(\code{core-distributions.R}).
+(\code{core-distributions.R}). Problems are reported as warnings only; \code{valid} is always \code{TRUE}.
 }
+\keyword{internal}

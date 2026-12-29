@@ -17,3 +17,4 @@ Infers which columns of a long-format simulation data frame represent
 soil properties to adjust, as the numeric columns remaining after
 excluding known structural/metadata columns.
 }
+\keyword{internal}

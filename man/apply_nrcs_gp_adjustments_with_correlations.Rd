@@ -31,3 +31,4 @@ job is to infer the \code{properties} argument that function requires (as the
 numeric, non-structural columns of \code{simulation_data}), since this
 function's own signature does not accept one explicitly.
 }
+\keyword{internal}

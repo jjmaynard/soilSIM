@@ -2,12 +2,7 @@
 % Please edit documentation in R/core-fusion.R
 \name{align_percentile_probs}
 \alias{align_percentile_probs}
-\title{Re-express one side's percentile-value rasters onto the other side's
-probability grid when they differ (e.g. one source's 5th/95th percentiles
-vs another's 2.5th/97.5th) - every fusion route below fits both sides
-using ONE shared \code{probs} vector, so passing mismatched probabilities
-through unchanged would silently mis-fit whichever side's actual
-percentiles don't match the assumed labels.}
+\title{Align two sides' percentile-value rasters onto one shared probability grid}
 \usage{
 align_percentile_probs(
   prior_value_rasters,
@@ -22,17 +17,29 @@ align_percentile_probs(
 \item{prior_probs, lik_probs}{Matching probability vectors.}
 }
 \value{
-\code{list(prior_value_rasters=, lik_value_rasters=, probs=)}.
+\code{list(prior_value_rasters=, lik_value_rasters=, probs=)}. A reinterpolated side is
+returned as an unnamed list in \code{probs} order.
 }
 \description{
-Uses \code{quantile_linear_cdf_raster()} to reinterpolate the wider-ranging
-side onto the narrower side's exact probabilities (the narrower side is
-always safely interpolatable FROM the wider one, never the reverse,
-since \code{quantile_linear_cdf_raster()} requires the target probability to
-fall within the source's own range).
+Re-expresses one side's percentile-value rasters onto the other side's
+probability grid when they differ (e.g. one source's 5th/95th percentiles
+vs another's 2.5th/97.5th). Every fusion route fits both sides
+using ONE shared \code{probs} vector, so passing mismatched probabilities
+through unchanged would silently mis-fit whichever side's actual
+percentiles don't match the assumed labels.
+}
+\details{
+The side whose probabilities span the NARROWER range (\code{diff(range(probs))}) supplies the
+target probabilities; the other side is reinterpolated onto them with the internal
+\code{quantile_linear_cdf_raster()} (the narrower side is always safely interpolatable FROM the
+wider one, never the reverse, since \code{quantile_linear_cdf_raster()} requires the target
+probability to fall within the source's own range). When the two probability vectors are
+\code{identical()}, both sides are returned unchanged.
 }
 \seealso{
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},
 \code{\link{cache_set}()},

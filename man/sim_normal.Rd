@@ -6,6 +6,15 @@
 \usage{
 sim_normal(probs, values, n)
 }
+\arguments{
+\item{probs, values}{Matching sorted percentile probabilities (0-1) and values;
+must include probability 0.5 and at least two other interior percentiles.}
+
+\item{n}{Number of draws.}
+}
+\value{
+Numeric vector of \code{n} draws.
+}
 \description{
 Normal distribution sampler (P50 as mean; SD from the widest available percentile pair)
 }

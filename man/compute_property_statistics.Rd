@@ -7,17 +7,23 @@
 compute_property_statistics(data, properties, config)
 }
 \arguments{
-\item{data}{Input data}
+\item{data}{Input data frame.}
 
-\item{properties}{Properties to analyze}
+\item{properties}{Character vector of properties to analyze.}
 
-\item{config}{Configuration}
+\item{config}{Configuration (unused).}
 }
 \value{
-property statistics
+Named list keyed by property, each a list with \code{n_observations}, \code{n_missing}, \code{missing_rate},
+\code{mean}, \code{sd}, \code{min}, \code{max}, \code{range}, \code{cv}, \code{median}, \code{q25}, \code{q75}, \code{iqr}, \code{confidence_intervals},
+\code{skewness}, \code{kurtosis}, \code{shapiro_p}.
 }
 \description{
-Compute Property Statistics
+Descriptive statistics for each property, computed on finite values: counts and missing rate,
+mean, sd, min, max, range, CV, median, quartiles, IQR, a 95\% t-based confidence interval for the mean,
+skewness, excess kurtosis and (for n <= 5000) a Shapiro-Wilk p-value. Properties with no finite values
+are skipped. The Shapiro-Wilk test is not guarded, so a property with fewer than three values or
+constant values raises an error.
 }
 \seealso{
 Other statistics: 

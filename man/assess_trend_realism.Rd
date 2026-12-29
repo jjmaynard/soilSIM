@@ -22,8 +22,8 @@ List with \code{realistic_trend}, \code{constraint_violations},
 \code{trend_quality}, \code{realism_assessment}.
 }
 \description{
-Reuses the already-real \code{assess_trend_monotonicity()} and
-\code{assess_realistic_values()} (\code{core-gp.R}) to judge whether a
-predicted depth trend is realistic, and counts constraint violations
-against \code{criteria$realistic_ranges} when supplied.
+Uses \code{assess_trend_monotonicity()} and \code{assess_realistic_values()} (\code{core-gp.R}) to judge whether a
+predicted depth trend is realistic, and counts values outside \code{criteria$realistic_ranges[[prop]]}
+when that entry exists (otherwise counts non-finite predictions).
 }
+\keyword{internal}

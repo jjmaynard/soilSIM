@@ -28,14 +28,13 @@ starting more workers than there is work). A resolved value \verb{<= 1} skips \c
 setup entirely and just runs \code{lapply(X, FUN, ...)}.}
 
 \item{future_seed}{Passed through to \code{future.apply::future_lapply()}'s \code{future.seed} argument.
-Use \code{TRUE} whenever \code{FUN} (or anything it calls) uses R's RNG, to get \code{future}'s
-parallel-safe RNG streams - this is more callers than it first appears: besides the obvious
-cases (Monte Carlo draws, profile perturbation), \code{GPfit::GP_fit()}'s internal hyperparameter
-search is a genetic algorithm and genuinely uses RNG too (confirmed empirically via
-\code{future_lapply()}'s "UNRELIABLE VALUE" warning when this was left \code{FALSE} for a GP-fitting
-caller in this package), even though its fitted result is highly stable across runs. Default
-\code{FALSE} matches \code{future_lapply()}'s own default; only leave it \code{FALSE} for \code{FUN} you've
-confirmed doesn't touch the RNG anywhere in its call chain.}
+Use \code{TRUE} (or an integer seed) whenever \code{FUN}, or anything it calls, uses R's RNG, to get
+\code{future}'s parallel-safe RNG streams. That includes Monte Carlo draws and profile
+perturbation, and also \code{GPfit::GP_fit()}, whose hyperparameter search is a genetic algorithm
+that uses the RNG (leaving this \code{FALSE} for a GP-fitting caller triggers \code{future_lapply()}'s
+"UNRELIABLE VALUE" warning), even though its fitted result is stable across runs. Default
+\code{FALSE} matches \code{future_lapply()}; leave it \code{FALSE} only for a \code{FUN} that does not touch the
+RNG anywhere in its call chain.}
 
 \item{op_name}{A short label used in the log message and as \code{handle_workflow_error()}'s
 context string if dispatch fails.}

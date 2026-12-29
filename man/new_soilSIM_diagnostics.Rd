@@ -13,5 +13,7 @@ new_soilSIM_diagnostics(x)
 An object of class \code{soilSIM_diagnostics}.
 }
 \description{
-Wraps the list a \verb{diagnose_*()} / master \verb{validate_*()} reporter returns.
+Wraps the list returned by \code{\link[=diagnose_workflow]{diagnose_workflow()}}. Adds \code{print()} (status, quality score,
+section names) and \code{summary()} (adds component scores, the number of critical issues and up to
+ten recommendations).
 }

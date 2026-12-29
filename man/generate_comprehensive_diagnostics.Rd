@@ -15,10 +15,8 @@ correlation_matrices, training_data.}
 by execute_validation_pipeline() (soil_science_validation,
 overall_assessment, etc.).}
 
-\item{output_dir}{If non-NULL, each plot is additionally saved there
-(nothing downstream currently consumes these plot objects otherwise -
-generate_html_report()/generate_markdown_report()/generate_pdf_report()
-are themselves still-unimplemented stubs).}
+\item{output_dir}{If non-NULL, each ggplot is additionally saved there as a PNG (the correlation
+plot is always written to a PNG, in \code{output_dir} or \code{tempdir()}); if \code{NULL} the plot objects are returned.}
 }
 \value{
 List with monte_carlo_plots, correlation_plots, gp_model_plots,
@@ -29,6 +27,7 @@ plot_generation_status.
 \description{
 Builds plots from \code{components} (the upstream workflow outputs) and
 \code{validation_results} (this file's assessments). Each of the 5 categories is
-independently tryCatch-wrapped, so a missing or malformed component degrades that
-one category to an empty list rather than failing the whole call.
+independently \code{tryCatch}-wrapped, so a missing or malformed component (or a missing Suggests package)
+degrades that one category to an empty list rather than failing the whole call.
 }
+\keyword{internal}

@@ -9,41 +9,60 @@ NULL
 
 #' Comprehensive Statistical Analysis (Main Entry Point)
 #'
-#' Statistical analysis for data validation,
-#' error handling, logging, and statistical computations.
+#' Runs the descriptive-statistics pipeline over a processed SSURGO horizon table in ten steps:
+#' input data-quality validation, numeric `_r` property identification, missing-value handling,
+#' correlation analysis, optional distribution analysis, optional outlier detection, per-property
+#' descriptive statistics, optional results validation, a quality report, and run metadata.
+#' Steps 4-6 (correlation, distribution, outlier analysis) are wrapped in `tryCatch`, so a failure
+#' there degrades to an empty component with a warning; the other steps are not wrapped.
 #'
-#' @param processed_data Processed SSURGO data from the statistics step
-#' @param analysis_config List of analysis configuration parameters
+#' @param processed_data Processed SSURGO horizon data frame; needs `cokey`, `hzdept_r` and numeric
+#'  `_r` property columns. An optional `genhz` column groups the missing-value handling and, in the
+#'  enhanced chain, the horizon-stratified correlations.
+#' @param analysis_config List of overrides merged (deep merge) onto [default_statistics_config()].
+#'  `missing_value_strategy`, `stratify_by_horizon`, `quality_thresholds` and `return_processed_data`
+#'  are read from the top level of the merged list, so override them as flat keys
+#'  (`list(stratify_by_horizon = FALSE)`); `min_quality_score` is read from
+#'  `statistical_analysis` first and then the top level; `minimum_observations` and the other
+#'  analysis keys are read by the chain-specific functions (see [run_comprehensive_correlation_analysis()]).
 #' @param correlation_methods Character vector of correlation methods to apply
-#' @param distribution_fitting Logical; perform distribution fitting analysis
-#' @param outlier_detection Logical; perform statistical outlier detection
-#' @param validate_results Logical; validate statistical results (default: TRUE)
-#' @param use_enhanced_chain Logical (default `FALSE`). `FALSE` runs the `_safe` chain -
-#'   `run_comprehensive_correlation_analysis_safe()` / `analyze_property_distributions_safe()` /
-#'   `detect_comprehensive_outliers_safe()` / `validate_statistical_results_safe()` /
-#'   `generate_statistical_quality_report_safe()` - preserving today's output shape exactly
-#'   (pinned by an `identical()` regression test). `TRUE` routes through the richer enhanced
-#'   functions instead (parametric distribution fits with AIC/BIC/convergence, per-method outlier
-#'   detection, multivariate Mahalanobis outliers, stratified + ILR texture correlations). The two
-#'   return **different, non-interchangeable shapes** - notably `distribution_analysis$fitted_distributions[[prop]]`
-#'   is a flat stats list under `_safe` and a family-name-keyed list of fit objects under enhanced.
-#'   Both chains stay public API. Whether the default should ever flip is a separate, later,
-#'   benchmark-driven decision.
-#' @param verbose Logical; provide detailed progress messages
+#'  (`"pearson"`, `"spearman"`, `"kendall"`).
+#' @param distribution_fitting Logical; run step 5 (distribution analysis).
+#' @param outlier_detection Logical; run step 6 (outlier detection).
+#' @param validate_results Logical; run step 8 (statistical-results validation). Default `TRUE`.
+#' @param use_enhanced_chain Logical (default `FALSE`). `FALSE` runs the lightweight `_safe` chain
+#'  (global correlation matrices, descriptive per-property summaries instead of fitted
+#'  distributions, IQR-only outliers, a thin validation and quality report). `TRUE` routes steps
+#'  4, 5, 6, 8 and 9 through the enhanced functions instead: [run_comprehensive_correlation_analysis()],
+#'  [analyze_property_distributions()], [detect_comprehensive_outliers()],
+#'  [validate_statistical_results()] and [generate_statistical_quality_report()] (parametric fits with
+#'  AIC/BIC/convergence, per-method and Mahalanobis outliers, stratified and ILR texture correlations).
+#'  The two chains return different, non-interchangeable shapes; notably
+#'  `distribution_analysis$fitted_distributions[[prop]]` is a flat statistics list under `_safe` and a
+#'  family-name-keyed list of fit objects under the enhanced chain.
+#' @param verbose Logical; if `TRUE`, temporarily raises the log level to INFO for the duration of the call
+#'  (default `getOption("ssurgo.verbose", FALSE)`).
 #'
-#' @return List containing comprehensive statistical analysis results
+#' @return A `soilSIM_statistics` object (a classed list; `$` and `[[` access are unchanged) with elements
+#'  `correlation_matrices` (the whole correlation-analysis list: `matrices`, `summary`, `validation`,
+#'  plus `stratified` and `texture_analysis` in the enhanced chain), `distribution_analysis` (`NULL` if
+#'  skipped or failed), `outlier_analysis` (`NULL` if skipped or failed), `property_statistics`
+#'  (per-property descriptive statistics from [compute_property_statistics()]), `validation_results`
+#'  (`NULL` if `validate_results = FALSE`), `analysis_metadata` (timing, config, counts, scores),
+#'  `quality_report`, `data_validation` and `processed_data` (the cleaned data, only when
+#'  `return_processed_data` is `TRUE`; otherwise `NULL`).
 #'
 #' @examples
 #' \dontrun{
-#' # Basic statistical analysis
+#' # Default (lightweight) chain
 #' stats_result <- analyze_soil_statistics(
-#'   processed_data,
-#'   analysis_config = list(
-#'     stratify_by_horizon = TRUE,
-#'     include_texture_analysis = TRUE,
-#'     correlation_threshold = 0.05
-#'   )
+#'  processed_data,
+#'  analysis_config = list(stratify_by_horizon = TRUE, minimum_observations = 10)
 #' )
+#' stats_result$quality_report$overall_quality_score
+#'
+#' # Enhanced chain: parametric fits, per-method and multivariate outliers, ILR texture correlations
+#' enhanced <- analyze_soil_statistics(processed_data, use_enhanced_chain = TRUE)
 #' }
 #'
 #' @family statistics
@@ -295,12 +314,14 @@ analyze_soil_statistics <- function(processed_data,
 
 #' Filter Valid Numeric Properties
 #'
-#' FIXED: Remove empty or all-NA columns to prevent min/max warnings
+#' Drops properties that are absent from `data` or have no finite values, so downstream
+#' min/max/quantile calls do not warn on empty columns.
 #'
-#' @param data Input data
-#' @param properties Properties to check
-#' @param verbose Logical; provide progress messages
-#' @return Filtered properties list
+#' @param data Input data frame.
+#' @param properties Character vector of candidate property (column) names.
+#' @param verbose Logical; log excluded properties.
+#' @return Character vector: the subset of `properties` present in `data` with at least one finite value.
+#' @keywords internal
 filter_valid_numeric_properties <- function(data, properties, verbose = FALSE) {
 
   valid_properties <- character(0)
@@ -334,14 +355,20 @@ filter_valid_numeric_properties <- function(data, properties, verbose = FALSE) {
 
 #' Run Comprehensive Correlation Analysis (Safe Version)
 #'
-#' Safe version with error handling
+#' Lightweight correlation step used by [analyze_soil_statistics()] when `use_enhanced_chain = FALSE`.
+#' Computes one global correlation matrix per method with `safe_correlation()` (constant columns handled
+#' as `"warn"`); no eigen diagnostics and no stratified or texture blocks. Returns the empty skeleton
+#' (with a warning) when fewer than two properties or no non-empty rows are available.
 #'
 #' @param data Input data.
 #' @param methods Character vector of correlation methods (e.g. `c("pearson","spearman")`).
-#' @param config Analysis configuration.
+#' @param config Analysis configuration (unused by this variant).
 #' @param available_properties Character vector of properties to correlate.
 #' @param verbose Logical; provide detailed progress messages.
-#' @return `list(matrices=, summary=, validation=)`.
+#' @return `list(matrices=, summary=, validation=)`; each `matrices[[method]]` is
+#'  `list(matrix, method, n_variables, n_observations)`, `summary` is
+#'  `list(n_matrices, methods_used, n_properties, n_observations)`, and `validation` is an empty list.
+#' @keywords internal
 run_comprehensive_correlation_analysis_safe <- function(data, methods, config, available_properties, verbose = FALSE) {
 
   log_message("DEBUG", paste("Computing correlations using", length(methods), "methods for", length(available_properties), "properties"), category = "Correlation")
@@ -407,11 +434,18 @@ run_comprehensive_correlation_analysis_safe <- function(data, methods, config, a
 
 #' Safe Property Distribution Analysis
 #'
+#' Lightweight distribution step used when `use_enhanced_chain = FALSE`. It does not fit
+#' distributions: for each property with at least `config$minimum_observations` (flat key, default 10)
+#' finite values it stores descriptive statistics.
+#'
 #' @param data Input data.
 #' @param properties Character vector of properties to analyze.
-#' @param config Analysis configuration.
+#' @param config Analysis configuration (reads `minimum_observations` from the top level only).
 #' @param verbose Logical; provide detailed progress messages.
-#' @return `list(fitted_distributions=, distribution_tests=, summary=)`.
+#' @return `list(fitted_distributions=, distribution_tests=, summary=)`; `fitted_distributions[[prop]]` is
+#'  `list(n_observations, mean, sd, min, max, median, q25, q75)`, `distribution_tests` is always empty,
+#'  `summary` is `list(total_properties, analyzed_properties, minimum_observations)`.
+#' @keywords internal
 analyze_property_distributions_safe <- function(data, properties, config, verbose = FALSE) {
 
   log_message("DEBUG", paste("Analyzing distributions for", length(properties), "properties"), category = "Distribution")
@@ -465,11 +499,18 @@ analyze_property_distributions_safe <- function(data, properties, config, verbos
 
 #' Safe Outlier Detection
 #'
+#' Lightweight outlier step used when `use_enhanced_chain = FALSE`: IQR method only (threshold 1.5),
+#' applied to the finite values of each property with at least `config$minimum_observations` (flat key,
+#' default 10) values.
+#'
 #' @param data Input data.
 #' @param properties Character vector of properties to check.
-#' @param config Analysis configuration.
+#' @param config Analysis configuration (reads `minimum_observations` from the top level only).
 #' @param verbose Logical; provide detailed progress messages.
-#' @return `list(property_outliers=, summary=)`.
+#' @return `list(property_outliers=, summary=)`; `property_outliers[[prop]]` is
+#'  `list(n_outliers, outlier_rate, total_observations)` and `summary` is
+#'  `list(total_outliers, properties_analyzed)`.
+#' @keywords internal
 detect_comprehensive_outliers_safe <- function(data, properties, config, verbose = FALSE) {
 
   log_message("DEBUG", paste("Detecting outliers for", length(properties), "properties"), category = "Outliers")
@@ -522,12 +563,17 @@ detect_comprehensive_outliers_safe <- function(data, properties, config, verbose
 
 #' Safe Statistical Results Validation
 #'
+#' Lightweight validation used when `use_enhanced_chain = FALSE`. Only checks that correlation matrices and
+#' property statistics exist (a warning each if missing); the score is the mean of two components, each 1.0
+#' if present and 0.5 otherwise. `errors` is never populated and `overall_valid` is always `TRUE`.
+#'
 #' @param correlation_analysis Correlation analysis results.
-#' @param distribution_analysis Distribution analysis results.
-#' @param outlier_analysis Outlier analysis results.
+#' @param distribution_analysis Distribution analysis results (unused).
+#' @param outlier_analysis Outlier analysis results (unused).
 #' @param property_statistics Property statistics results.
-#' @param config Analysis configuration.
+#' @param config Analysis configuration (unused).
 #' @return `list(overall_valid=, errors=, warnings=, validation_score=, component_validations=)`.
+#' @keywords internal
 validate_statistical_results_safe <- function(correlation_analysis, distribution_analysis,
                                               outlier_analysis, property_statistics, config) {
 
@@ -572,16 +618,21 @@ validate_statistical_results_safe <- function(correlation_analysis, distribution
 
 #' Safe Quality Report Generation
 #'
+#' Lightweight report used when `use_enhanced_chain = FALSE`. `overall_quality_score` is the input
+#' data-validation score (default 0.8), `missing_data_handled` is a fixed `TRUE`, and `recommendations`
+#' is always empty.
+#'
 #' @param original_data Original input data.
-#' @param processed_data Processed data.
+#' @param processed_data Processed data (unused).
 #' @param correlation_analysis Correlation analysis results.
-#' @param distribution_analysis Distribution analysis results.
-#' @param outlier_analysis Outlier analysis results.
+#' @param distribution_analysis Distribution analysis results (unused).
+#' @param outlier_analysis Outlier analysis results (unused).
 #' @param property_statistics Property statistics results.
 #' @param validation_results Validation results.
 #' @param data_validation Data validation results.
-#' @param config Analysis configuration.
+#' @param config Analysis configuration (unused).
 #' @return `list(overall_quality_score=, data_quality=, analysis_quality=, validation_summary=, recommendations=)`.
+#' @keywords internal
 generate_statistical_quality_report_safe <- function(original_data, processed_data,
                                                      correlation_analysis, distribution_analysis,
                                                      outlier_analysis, property_statistics,
@@ -634,20 +685,19 @@ generate_statistical_quality_report_safe <- function(original_data, processed_da
 
 #' Resolve a statistical-analysis config value: nested location, then flat, then default
 #'
-#' `default_statistics_config()` nests every statistical parameter under
-#' `config$statistical_analysis$...`, but the enhanced-chain functions
-#' (`analyze_property_distributions()`, `detect_comprehensive_outliers()`,
-#' `run_comprehensive_correlation_analysis()`) were written reading them flat off `config$...` with
-#' no fallback - under the package's own documented default usage
-#' (`analyze_soil_statistics(horizon_data)`, no `analysis_config`) that made
-#' `config$minimum_observations` `NULL` and hard-errored the enhanced chain. This mirrors
-#' `analyze_soil_statistics()`'s own `config$statistical_analysis$X %||% config$X %||% <default>`
-#' pattern (see its `min_quality_score` line). Defaults here match the `_safe` chain's hardcoded
-#' values and `default_statistics_config()`.
+#' `default_statistics_config()` nests every statistical parameter under `config$statistical_analysis`,
+#' while user-supplied configs are often flat. The enhanced-chain functions
+#' ([run_comprehensive_correlation_analysis()], [compute_stratified_correlations()],
+#' [analyze_property_distributions()], [detect_comprehensive_outliers()]) and the internal
+#' multivariate-outlier and validation helpers read their parameters through this helper so both shapes
+#' work: `config$statistical_analysis[[key]] %||% config[[key]] %||% default`. The `_safe` functions and
+#' four keys of [analyze_soil_statistics()] (`missing_value_strategy`, `stratify_by_horizon`,
+#' `quality_thresholds`, `return_processed_data`) read the flat location only.
 #'
 #' @param config The (merged) analysis configuration.
 #' @param key Parameter name.
 #' @param default Fallback when the key is absent in both locations.
+#' @return The resolved value.
 #' @keywords internal
 .stat_cfg <- function(config, key, default) {
   config[["statistical_analysis"]][[key]] %||% config[[key]] %||% default
@@ -655,13 +705,25 @@ generate_statistical_quality_report_safe <- function(original_data, processed_da
 
 #' Run Comprehensive Correlation Analysis
 #'
+#' Enhanced correlation step, selected by `analyze_soil_statistics(use_enhanced_chain = TRUE)` and usable
+#' standalone. For every method it computes a global correlation matrix with eigenvalues and condition
+#' number; optionally adds horizon-stratified correlations ([compute_stratified_correlations()]) and
+#' texture correlations in raw and ILR space ([analyze_texture_correlations()]); then validates the
+#' matrices and summarizes. Unlike the `_safe` variant it does not guard against fewer than two
+#' properties or filter rows.
 #'
-#' @param data Input data
-#' @param methods Correlation methods
-#' @param config Analysis configuration
-#' @param available_properties Available soil properties
+#' @param data Input data frame.
+#' @param methods Character vector of correlation methods (e.g. `c("pearson", "spearman")`).
+#' @param config Analysis configuration, flat or nested under `statistical_analysis`. Keys read (defaults):
+#'  `handle_constant_variables` (`"warn"`), `stratify_by_horizon` (`TRUE`), `include_texture_analysis`
+#'  (`TRUE`), `minimum_observations` (10).
+#' @param available_properties Character vector of numeric property columns to correlate.
 #'
-#' @return correlation analysis results
+#' @return `list(matrices, stratified, texture_analysis, validation, summary)`.
+#'  `matrices[[method]]` is `list(matrix, method, n_variables, n_observations, eigenvalues, condition_number)`;
+#'  `stratified` is present only when `stratify_by_horizon` is on and a `genhz` column exists;
+#'  `texture_analysis` only when at least two of `sandtotal_r`, `silttotal_r`, `claytotal_r` are available;
+#'  `validation` is `list(valid, errors, warnings)`; `summary` is `list(n_matrices)`.
 #'
 #' @family statistics
 #' @export
@@ -743,15 +805,18 @@ run_comprehensive_correlation_analysis <- function(data, methods, config, availa
 
 #' Compute Stratified Correlations
 #'
-#' Compute correlation matrices stratified by a grouping variable
+#' Computes correlation matrices separately within each level of a grouping column (typically the
+#' generalized horizon `genhz`). Groups with fewer than `minimum_observations` rows are skipped.
 #'
-#' @param data Input data
-#' @param properties Properties to correlate
-#' @param stratify_by Grouping column
-#' @param methods Correlation methods
-#' @param config Configuration
+#' @param data Input data frame.
+#' @param properties Character vector of numeric properties to correlate.
+#' @param stratify_by Name of the grouping column.
+#' @param methods Character vector of correlation methods.
+#' @param config Analysis configuration, flat or nested; reads `minimum_observations` (10) and
+#'  `handle_constant_variables` (`"warn"`).
 #'
-#' @return Stratified correlation results
+#' @return Named list keyed by group value; each element is a list keyed by method of
+#'  `list(matrix, n_observations, group)`.
 #'
 #' @family statistics
 #' @export
@@ -802,12 +867,19 @@ compute_stratified_correlations <- function(data, properties, stratify_by, metho
 
 #' Analyze Property Distributions
 #'
+#' Enhanced distribution step: for each property with at least `minimum_observations` finite values it fits
+#' the candidate families ([fit_property_distributions()]) and runs goodness-of-fit tests
+#' (`perform_distribution_tests()`, which refits every candidate), then summarizes. Requires the
+#' `fitdistrplus` package.
 #'
-#' @param data Input data
-#' @param properties Properties to analyze
-#' @param config Configuration
+#' @param data Input data frame.
+#' @param properties Character vector of properties to analyze.
+#' @param config Analysis configuration, flat or nested; reads `minimum_observations` (10) and
+#'  `distribution_methods` (see [distributions_for_properties()]).
 #'
-#' @return distribution analysis results
+#' @return `list(fitted_distributions, distribution_tests, summary)`. `fitted_distributions[[prop]]` is the
+#'  best-AIC-first list returned by [fit_property_distributions()]; `distribution_tests[[prop]]` is
+#'  `list(fits, gof)`; `summary` is `list(total_properties, avg_distributions_per_property)`.
 #'
 #' @family statistics
 #' @export
@@ -861,12 +933,15 @@ analyze_property_distributions <- function(data, properties, config) {
 
 #' Fit Property Distributions
 #'
+#' Fits each candidate family from [distributions_for_properties()] with `fitdistrplus::fitdist()`
+#' (failures are skipped) and orders the successful fits by AIC, best first.
 #'
-#' @param values Property values
-#' @param property_name Property name
-#' @param config Configuration
+#' @param values Numeric vector of property values.
+#' @param property_name Property name (selects the candidate families).
+#' @param config Analysis configuration, flat or nested; reads `distribution_methods`.
 #'
-#' @return Fitted distributions with quality metrics
+#' @return Named list (one element per successfully fitted family, best AIC first) of fit results, each
+#'  `list(distribution, property_name, params, param_sd, loglik, aic, bic, convergence, n, scale_info, fit_object)`.
 #'
 #' @family statistics
 #' @export
@@ -900,12 +975,22 @@ fit_property_distributions <- function(values, property_name, config) {
 
 #' Detect Comprehensive Outliers
 #'
+#' Enhanced outlier step: runs every method in `outlier_methods` on each property with at least
+#' `minimum_observations` non-missing values, and, when at least two properties are supplied and
+#' `detect_multivariate_outliers` is on, a Mahalanobis-distance multivariate check.
 #'
-#' @param data Input data
-#' @param properties Properties to analyze
-#' @param config Configuration
+#' @param data Input data frame.
+#' @param properties Character vector of properties to analyze.
+#' @param config Analysis configuration, flat or nested. Keys read (defaults): `minimum_observations` (10),
+#'  `outlier_methods` (`c("iqr","zscore","modified_zscore")`), `outlier_thresholds`
+#'  (`list(iqr = 1.5, zscore = 3, modified_zscore = 3.5)`), `detect_multivariate_outliers` (`TRUE`),
+#'  `mahalanobis_alpha` (0.975).
 #'
-#' @return outlier analysis results
+#' @return `list(property_outliers, multivariate_outliers, summary)`. `property_outliers[[prop]][[method]]` is
+#'  `list(outliers, n_outliers, outlier_rate)`, where `outliers` is a logical vector aligned with the rows of
+#'  `data`. `multivariate_outliers` is `list(outliers, n_outliers, method, threshold)`. `summary` is
+#'  `list(total_outliers, property_outlier_counts, multivariate_outlier_count)`; `total_outliers` adds the
+#'  per-property maximum over methods to the multivariate count.
 #'
 #' @family statistics
 #' @export
@@ -974,14 +1059,18 @@ detect_comprehensive_outliers <- function(data, properties, config) {
 
 #' Validate Statistical Results
 #'
+#' Enhanced results validation: checks the correlation matrices, distribution fits and outlier results
+#' that are present and combines the findings into a validity flag and a score
+#' (1.0, or 0.5 if invalid, minus 0.1 per error and 0.02 per warning). Returns a report list and never
+#' throws; the correlation check currently reports warnings only, so `overall_valid` stays `TRUE`.
 #'
-#' @param correlation_analysis Correlation results
-#' @param distribution_analysis Distribution results
-#' @param outlier_analysis Outlier results
-#' @param property_statistics Property statistics
-#' @param config Configuration
+#' @param correlation_analysis Correlation results.
+#' @param distribution_analysis Distribution results.
+#' @param outlier_analysis Outlier results.
+#' @param property_statistics Property statistics (unused).
+#' @param config Configuration, flat or nested (reads `outlier_rate_warn_threshold`, default 0.15).
 #'
-#' @return validation results
+#' @return `list(overall_valid, errors, warnings, validation_score, component_validations)`.
 #'
 #' @family statistics
 #' @export
@@ -1034,18 +1123,23 @@ validate_statistical_results <- function(correlation_analysis, distribution_anal
 
 #' Generate Statistical Quality Report
 #'
+#' Enhanced quality report: a composite `overall_quality_score` (mean of the available data-validation,
+#' results-validation and per-component quality scores), input-data and analysis quality blocks, a
+#' validation summary and textual recommendations.
 #'
-#' @param original_data Original input data
-#' @param processed_data Processed data
-#' @param correlation_analysis Correlation results
-#' @param distribution_analysis Distribution results
-#' @param outlier_analysis Outlier results
-#' @param property_statistics Property statistics
-#' @param validation_results Validation results
-#' @param data_validation Data validation results
-#' @param config Configuration
+#' @param original_data Original input data.
+#' @param processed_data Processed data (used for the missing-data improvement).
+#' @param correlation_analysis Correlation results.
+#' @param distribution_analysis Distribution results.
+#' @param outlier_analysis Outlier results.
+#' @param property_statistics Property statistics.
+#' @param validation_results Validation results.
+#' @param data_validation Data validation results (from `validate_data_quality()`).
+#' @param config Configuration (unused).
 #'
-#' @return quality report
+#' @return `list(overall_quality_score, data_quality, analysis_quality, validation_summary, recommendations)`.
+#'  `data_quality` is `list(input_quality, missing_data_handled, property_coverage)`; `analysis_quality` is
+#'  `list(correlation_quality, distribution_quality, outlier_quality)`.
 #'
 #' @family statistics
 #' @export
@@ -1103,9 +1197,13 @@ generate_statistical_quality_report <- function(original_data, processed_data,
 
 #' Get Statistical Analysis Default Configuration
 #'
-#' Returns default configuration optimized for statistical analysis
+#' Returns `default_config("full")` merged with a `statistical_analysis` block that holds the
+#' statistical defaults: stratification and texture flags, missing-value strategy, correlation methods
+#' and constant-variable handling, `minimum_observations`, distribution families, outlier methods and
+#' thresholds, multivariate-outlier flag, quality-control settings, `return_processed_data` and
+#' `quality_thresholds`.
 #'
-#' @return Default statistical analysis configuration
+#' @return Named configuration list: the sections of `default_config("full")` plus `statistical_analysis`.
 #'
 #' @family statistics
 #' @export
@@ -1159,11 +1257,16 @@ default_statistics_config <- function() {
 
 #' Validate Statistical Configuration
 #'
-#' Validate statistical analysis configuration
+#' Validates the statistical-analysis keys of a configuration (unwrapping `config$statistical_analysis` if
+#' present) against a fixed specification with `validate_parameters(strict_mode = FALSE)`.
+#' `minimum_observations`, `missing_data_threshold`, `min_quality_score`, `correlation_methods`,
+#' `missing_value_strategy` and `error_recovery_action` are required; `outlier_methods` and
+#' `distribution_methods` are optional. Out-of-range values only produce warnings; missing required keys,
+#' wrong types and invalid choices are errors. Returns a report list and never throws.
 #'
-#' @param config Configuration to validate
+#' @param config Configuration to validate.
 #'
-#' @return Validation results
+#' @return List with `valid`, `errors`, `warnings` and `corrected_parameters`.
 #'
 #' @family statistics
 #' @export
@@ -1209,11 +1312,13 @@ validate_statistical_config <- function(config) {
 
 #' Identify Numeric Soil Properties
 #'
-#' Identify numeric soil properties in data using improved logic
+#' Finds numeric columns whose names end in `_r` (SSURGO representative values). Sixteen well-known
+#' properties (texture, bulk density, pH, CEC, organic matter, rock fragments, water content, AWC, Ksat,
+#' EC, SAR, ESP) are listed first when present, followed by the remaining `_r` columns in column order.
 #'
-#' @param data Input data
+#' @param data Input data frame.
 #'
-#' @return Vector of numeric soil property column names
+#' @return Character vector of numeric soil-property column names.
 #'
 #' @family statistics
 #' @export
@@ -1247,12 +1352,19 @@ identify_numeric_soil_properties <- function(data) {
 
 #' Compute Property Statistics
 #'
+#' Descriptive statistics for each property, computed on finite values: counts and missing rate,
+#' mean, sd, min, max, range, CV, median, quartiles, IQR, a 95% t-based confidence interval for the mean,
+#' skewness, excess kurtosis and (for n <= 5000) a Shapiro-Wilk p-value. Properties with no finite values
+#' are skipped. The Shapiro-Wilk test is not guarded, so a property with fewer than three values or
+#' constant values raises an error.
 #'
-#' @param data Input data
-#' @param properties Properties to analyze
-#' @param config Configuration
+#' @param data Input data frame.
+#' @param properties Character vector of properties to analyze.
+#' @param config Configuration (unused).
 #'
-#' @return property statistics
+#' @return Named list keyed by property, each a list with `n_observations`, `n_missing`, `missing_rate`,
+#'  `mean`, `sd`, `min`, `max`, `range`, `cv`, `median`, `q25`, `q75`, `iqr`, `confidence_intervals`,
+#'  `skewness`, `kurtosis`, `shapiro_p`.
 #'
 #' @family statistics
 #' @export
@@ -1309,6 +1421,13 @@ compute_property_statistics <- function(data, properties, config) {
 }
 
 # Additional helper functions
+#' Condition Number of a Correlation Matrix
+#'
+#' Ratio of the largest to the smallest eigenvalue above 1e-12.
+#'
+#' @param matrix Square numeric matrix.
+#' @return Numeric condition number; `NA` if `matrix` is not square, `Inf` if no eigenvalue exceeds 1e-12.
+#' @keywords internal
 calculate_condition_number <- function(matrix) {
   if (!is.matrix(matrix) || nrow(matrix) != ncol(matrix)) return(NA)
   eigenvals <- eigen(matrix, only.values = TRUE)$values
@@ -1317,6 +1436,13 @@ calculate_condition_number <- function(matrix) {
   return(max(eigenvals) / min(eigenvals))
 }
 
+#' Sample Skewness
+#'
+#' Moment-based skewness `sum((x - mean)^3) / (n * sd^3)` with the sample standard deviation; `NA` for
+#' fewer than 3 values, 0 for zero variance.
+#'
+#' @param x Numeric vector.
+#' @noRd
 calculate_skewness <- function(x) {
   n <- length(x)
   if (n < 3) return(NA)
@@ -1326,6 +1452,13 @@ calculate_skewness <- function(x) {
   return(sum((x - m)^3) / (n * s^3))
 }
 
+#' Sample Excess Kurtosis
+#'
+#' Moment-based excess kurtosis `sum((x - mean)^4) / (n * sd^4) - 3` with the sample standard deviation;
+#' `NA` for fewer than 4 values, 0 for zero variance.
+#'
+#' @param x Numeric vector.
+#' @noRd
 calculate_kurtosis <- function(x) {
   n <- length(x)
   if (n < 4) return(NA)
@@ -1337,19 +1470,18 @@ calculate_kurtosis <- function(x) {
 
 #' Determine candidate distributions to fit for a property
 #'
-#' Computes the existing type-appropriate heuristic candidate list, then, if
-#' `config$distribution_methods` is supplied, narrows to the intersection of
-#' the two - keeping the heuristic as a soft prior rather than silently
-#' discarding an explicit user request. If the intersection is empty (the
-#' user asked only for families the heuristic wouldn't have suggested),
-#' falls back to the user's list unfiltered, with a logged warning, rather
-#' than ignoring it entirely.
+#' Computes the type-appropriate candidate list (`c("beta", "normal")` for `sandtotal_r`/`silttotal_r`/
+#' `claytotal_r`, `c("normal", "gamma")` for `ph1to1h2o_r`, `c("normal", "lognormal", "gamma", "weibull")`
+#' otherwise). If `distribution_methods` is supplied in `config` (nested under `statistical_analysis` or
+#' flat), the result is narrowed to the intersection of the two, keeping the heuristic as a soft
+#' prior. If the intersection is empty (the user asked only for families the heuristic would not have
+#' suggested), the user's list is returned unfiltered with a logged warning rather than ignored.
 #'
 #' @param property_name Property name (drives the type-appropriate heuristic).
 #' @param values Numeric vector of observed property values (currently
-#'   unused by the heuristic itself, but taken for interface symmetry with
-#'   callers and potential future data-driven refinement).
-#' @param config Optional analysis configuration; reads `config$distribution_methods`.
+#'  unused by the heuristic itself, but taken for interface symmetry with
+#'  callers).
+#' @param config Optional analysis configuration; reads `distribution_methods`.
 #' @return Character vector of candidate distribution names.
 #' @family statistics
 #' @export
@@ -1383,17 +1515,22 @@ distributions_for_properties <- function(property_name, values, config = NULL) {
 
 #' Fit a single candidate distribution to a property's values
 #'
-#' Uses a guarded `requireNamespace()` dependency, a `tryCatch`-wrapped fit, and a
-#' structured return value rather than a raw fit object.
+#' Fits one family with `fitdistrplus::fitdist()` and returns a structured result. Values are reduced to
+#' finite ones; fewer than 5 values gives `NULL`. `lognormal`, `gamma` and `weibull` need strictly positive
+#' values (otherwise `NULL` with a warning). `beta` is fit on values rescaled to (0, 1) using
+#' `lower = min(0, min(values))` and `upper = max(100, max(values))` (the percent domain of texture
+#' fractions), clamped to `[1e-6, 1 - 1e-6]`; the rescaling is returned in `scale_info`.
 #'
 #' @param values Numeric vector of observed property values.
-#' @param dist_name One of "normal", "lognormal", "gamma", "beta" (the
-#'   candidate names returned by distributions_for_properties()).
+#' @param dist_name One of "normal", "lognormal", "gamma", "beta", "weibull" (the candidate names returned by
+#'  distributions_for_properties()).
 #' @param property_name Property name, used only for logging.
-#' @param config Unused currently; kept for interface compatibility with callers.
+#' @param config Unused; kept for interface compatibility with callers.
 #' @return A list with distribution/property_name/params/param_sd/loglik/aic/
-#'   bic/convergence/n/scale_info/fit_object, or NULL if fitting isn't
-#'   possible (too little data, wrong domain, or fitdist() failure).
+#'  bic/convergence/n/scale_info/fit_object, or NULL if fitting isn't
+#'  possible (too little data, wrong domain, or fitdist() failure). Stops with an
+#'  install hint if `fitdistrplus` is not available.
+#' @keywords internal
 fit_single_distribution <- function(values, dist_name, property_name, config) {
   if (!requireNamespace("fitdistrplus", quietly = TRUE)) {
     stop("Package 'fitdistrplus' is required for distribution fitting. ",
@@ -1463,9 +1600,10 @@ fit_single_distribution <- function(values, dist_name, property_name, config) {
 #' Rank fitted distributions by AIC (lower is better)
 #'
 #' @param fitted_distributions Named list of fit results from
-#'   fit_single_distribution() (NULL entries are dropped defensively, though
-#'   fit_property_distributions() already filters them before this is called).
+#'  fit_single_distribution() (NULL entries are dropped defensively, though
+#'  fit_property_distributions() already filters them before this is called).
 #' @return The same list, reordered best-fit-first.
+#' @keywords internal
 rank_distribution_fits <- function(fitted_distributions) {
   fitted_distributions <- fitted_distributions[!vapply(fitted_distributions, is.null, logical(1))]
   if (length(fitted_distributions) <= 1) {
@@ -1479,17 +1617,18 @@ rank_distribution_fits <- function(fitted_distributions) {
 #'
 #' Fits every candidate distribution (via distributions_for_properties() /
 #' fit_single_distribution()) and runs fitdistrplus::gofstat() across the
-#' successful fits, which returns KS/AD/CvM statistics (and, for the
-#' non-censored continuous case here, approximate goodness-of-fit decisions)
-#' for all candidates in a single call.
+#' successful fits, which returns KS/AD/CvM statistics for all candidates in one call. Fits are grouped by
+#' data scale (a "beta" fit is on values rescaled to (0, 1), so it cannot share a `gofstat()` call with
+#' fits on the raw values); each group is tested separately.
 #'
 #' @param values Numeric vector of observed property values.
 #' @param property_name Property name.
 #' @param config Passed through to fit_single_distribution().
 #' @return A list with `fits` (the individual fit_single_distribution()
-#'   results, best-AIC-first) and `gof` (a list of fitdistrplus::gofstat()
-#'   results, one per distinct data-scale group - e.g. beta fits are grouped
-#'   separately from unscaled fits - or NULL if no candidate fit succeeded).
+#'  results, best-AIC-first) and `gof` (a list of fitdistrplus::gofstat()
+#'  results, one per distinct data-scale group - e.g. beta fits are grouped
+#'  separately from unscaled fits - or NULL if no candidate fit succeeded).
+#' @keywords internal
 perform_distribution_tests <- function(values, property_name, config) {
   if (!requireNamespace("fitdistrplus", quietly = TRUE)) {
     stop("Package 'fitdistrplus' is required for distribution tests. ",
@@ -1548,6 +1687,12 @@ perform_distribution_tests <- function(values, property_name, config) {
   list(fits = fits, gof = if (length(gof_by_group) > 0) gof_by_group else NULL)
 }
 
+#' Overall Distribution Summary
+#'
+#' @param fitted_distributions Per-property list of fit lists (`fitted_distributions` of the analysis).
+#' @param distribution_tests Per-property test results (unused).
+#' @return `list(total_properties, avg_distributions_per_property)`.
+#' @keywords internal
 assess_overall_distributions <- function(fitted_distributions, distribution_tests) {
   return(list(
     total_properties = length(fitted_distributions),
@@ -1557,16 +1702,17 @@ assess_overall_distributions <- function(fitted_distributions, distribution_test
 
 #' Detect Multivariate Outliers
 #'
-#' Real Mahalanobis-distance-based multivariate outlier detection across
-#' `properties`, guarding a non-positive-definite covariance matrix with
-#' [Matrix::nearPD()] (already an Import, no new dependency).
+#' Mahalanobis-distance outlier detection across `properties` on complete rows, guarding a
+#' non-positive-definite covariance matrix with [Matrix::nearPD()]. The cutoff is the chi-squared
+#' quantile at `mahalanobis_alpha`.
 #'
 #' @param data Input data frame.
 #' @param properties Character vector of column names to include.
-#' @param config List, optionally with `mahalanobis_alpha` (default 0.975,
-#'   i.e. flag the outer 2.5% via a chi-squared cutoff).
+#' @param config List, flat or nested, optionally with `mahalanobis_alpha` (default 0.975,
+#'  i.e. flag the outer 2.5% via a chi-squared cutoff).
 #' @return List with `outliers` (logical vector, `NA` for incomplete rows),
-#'   `n_outliers`, `method`, `threshold`.
+#'  `n_outliers`, `method`, `threshold`.
+#' @keywords internal
 detect_multivariate_outliers <- function(data, properties, config) {
   available_props <- intersect(properties, names(data))
 
@@ -1616,12 +1762,14 @@ detect_multivariate_outliers <- function(data, properties, config) {
 #' Generate Outlier Summary
 #'
 #' Aggregates [detect_comprehensive_outliers()]'s `property_outliers` (per
-#' property, per method) and `multivariate_outliers` into overall counts.
+#' property, per method) and `multivariate_outliers` into overall counts. `total_outliers` adds the
+#' maximum over methods for each property to the multivariate count.
 #'
 #' @param outlier_results Result of [detect_comprehensive_outliers()] (or a
-#'   list with the same `property_outliers`/`multivariate_outliers` shape).
+#'  list with the same `property_outliers`/`multivariate_outliers` shape).
 #' @return List with `total_outliers`, `property_outlier_counts`,
-#'   `multivariate_outlier_count`.
+#'  `multivariate_outlier_count`.
+#' @keywords internal
 generate_outlier_summary <- function(outlier_results) {
   property_counts <- list()
   total_property_outliers <- 0
@@ -1645,13 +1793,14 @@ generate_outlier_summary <- function(outlier_results) {
 #' Validate a set of correlation matrices
 #'
 #' Validates each matrix with the shared `validate_correlation_matrix()`
-#' (`core-distributions.R`).
+#' (`core-distributions.R`). Problems are reported as warnings only; `valid` is always `TRUE`.
 #'
 #' @param matrices Named list keyed by method, each entry either a matrix or
-#'   `list(matrix=, ...)` (matching `run_comprehensive_correlation_analysis()`'s
-#'   `$matrices` shape).
+#'  `list(matrix=, ...)` (matching `run_comprehensive_correlation_analysis()`'s
+#'  `$matrices` shape).
 #' @param config Unused; kept for interface compatibility with callers.
 #' @return `list(valid=, errors=, warnings=)`.
+#' @keywords internal
 validate_correlation_matrices <- function(matrices, config) {
   warnings_out <- character(0)
 
@@ -1670,6 +1819,12 @@ validate_correlation_matrices <- function(matrices, config) {
 }
 
 # Per-property warnings for validate_distribution_analysis(); wrapped in tryCatch by the caller.
+#' Warnings for one property's distribution fits
+#'
+#' @param prop Property name.
+#' @param prop_fits The property's entry of `fitted_distributions` (enhanced or `_safe` shape).
+#' @return Character vector of warnings.
+#' @noRd
 .check_one_distribution <- function(prop, prop_fits) {
   w <- character(0)
   # enhanced shape: family-name-keyed list of fit objects (aic/bic/loglik/convergence/param_sd/...).
@@ -1740,6 +1895,13 @@ validate_distribution_analysis <- function(distribution_analysis, config) {
 }
 
 # Per-property warnings for validate_outlier_analysis(); wrapped in tryCatch by the caller.
+#' Warnings for one property's outlier results
+#'
+#' @param prop Property name.
+#' @param entry The property's entry of `property_outliers` (enhanced or `_safe` shape).
+#' @param rate_threshold Outlier-rate threshold above which to warn.
+#' @return Character vector of warnings.
+#' @noRd
 .check_one_outlier_property <- function(prop, entry, rate_threshold) {
   w <- character(0)
   # enhanced: per-method list(outlier_rate=, n_outliers=, ...). _safe: one flat list.
@@ -1791,6 +1953,13 @@ validate_outlier_analysis <- function(outlier_analysis, config) {
   list(warnings = warnings_out)
 }
 
+#' Overall validation score
+#'
+#' `max(0, base - 0.1 * n_errors - 0.02 * n_warnings)` where `base` is 1.0 if `overall_valid` else 0.5.
+#'
+#' @param validation_results List with `overall_valid`, `errors`, `warnings`.
+#' @return Numeric score in `[0, 1]`.
+#' @noRd
 calculate_overall_validation_score <- function(validation_results) {
   base_score <- if(validation_results$overall_valid) 1.0 else 0.5
   error_penalty <- length(validation_results$errors) * 0.1
@@ -1798,6 +1967,11 @@ calculate_overall_validation_score <- function(validation_results) {
   return(max(0, base_score - error_penalty - warning_penalty))
 }
 
+#' Correlation results summary
+#'
+#' @param correlation_results Result list with a `matrices` element.
+#' @return `list(n_matrices = <number of matrices>)`.
+#' @noRd
 generate_correlation_summary <- function(correlation_results) {
   return(list(n_matrices = length(correlation_results$matrices)))
 }
@@ -1806,19 +1980,19 @@ generate_correlation_summary <- function(correlation_results) {
 #'
 #' Raw Pearson correlations among compositional (simplex-constrained) parts
 #' like sand/silt/clay percentages are spuriously negative due to the
-#' sum-to-100 constraint - `ilr_correlations` (isometric log-ratio space, via
+#' sum-to-100 constraint. `ilr_correlations` (isometric log-ratio space, via
 #' the dependency-free `ilr_forward()` in `core-distributions.R`) avoids that
 #' artifact and is the statistically defensible view for compositional data.
-#' Both are reported: `raw_correlations` for continuity with prior behavior,
-#' `ilr_correlations` as the added analytical value (only computed when all
-#' three fractions are present with at least 5 complete observations).
+#' Both are reported: `raw_correlations` (requires at least two texture columns) and
+#' `ilr_correlations` (only computed when all three fractions are present with more than 4 complete observations).
 #'
 #' @param data Input data with texture `_r` columns.
 #' @param texture_properties Character vector of available texture column
-#'   names (e.g. a subset/all of `c("sandtotal_r","silttotal_r","claytotal_r")`).
+#'  names (e.g. a subset/all of `c("sandtotal_r","silttotal_r","claytotal_r")`).
 #' @param methods Correlation methods (e.g. `c("pearson","spearman")`).
 #' @param config Unused; kept for interface compatibility with callers.
-#' @return `list(raw_correlations=, ilr_correlations=, n_observations=, note=)`.
+#' @return `list(raw_correlations=, ilr_correlations=, n_observations=, note=)`; `ilr_correlations` and
+#'  `n_observations` are absent/`NULL` when the ILR view could not be computed.
 #' @family statistics
 #' @export
 analyze_texture_correlations <- function(data, texture_properties, methods, config) {
@@ -1861,21 +2035,23 @@ analyze_texture_correlations <- function(data, texture_properties, methods, conf
 
 #' Calculate Overall Statistics Quality Score
 #'
-#' Real composite score averaging whichever of `data_validation`'s quality
+#' Composite score averaging whichever of `data_validation`'s quality
 #' score, `validation_results`'s validation score, and the
 #' [assess_correlation_quality()]/[assess_distribution_quality()]/
-#' [assess_outlier_quality()] scores are available.
+#' [assess_outlier_quality()] scores are available. Note that the whole `distribution_analysis` object is
+#' passed to `assess_distribution_quality()`, so that component is always 1.0.
 #'
 #' @param data_validation Result of `validate_data_quality()`, with an
-#'   `overall_quality$score` field.
+#'  `overall_quality$score` field.
 #' @param correlation_analysis Result of correlation analysis (see
-#'   [assess_correlation_quality()]), or `NULL`.
+#'  [assess_correlation_quality()]), or `NULL`.
 #' @param distribution_analysis Result of distribution analysis (see
-#'   [assess_distribution_quality()]), or `NULL`.
+#'  [assess_distribution_quality()]), or `NULL`.
 #' @param outlier_analysis Result of [detect_comprehensive_outliers()], or `NULL`.
 #' @param validation_results Result of statistical-results validation, with
-#'   a `validation_score` field.
+#'  a `validation_score` field.
 #' @return Single numeric quality score in `[0, 1]`, or `NA` if nothing was available.
+#' @keywords internal
 calculate_overall_statistics_quality_score <- function(data_validation, correlation_analysis,
                                                      distribution_analysis, outlier_analysis, validation_results) {
   scores <- c()
@@ -1903,13 +2079,14 @@ calculate_overall_statistics_quality_score <- function(data_validation, correlat
 
 #' Calculate Missing-Data Handling Improvement
 #'
-#' Real reduction in missing-value rate (averaged across shared numeric
+#' Reduction in missing-value rate (averaged across shared numeric
 #' columns) between `original_data` and `processed_data`.
 #'
 #' @param original_data Original input data.
 #' @param processed_data Data after infilling/processing.
 #' @return Numeric improvement in `[0, 1]` (0 = no improvement), or `NA` if
-#'   not computable.
+#'  not computable.
+#' @keywords internal
 calculate_missing_data_improvement <- function(original_data, processed_data) {
   if (is.null(original_data) || is.null(processed_data)) return(NA_real_)
 
@@ -1925,12 +2102,13 @@ calculate_missing_data_improvement <- function(original_data, processed_data) {
 
 #' Assess Correlation Analysis Quality
 #'
-#' Real score based on the fraction of correlation matrices that produced a
+#' Score based on the fraction of correlation matrices that produced a
 #' validation warning (see `validate_correlation_matrices()`'s
-#' `$matrices`/`$validation$warnings` shape).
+#' `$matrices`/`$validation$warnings` shape): `max(0, 1 - 0.5 * n_warnings / n_matrices)`.
 #'
 #' @param correlation_analysis List with `matrices` and `validation$warnings`.
 #' @return List with `quality_score`, `n_matrices`, `n_warnings`.
+#' @keywords internal
 assess_correlation_quality <- function(correlation_analysis) {
   if (is.null(correlation_analysis)) return(list(quality_score = NA_real_, n_matrices = 0, n_warnings = 0))
 
@@ -1943,12 +2121,13 @@ assess_correlation_quality <- function(correlation_analysis) {
 
 #' Assess Distribution Analysis Quality
 #'
-#' Real score based on the fraction of per-property distribution-fit
-#' entries that produced a non-empty `fits` list.
+#' Score based on the fraction of per-property distribution-fit
+#' entries that are non-NULL and either have no `fits` field or a non-empty one.
 #'
 #' @param distribution_analysis Named list keyed by property, each entry
-#'   optionally with a `fits` field (see [fit_property_distributions()]-style output).
+#'  optionally with a `fits` field (see [fit_property_distributions()]-style output).
 #' @return List with `quality_score`, `n_properties`.
+#' @keywords internal
 assess_distribution_quality <- function(distribution_analysis) {
   if (is.null(distribution_analysis) || length(distribution_analysis) == 0) {
     return(list(quality_score = NA_real_, n_properties = 0))
@@ -1964,11 +2143,13 @@ assess_distribution_quality <- function(distribution_analysis) {
 
 #' Assess Outlier Analysis Quality
 #'
-#' Real score based on the overall outlier rate implied by
-#' [detect_comprehensive_outliers()]'s `summary`/`property_outliers` shape.
+#' Score `max(0, 1 - outlier_rate)`, where the rate is the overall outlier count implied by
+#' [detect_comprehensive_outliers()]'s `summary` divided by the number of observations in its
+#' `property_outliers`.
 #'
 #' @param outlier_analysis Result of [detect_comprehensive_outliers()].
 #' @return List with `quality_score`, `total_outliers`, `outlier_rate`.
+#' @keywords internal
 assess_outlier_quality <- function(outlier_analysis) {
   if (is.null(outlier_analysis)) return(list(quality_score = NA_real_, total_outliers = 0, outlier_rate = NA_real_))
 
@@ -1983,6 +2164,18 @@ assess_outlier_quality <- function(outlier_analysis) {
   list(quality_score = max(0, 1 - outlier_rate), total_outliers = total_outliers, outlier_rate = outlier_rate)
 }
 
+#' Generate Analysis Recommendations
+#'
+#' Two rules: data-validation score below 0.8, and any correlation-validation warnings.
+#'
+#' @param data_validation Result of `validate_data_quality()`.
+#' @param correlation_analysis Correlation results.
+#' @param distribution_analysis Distribution results (unused).
+#' @param outlier_analysis Outlier results (unused).
+#' @param validation_results Validation results (unused).
+#' @param config Configuration (unused).
+#' @return Character vector of recommendations (possibly empty).
+#' @keywords internal
 generate_analysis_recommendations <- function(data_validation, correlation_analysis,
                                               distribution_analysis, outlier_analysis,
                                               validation_results, config) {

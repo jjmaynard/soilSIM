@@ -19,3 +19,4 @@ List with \code{groups_well_represented} (fraction), \code{underrepresented_grou
 Assesses whether groups (\code{cokey}) in \code{simulation_data} are adequately
 represented (each has at least \code{criteria$min_samples_per_group} rows).
 }
+\keyword{internal}

@@ -15,5 +15,6 @@ framework.
 \code{observed_data_by_mukey} in \code{simulate_monte_carlo()}); \code{remarginalize_ensemble_to_posterior()}
 is the per-pixel transform; \code{remarginalize_awc()} is the first derived-quantity consumer
 (available water capacity, via \code{saxton_rawls_raster()} since SOLUS100 has no water-retention
-variable). Nothing here touches either existing pipeline - purely additive.
+variable). Only \code{remarginalize_ensemble_to_posterior()} and \code{remarginalize_awc()} are
+exported; the remaining helpers are internal.
 }

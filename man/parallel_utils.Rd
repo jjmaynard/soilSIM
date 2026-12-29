@@ -4,12 +4,12 @@
 \alias{parallel_utils}
 \title{Shared \code{future}/\code{future.apply} Parallel Dispatch Helper}
 \description{
-A single internal helper standardizing this package's parallel processing on
-\code{future}/\code{future.apply} (\code{future::multisession}, which behaves identically on Windows and
-Unix), replacing the hand-rolled base-\verb{parallel::} boilerplate (OS branching between
-\code{parallel::makeCluster()}/\code{parLapply()} on Windows and \code{parallel::mclapply()} elsewhere,
-explicit \code{library(soilSIM)} on Windows workers, explicit \code{soil_workflow_log_config}
-propagation) shared by \code{process_cokeys_parallel()}
-(\code{core-gp.R}), \code{run_parallel_simulation()} (\code{core-montecarlo.R}), and
-\code{maybe_adjust_soil_data_depth_trend()} (\code{adapter-ssurgo-simulate.R}).
+A single internal helper, \code{run_parallel_lapply()}, through which the package
+runs its parallel work on \code{future}/\code{future.apply} (\code{future::multisession}, which behaves
+identically on Windows and Unix). It handles worker-count resolution, plan setup and
+restoration, propagation of the \code{soil_workflow_log_config} option to workers, and the
+sequential fallback. Callers: \code{process_cokeys_parallel()} (\code{core-gp.R}),
+\code{run_parallel_simulation()} (\code{core-montecarlo.R}), \code{maybe_adjust_soil_data_depth_trend()}
+(\code{adapter-ssurgo-simulate.R}) and \code{simulate_profile_depths()} for a \code{SoilProfileCollection}
+(\code{core-simulation.R}).
 }

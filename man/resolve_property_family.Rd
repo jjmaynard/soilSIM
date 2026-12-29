@@ -20,8 +20,8 @@ is chosen over \code{"lognormal"}.}
 }
 \description{
 Computed directly from this row's own l/r/h (no spatial/AOI aggregation in a tabular
-context). Deliberately narrow - never resolves to \code{"metalog"} (that stays an explicit config
-choice), matching the reference's own documented restriction.
+context) as the skew proxy \code{((h - r) - (r - l)) / (h - l)}. Deliberately narrow: never
+resolves to \code{"metalog"} (that stays an explicit config choice).
 }
 \seealso{
 Other distributions: 

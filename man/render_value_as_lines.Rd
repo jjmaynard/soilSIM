@@ -20,3 +20,4 @@ single formatted bullet; non-atomic, non-list values (e.g. a ggplot
 object) are rendered by class name only, deliberately avoiding
 \code{print()}/\code{format()} on arbitrary objects (which could have side effects).
 }
+\keyword{internal}

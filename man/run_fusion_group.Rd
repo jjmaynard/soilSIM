@@ -26,8 +26,8 @@ run_fusion_group(
 \code{group_members()}) giving this group's member ids in order.}
 
 \item{property_configs}{A named list, keyed by each member id \code{composition_groups} lists,
-of per-member config lists (each needs at least \code{id}/\code{solus_variable}) - the per-call
-replacement for the original bundle's global \code{PROPERTIES} registry.}
+of per-member config lists (each needs at least \code{id}/\code{solus_variable}; \code{prior_fusion_method}
+is read here too).}
 
 \item{top_depth, bottom_depth}{Numeric depth bounds in cm.}
 
@@ -51,8 +51,10 @@ non-compositional properties get) - or \code{NULL} if any member's SSURGO/SOLUS 
 \code{run_fusion()}'s own dispatch slices this down to the single requested member
 (\code{group_result[[property_config$id]]}) to keep its own per-property return contract
 consistent regardless of \code{dist}. \code{percentiles} is THIS member's own fraction's
-percentiles (a named list of \code{SpatRaster}s) - see \code{fuse_texture_group()}'s \verb{@section Sum-to-100 caveat}: unlike \code{value}, these do NOT generally sum to 100 across the group's three
-members.
+percentiles (a named list of \code{SpatRaster}s) - see \code{texture_group_percentiles_raster()}'s
+"Sum-to-100 caveat" section: unlike \code{value}, these do NOT generally sum to 100 across the
+group's three members. The group result is a plain list (not a \code{soilSIM_fusion} object);
+\code{run_fusion()} wraps its single-member slice.
 }
 \description{
 Fuses a compositional group's members (currently only \code{"texture"}: clay/sand/silt) jointly via

@@ -11,6 +11,15 @@ NULL
 
 #' Prepare NRCS Training Data for GP Model Building
 #'
+#' Turns combined NRCS/SSURGO component-horizon rows into a cleaned, grouped training set for
+#' [fit_depth_gp_models()]. Validates data quality, standardizes property names, removes
+#' unsuitable horizons (`is_unsuitable(strict_mode = TRUE)`), optionally auto-selects the soil
+#' grouping strategy ([select_optimal_grouping()]), reconciles horizon depths, coalesces synonym
+#' columns into eight standard property columns (`clay_pct`, `sand_pct`, `silt_pct`, `pH`,
+#' `organic_matter`, `bulk_density`, `cec`, `awc`), assigns `soil_group`, and drops groups with
+#' fewer than `min_observations_per_group` rows. Only horizons lying entirely above `max_depth`
+#' (`hzdepb_r <= max_depth`) are kept.
+#'
 #' @param nrcs_combined_data Combined NRCS data with horizon and component information
 #' @param grouping_strategy How to group soils ("auto" for intelligent selection)
 #' @param min_profiles_per_group Minimum profiles required per group (default = 3)
@@ -19,7 +28,8 @@ NULL
 #' @param max_depth Maximum depth to include in training (default = 250 cm)
 #' @param validation_config Validation configuration from the shared utilities
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Processed data frame ready for GP model building
+#' @return Data frame (arranged by `cokey`, `hzdept_r`) holding the input columns plus the eight
+#'   standard property columns, `unsuitable_horizon`, `depth_midpoint` and `soil_group`.
 #' @family gp-modeling
 #' @export
 prepare_nrcs_training_data <- function(nrcs_combined_data,
@@ -61,11 +71,9 @@ prepare_nrcs_training_data <- function(nrcs_combined_data,
     target_standard = "ssurgo"
   )
 
-  # Apply unsuitable-horizon detection from the shared utilities. is_unsuitable() needs the
-  # data frame passed as a named argument (not just piped in), so this is written out rather
-  # than chained:
-  # computing the flags against `processed_data` directly beforehand,
-  # rather than leaving a now-unbound bare `.` inside mutate().
+  # Unsuitable-horizon detection (shared utility). is_unsuitable() needs the data frame passed
+  # as a named argument (not just piped in), so the flags are computed against `processed_data`
+  # directly beforehand rather than with a bare `.` inside mutate().
   unsuitable_horizon_flags <- is_unsuitable(processed_data, strict_mode = TRUE)
   processed_data <- processed_data |>
     dplyr::mutate(
@@ -147,6 +155,13 @@ prepare_nrcs_training_data <- function(nrcs_combined_data,
 
 #' Select Optimal Grouping Strategy
 #'
+#' Walks the grouping hierarchy `soil_series` (`compname`), `taxonomic_class` (`taxclname`),
+#' `particle_size` (`taxpartsize`), `soil_grtgroup` (`taxgrtgroup`), `soil_suborder`
+#' (`taxsuborder`), `soil_order` (`taxorder`), `none`, skipping strategies whose column is absent,
+#' and returns the first one that yields at least `target_groups` adequate groups. A group is
+#' adequate when it has at least `min_profiles` distinct `cokey`s, at least `min_obs` rows and a
+#' `hzdept_r` range of at least 20 cm. If no strategy reaches the target, the strategy with the
+#' most adequate groups is returned (a warning is logged).
 #'
 #' @param data Input NRCS data
 #' @param min_profiles Minimum profiles per group
@@ -366,18 +381,27 @@ validate_training_groups <- function(processed_data,
 }
 
 # ============================================================================
-# 2. GP MODEL BUILDING FUNCTIONS# ============================================================================
+# 2. GP MODEL BUILDING FUNCTIONS
+# ============================================================================
 
 #' Build Stratified GP Models
 #'
+#' Fits one Gaussian-process depth-trend model per (property, soil group). For each property,
+#' undersized groups are folded into progressively coarser fallback groups (particle size, great
+#' group, suborder, order, then `"fallback_general"`; any group still too small becomes
+#' `"general_pool"`) before each group is fitted with [fit_individual_gp_model()]. Groups whose fit
+#' fails are skipped with a warning.
 #'
-#' @param processed_nrcs_data Processed NRCS data from prepare_nrcs_training_data()
+#' @param processed_nrcs_data Processed NRCS data from [prepare_nrcs_training_data()]
 #' @param properties Character vector of properties to model
 #' @param min_profiles_per_group Minimum profiles per group (default = 3)
 #' @param min_observations_per_group Minimum observations per group (default = 15)
 #' @param optimize_hyperparameters Whether to optimize GP hyperparameters (default = TRUE)
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return List of GP models organized by property and group
+#' @return An object of class `soilSIM_gp_models` (a named list): one element per fitted property,
+#'   each `list(type = "stratified_grouped", models, grouping_summary, model_diagnostics,
+#'   property, n_groups, total_training_points)` where `models` is keyed by final group name, plus a
+#'   `model_summary` element. See [fit_individual_gp_model()] for the shape of each group model.
 #' @family gp-modeling
 #' @export
 fit_depth_gp_models <- function(processed_nrcs_data,
@@ -488,6 +512,13 @@ fit_depth_gp_models <- function(processed_nrcs_data,
 
 #' Fit Individual GP Model
 #'
+#' Fits a one-dimensional Gaussian process of a property against depth for one soil group.
+#' Values are averaged to one mean per `cokey`/depth and then one mean per depth, depths are
+#' rescaled to `[0, 1]` (the scaling is stored so later predictions can rescale new depths),
+#' and the model is fitted with `GPfit::GP_fit()` either directly or via
+#' `optimize_gp_hyperparameters()` (cross-validated correlation-family selection). Returns
+#' `NULL` when fewer than 3 depth points remain, the values have no variance, or there is no
+#' depth range.
 #'
 #' @param data Input data for the group
 #' @param property Property name to model
@@ -501,7 +532,10 @@ fit_depth_gp_models <- function(processed_nrcs_data,
 #'   `k_fold_gp_cv()` (many `GP_fit()` calls per fit - 5-fold CV x 3 correlation candidates + a
 #'   refit), or by the direct `GP_fit()` call when `optimize_hyperparameters = FALSE`.
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return List containing GP model and diagnostics
+#' @return `NULL`, or `list(model, diagnostics)` where `model` is `list(gp_model, depth_scaling =
+#'   list(min, max, range), training_data, n_training_points, property)` (`training_data` has
+#'   `hzdept_r`, `mean_value`, `n_profiles`, `sd_value`) and `diagnostics` comes from
+#'   `calculate_model_diagnostics()`.
 #' @family gp-modeling
 #' @export
 fit_individual_gp_model <- function(data, property, optimize_hyperparameters = TRUE,
@@ -600,12 +634,20 @@ fit_individual_gp_model <- function(data, property, optimize_hyperparameters = T
 
 #' Adjust Multiple Soil Properties While Preserving Correlations
 #'
-#' Adjusts multiple simulated soil properties
-#' simultaneously to follow GP-predicted trends while preserving within-depth correlations.
+#' Matrix-form adjustment of several simulated properties toward GP-predicted depth trends.
+#' Each depth is derived from the previous adjusted depth scaled by the GP mean ratio
+#' (`gp_means[i] / gp_means[i - 1]`, not clamped), and then remapped onto the current depth's own
+#' distribution by rank, so every realization keeps the rank it had at the surface and the
+#' within-depth cross-property correlation is carried through. The "reference quantile" built from
+#' `primary_property`'s surface values cancels algebraically in the arithmetic, so
+#' `primary_property` has no numeric effect on the result. Logs the largest change in cross-property
+#' correlation at the first five depths (warning above 0.1). Requires at least two depths.
 #'
 #' @param simulated_list A named list of matrices, where each matrix contains simulated
 #'   values for one property (rows = depths, columns = simulations)
-#' @param gp_models A named list of fitted GP models for each property
+#' @param gp_models A named list of fitted GP models for each property: either
+#'   `list(gp_model, depth_scaling, ...)` leaf models (as in `fit_depth_gp_models()` output) or raw
+#'   `GPfit` objects (predicted directly on the unscaled `depths`).
 #' @param depths A numeric vector of depth values
 #' @param primary_property Character string specifying which property to use as the
 #'   "reference" for correlation preservation (default: first property in list)
@@ -778,6 +820,9 @@ adjust_simulation_depthwise <- function(simulated_list, gp_models, depths,
 #' @param depths Depth vector
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
 #'
+#' @return Data frame with one row per depth: `depth_idx`, `depth_value`, `max_cor_difference`
+#'   and `mean_cor_difference` (upper triangle of the absolute cross-property correlation
+#'   difference; `NA` where a depth could not be evaluated).
 #' @keywords internal
 validate_correlation_preservation <- function(original_list, adjusted_list, depths,
                                               verbose = getOption("ssurgo.verbose", FALSE)) {
@@ -863,7 +908,7 @@ validate_correlation_preservation <- function(original_list, adjusted_list, dept
 #' halves of the joint structure - cross-property correlation at every depth, and depth-lag
 #' (across-depth, within-property) correlation for every property - against explicit target
 #' matrices when supplied. This is the acceptance test any vertical-correlation method
-#' (the existing GP-quantile-retrofit path or a future joint-copula replacement) should be judged
+#' (the `"gp_quantile_retrofit"` path or the default `"joint_copula"` path) should be judged
 #' against: does the SAME simulated output actually achieve both the intended property correlation
 #' matrix and the intended depth correlation structure, simultaneously.
 #'
@@ -893,6 +938,7 @@ validate_correlation_preservation <- function(original_list, adjusted_list, dept
 #'       across all depths/properties respectively.}
 #'   }
 #'
+#' @family gp-modeling
 #' @export
 validate_joint_correlation_structure <- function(simulated_list,
                                                   target_property_corr = NULL,
@@ -1195,6 +1241,7 @@ build_depth_correlation_kernel <- function(depths, length_scale,
 #' @return List with `properties` (character vector) and `correlation_matrix`
 #'   (a matrix or `NULL`, letting [simulate_monte_carlo()]
 #'   estimate one empirically).
+#' @keywords internal
 select_simulation_correlation_matrix <- function(cokey_data, correlation_matrices, txt_correlation_matrices) {
 
   pick_flat_matrix <- function(candidate) {
@@ -1249,6 +1296,7 @@ select_simulation_correlation_matrix <- function(cokey_data, correlation_matrice
 #'   in the same order.
 #'
 #' @return Long-format data frame.
+#' @keywords internal
 flatten_simulation_array_to_long <- function(sim_array, cokey_data) {
 
   dims <- dim(sim_array)
@@ -1284,17 +1332,20 @@ flatten_simulation_array_to_long <- function(sim_array, cokey_data) {
 #' models for realistic depth trends.
 #'
 #' @param target_cokey Character string of the cokey to simulate
-#' @param nrcs_gp_models Your fitted NRCS GP models (optional)
-#' @param cokey_mapping Mapping from match_simulated_soils_to_gp_models (optional)
-#' @param sim_data Your processed simulation data for this cokey
-#' @param correlation_matrices Your existing correlation matrices by genetic horizon
-#' @param txt_correlation_matrices Your existing texture correlation matrices
+#' @param nrcs_gp_models Fitted NRCS GP models from [fit_depth_gp_models()] (optional)
+#' @param cokey_mapping Cokey-to-group mapping from `match_soils_to_gp_models()` (optional)
+#' @param sim_data Processed per-horizon simulation input (filtered to `target_cokey` internally)
+#' @param correlation_matrices Correlation matrices by genetic horizon (a genhz-keyed list) or one
+#'   flat matrix
+#' @param txt_correlation_matrices Texture correlation matrices (same shape; used when
+#'   `correlation_matrices` is unusable)
 #' @param n_simulations Number of Monte Carlo realizations
-#' @param use_nrcs_gp Whether to use NRCS GP models (TRUE) or local GP models (FALSE)
+#' @param use_nrcs_gp Whether to use NRCS GP models (TRUE) or locally fitted GP models (FALSE)
 #' @param preserve_correlations Whether to preserve within-depth correlations
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
 #'
-#' @return simulation results with realistic depth trends and preserved correlations
+#' @return Long-format data frame of enhanced simulations for the cokey (empty when the cokey has no
+#'   data), with attributes `validation`, `n_simulations`, `use_nrcs_gp` and `preserve_correlations`.
 #' @keywords internal
 simulate_soil_properties <- function(target_cokey,
                                               nrcs_gp_models = NULL,
@@ -1510,11 +1561,15 @@ match_soils_to_gp_models <- function(simulated_cokeys,
 
 #' Predict GP Depth Trends
 #'
+#' Predicts a fitted GP depth-trend model at new depths.
 #'
-#' @param gp_model_info GP model information from fit_individual_gp_model()
+#' @param gp_model_info Leaf model from [fit_individual_gp_model()] (`result$model`), i.e. a list with
+#'   `gp_model` and `depth_scaling`
 #' @param new_depths Vector of depths for prediction
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Vector of predictions
+#' @return Numeric vector of fitted means (`Y_hat`, no uncertainty) of length `length(new_depths)`;
+#'   all `NA` when `gp_model_info` is invalid or prediction fails. Depths are rescaled with the
+#'   model's stored `depth_scaling` and clamped to the training range.
 #' @family gp-modeling
 #' @export
 predict_gp_depth_trends <- function(gp_model_info, new_depths,
@@ -1549,16 +1604,23 @@ predict_gp_depth_trends <- function(gp_model_info, new_depths,
 }
 
 # ============================================================================
-# 6. MODEL VALIDATION AND DIAGNOSTICS# ============================================================================
+# 6. MODEL VALIDATION AND DIAGNOSTICS
+# ============================================================================
 
 #' Validate GP Models
 #'
+#' Predicts every fitted property/group model at `validation_depths` and checks that predictions
+#' exist, that the trend is roughly monotonic (at least 70 percent of successive differences share a
+#' sign) and that values fall in a realistic range for the property.
 #'
-#' @param gp_models List of GP models from fit_depth_gp_models()
-#' @param nrcs_data Original NRCS training data
+#' @param gp_models List of GP models from [fit_depth_gp_models()]
+#' @param nrcs_data Original NRCS training data (currently unused; kept for API compatibility)
 #' @param validation_depths Depths for prediction testing
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Validation results
+#' @return List with `model_validation` (property -> group -> `depths`, `predictions`, `model_valid`,
+#'   `prediction_range`, `trend_monotonicity`, `realistic_values`), `prediction_validation` (reserved,
+#'   empty), `overall_assessment` (`total_models`, `valid_models`, `success_rate`, `validation_passed`
+#'   = success rate of at least 0.8) and `recommendations`.
 #' @family gp-modeling
 #' @export
 validate_gp_models <- function(gp_models, nrcs_data, validation_depths = seq(0, 200, by = 10),
@@ -1702,6 +1764,17 @@ validate_gp_models <- function(gp_models, nrcs_data, validation_depths = seq(0, 
 # ============================================================================
 
 # Create soil groups based on strategy
+#' Assign Soil Groups from a Grouping Strategy
+#'
+#' Adds `soil_group` from the taxonomy column belonging to `strategy` (`compname`, `taxclname`,
+#' `taxpartsize`, `taxgrtgroup`, `taxsuborder` or `taxorder`; `NA` becomes `"unknown"`). `"none"`
+#' gives `"all_soils"`. An unrecognized strategy, or a missing column, falls back to `compname`, then
+#' `taxclname`, else `"unknown"`.
+#'
+#' @param data Training data frame.
+#' @param strategy Grouping strategy name.
+#' @return `data` with a `soil_group` column.
+#' @keywords internal
 create_soil_groups <- function(data, strategy) {
   available_cols <- names(data)
 
@@ -1734,6 +1807,15 @@ create_soil_groups <- function(data, strategy) {
 }
 
 # Generate processing summary
+#' Log a Training-Data Processing Summary
+#'
+#' Logging only: totals, group count, the top five groups by observations and per-property data
+#' availability.
+#'
+#' @param processed_data Output of the training-data preparation steps.
+#' @param grouping_strategy Strategy name (for the log line).
+#' @return Called for its logging side effect.
+#' @noRd
 generate_gp_processing_summary <- function(processed_data, grouping_strategy) {
   log_message("INFO", "=== TRAINING DATA PROCESSING SUMMARY ===", category = "GPModeling")
   log_message("INFO", paste("Total observations:", nrow(processed_data)), category = "GPModeling")
@@ -1772,6 +1854,15 @@ generate_gp_processing_summary <- function(processed_data, grouping_strategy) {
 }
 
 # Create test grouping for strategy evaluation
+#' Build a Trial Grouping for Strategy Evaluation
+#'
+#' Adds `test_group` for `strategy` and drops rows with a missing group value (`"none"` puts every
+#' row in `"all_soils"`). Returns an empty data frame for an unknown strategy or a missing column.
+#'
+#' @param data NRCS data.
+#' @param strategy Grouping strategy name.
+#' @return Data frame with a `test_group` column (possibly empty).
+#' @keywords internal
 create_test_grouping <- function(data, strategy) {
   if (strategy == "soil_series" && "compname" %in% names(data)) {
     test_data <- data |>
@@ -1808,6 +1899,19 @@ create_test_grouping <- function(data, strategy) {
 }
 
 # Apply hierarchical grouping with fallbacks
+#' Apply Hierarchical Fallback Grouping for One Property
+#'
+#' Keeps groups that are adequate for `property` (at least `min_profiles` distinct cokeys, `min_obs`
+#' rows and a 20 cm depth range among non-NA values) and relabels the rest through the fallback
+#' chain using each row's own taxonomy: `fallback_particle_<taxpartsize>`,
+#' `fallback_grtgroup_<taxgrtgroup>`, `fallback_suborder_<taxsuborder>`, `fallback_order_<taxorder>`,
+#' then `fallback_general`. Any final group that is still inadequate is merged into `general_pool`.
+#'
+#' @param data Prepared training data with `soil_group`.
+#' @param property Property column name.
+#' @param min_profiles,min_obs Adequacy thresholds.
+#' @return `data` with a `final_group` column.
+#' @keywords internal
 apply_hierarchical_grouping <- function(data, property, min_profiles, min_obs) {
 
   # Check original grouping adequacy
@@ -1916,6 +2020,16 @@ apply_hierarchical_grouping <- function(data, property, min_profiles, min_obs) {
 }
 
 # Apply matching hierarchy for soil-to-model matching
+#' Fill GP Model Groups for Simulated Cokeys
+#'
+#' Assigns `gp_model_group` in priority order: `compname` match, `taxclname` match, the four
+#' `fallback_*` groups built from the row's taxonomy, `fallback_general`, `general_pool`, and finally
+#' the first available group, so no value remains `NA`.
+#'
+#' @param cokey_to_model_map Data frame with `sim_cokey`, `gp_model_group` (NA) and taxonomy columns.
+#' @param available_groups Group names present in the fitted models for the property.
+#' @return `cokey_to_model_map` with `gp_model_group` filled.
+#' @keywords internal
 apply_matching_hierarchy <- function(cokey_to_model_map, available_groups) {
 
   # Direct matches first
@@ -2004,6 +2118,12 @@ apply_matching_hierarchy <- function(cokey_to_model_map, available_groups) {
 }
 
 # Create model summary
+#' Summarize a Fitted GP Model Set
+#'
+#' @param gp_models Named list of per-property model entries.
+#' @param processed_nrcs_data Training data (for observation/profile/depth counts).
+#' @return List: `properties_modeled`, `total_models`, `timestamp`, `training_data_summary`.
+#' @noRd
 create_model_summary <- function(gp_models, processed_nrcs_data) {
   properties_modeled <- names(gp_models)[names(gp_models) != "model_summary"]
 
@@ -2025,7 +2145,7 @@ create_model_summary <- function(gp_models, processed_nrcs_data) {
 #' Runs `n_folds`-fold cross-validation of [GPfit::GP_fit()] for each supplied
 #' correlation-family candidate, returning the mean held-out RMSE per
 #' candidate. Shared helper used by [optimize_gp_hyperparameters()] and
-#' `perform_gp_cross_validation()` (diagnostics.R) so the
+#' `perform_gp_cross_validation()` (diagnostics-checks.R) so the
 #' fold-splitting logic is not duplicated across files.
 #'
 #' @param X Predictor matrix (one row per observation).
@@ -2039,7 +2159,9 @@ create_model_summary <- function(gp_models, processed_nrcs_data) {
 #'   default. This is the highest-multiplier call site in the package: `n_folds x
 #'   length(corr_candidates)` `GP_fit()` calls per invocation.
 #' @return List with `mean_rmse_by_candidate`, a named list of mean held-out
-#'   RMSE per candidate (`NA` for a candidate that failed on every fold).
+#'   RMSE per candidate (`NA` for a candidate that failed on every fold), and `folds` (the number
+#'   of folds used). Fold membership is drawn with `sample()` from the global RNG.
+#' @keywords internal
 k_fold_gp_cv <- function(X, Y, n_folds, corr_candidates, gp_control = c(20, 10, 2)) {
   X <- as.matrix(X)
   n <- length(Y)
@@ -2097,7 +2219,10 @@ k_fold_gp_cv <- function(X, Y, n_folds, corr_candidates, gp_control = c(20, 10, 
 #'   this is ~16 `GP_fit()` calls per invocation.
 #'
 #' @return A `"GP"`-classed [GPfit::GP_fit()] model, with a `cv_results`
-#'   attribute describing the cross-validation that selected it.
+#'   attribute describing the cross-validation that selected it. Cross-validation only runs when
+#'   there are at least `2 * n_folds` points; otherwise a single default-correlation model is
+#'   fitted and `cv_results$best_candidate` is `NA`.
+#' @keywords internal
 optimize_gp_hyperparameters <- function(X, Y, n_folds = 5, gp_control = c(20, 10, 2)) {
   tryCatch({
     X <- as.matrix(X)
@@ -2158,6 +2283,15 @@ optimize_gp_hyperparameters <- function(X, Y, n_folds = 5, gp_control = c(20, 10
 }
 
 # Calculate model diagnostics
+#' Training Diagnostics for One GP Model
+#'
+#' @param gp_model Fitted `GPfit` model.
+#' @param training_data Aggregated training data (`hzdept_r`, `mean_value`).
+#' @param property Property name.
+#' @return List: `property`, `n_training_points`, `depth_range`, `value_range`, `training_rmse`
+#'   (predicted at the min-max scaled training depths) and `log_likelihood` (`NA` unless the model
+#'   carries `loglikelihood`).
+#' @keywords internal
 calculate_model_diagnostics <- function(gp_model, training_data, property) {
   diagnostics <- list(
     property = property,
@@ -2189,6 +2323,12 @@ calculate_model_diagnostics <- function(gp_model, training_data, property) {
 }
 
 # Trend assessment functions (using shared safe operations)
+#' Check Whether a Predicted Depth Trend Is Roughly Monotonic
+#'
+#' @param predictions Numeric predictions ordered by depth.
+#' @return `NA` when fewer than three predictions or all `NA`; otherwise `TRUE` when at least 70 percent
+#'   of successive differences share one sign.
+#' @noRd
 assess_trend_monotonicity <- function(predictions) {
   if (length(predictions) < 3 || all(is.na(predictions))) {
     return(NA)
@@ -2205,6 +2345,15 @@ assess_trend_monotonicity <- function(predictions) {
   return(monotonicity_score >= 0.7)
 }
 
+#' Check Predictions Against Realistic Property Ranges
+#'
+#' Ranges: clay/sand/silt 0-100, pH 2.5-11, organic_matter 0-50, bulk_density 0.3-3, cec 0-200,
+#' awc 0-0.5; other properties must lie in `[0, 1000)`.
+#'
+#' @param predictions Numeric predictions.
+#' @param property Property name.
+#' @return Logical scalar (`FALSE` when all values are `NA`).
+#' @noRd
 assess_realistic_values <- function(predictions, property) {
   if (all(is.na(predictions))) {
     return(FALSE)
@@ -2240,6 +2389,7 @@ assess_realistic_values <- function(predictions, property) {
 #' @param simulation_data Long-format simulation data frame.
 #'
 #' @return Character vector of inferred property column names.
+#' @keywords internal
 infer_simulation_properties <- function(simulation_data) {
   structural_cols <- c("cokey", "hzdept_r", "hzdepb_r", "hzname", "genhz", "mukey",
                        "simulation_number", "infill_method", "unsuitable_horizon",
@@ -2263,6 +2413,7 @@ infer_simulation_properties <- function(simulation_data) {
 #' @param preserve_correlations Whether to preserve within-depth correlations.
 #'
 #' @return Adjusted simulation data.
+#' @keywords internal
 apply_nrcs_gp_adjustments_with_correlations <- function(simulation_data, nrcs_gp_models, model_group, preserve_correlations = TRUE) {
   log_message("INFO", "Applying NRCS GP adjustments with correlation preservation", category = "GPModeling")
 
@@ -2291,6 +2442,7 @@ apply_nrcs_gp_adjustments_with_correlations <- function(simulation_data, nrcs_gp
 #' @param preserve_correlations Whether to preserve within-depth correlations.
 #'
 #' @return Adjusted simulation data.
+#' @keywords internal
 apply_local_gp_adjustments_with_correlations <- function(simulation_data, preserve_correlations = TRUE) {
   log_message("INFO", "Applying local GP adjustments with correlation preservation", category = "GPModeling")
 
@@ -2307,6 +2459,12 @@ apply_local_gp_adjustments_with_correlations <- function(simulation_data, preser
   )
 }
 
+#' Basic Row-Count Validation of Enhanced Simulations
+#'
+#' @param original_data,enhanced_data Data frames before/after GP adjustment.
+#' @param preserve_correlations Unused; kept for signature symmetry.
+#' @return List: `n_rows_original`, `n_rows_enhanced`, `dimensions_match`.
+#' @noRd
 validate_enhanced_simulations <- function(original_data, enhanced_data, preserve_correlations) {
   # Basic validation structure
   validation <- list(
@@ -2321,6 +2479,16 @@ validate_enhanced_simulations <- function(original_data, enhanced_data, preserve
 }
 
 # Export GP models function
+#' Save a Fitted GP Model Set to an RDS File
+#'
+#' Writes `list(models, export_metadata)` with `saveRDS()`. Unless `include_training_data = TRUE`, the
+#' aggregated `training_data` of every stratified group model is removed to shrink the file.
+#'
+#' @param gp_models Output of [fit_depth_gp_models()].
+#' @param output_path File path to write.
+#' @param include_training_data Keep each group's training data (default `FALSE`).
+#' @return `TRUE` on success, `FALSE` (with a warning) on failure.
+#' @keywords internal
 export_gp_models <- function(gp_models, output_path, include_training_data = FALSE) {
   log_message("INFO", paste("Exporting GP models to:", output_path), category = "GPModeling")
 
@@ -2367,6 +2535,11 @@ export_gp_models <- function(gp_models, output_path, include_training_data = FAL
 }
 
 # Load exported models function
+#' Load a GP Model Set Saved by `export_gp_models()`
+#'
+#' @param input_path Path to the RDS file.
+#' @return The stored model set (the `models` element).
+#' @keywords internal
 load_gp_models <- function(input_path) {
   if (!file.exists(input_path)) {
     stop("GP model file not found: ", input_path)
@@ -2392,7 +2565,7 @@ load_gp_models <- function(input_path) {
 
 
 # ============================================================================
-# merged from core-gp.R (P1 file reorg)
+# 8. MULTIVARIATE ADJUSTMENT AND GP INTEGRATION
 # ============================================================================
 
 #' @title Multivariate Adjustment & GP Integration
@@ -2411,19 +2584,29 @@ NULL
 #' Master function that integrates Monte Carlo simulation results with GP models
 #' to apply realistic depth trends while preserving within-depth correlations.
 #'
-#' @param simulation_results Results from simulate_monte_carlo()
-#' @param gp_models Optional fitted NRCS GP depth models (from fit_depth_gp_models())
-#' @param cokey_mapping Optional mapping from simulations to NRCS GP groups
-#' @param integration_method Method: "nrcs_gp", "local_gp", or "hybrid" (default = "hybrid")
+#' @param simulation_results A list whose `simulation_data` element is a LONG-format data frame with
+#'   `cokey`, `hzdept_r`, `simulation_number` and property columns (optionally `metadata`)
+#' @param gp_models Optional fitted NRCS GP depth models (from [fit_depth_gp_models()])
+#' @param cokey_mapping Optional cokey-to-GP-group mapping (from `match_soils_to_gp_models()`)
+#' @param integration_method `"nrcs_gp"` (regional models only), `"local_gp"` (per-cokey local GP
+#'   only) or `"hybrid"` (NRCS step, then local GP fitted on the adjusted data; default). The NRCS
+#'   step needs both `gp_models` and `cokey_mapping`; without them `"nrcs_gp"` adjusts nothing.
 #' @param preserve_correlations Whether to preserve within-depth correlations (default = TRUE)
 #' @param properties Properties to adjust (NULL = auto-detect)
 #' @param parallel Whether to use parallel processing (default = FALSE)
 #' @param n_cores Number of cores for parallel processing
-#' @param config Integration configuration (uses the package default configuration if NULL)
+#' @param config Integration configuration (`default_config("full")` if NULL). `config$validation`
+#'   supplies data-quality thresholds; the whole list is passed to the per-cokey GP steps, where
+#'   `config$monte_carlo$vertical_correlation_method` selects `"joint_copula"` (default) or
+#'   `"gp_quantile_retrofit"`.
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so
 #'   \code{INFO}-level progress messages print for the duration of this call (default
 #'   \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Integrated simulation results with realistic depth trends
+#' @return List with `integrated_data` (adjusted long-format data), `original_simulation_data`,
+#'   `integration_metadata` (method, properties processed, cokey counts, success rate, processing
+#'   time, versions), `validation_results` (from `validate_integration_results()`) and
+#'   `original_metadata`; attributes `success_rate`, `processing_time`, `validation_passed`. Cokeys
+#'   with fewer than two rows or whose processing fails are absent from `integrated_data`.
 #' @keywords internal
 apply_depth_gp_to_simulation <- function(simulation_results,
                                           gp_models = NULL,
@@ -2589,15 +2772,18 @@ apply_depth_gp_to_simulation <- function(simulation_results,
 #'   \code{config$monte_carlo$vertical_correlation_method = "gp_quantile_retrofit"} explicitly to
 #'   select the quantile-retrofit method. Under \code{"joint_copula"},
 #'   \code{config$monte_carlo$vertical_correlation_gating} (default \code{FALSE}) separately
-#'   controls whether \code{bound_sd}-based discontinuity gating is applied. Its numeric defaults are conservative and kept independent of the core
-#'   method choice.
+#'   controls whether \code{bound_sd}-based discontinuity gating is applied. The config must be
+#'   nested (\code{list(monte_carlo = list(...))}); any method value other than exactly
+#'   \code{"joint_copula"} runs the quantile-retrofit method.
 #' @param gp_models Optional named list of fitted GP models (as `fit_local_gp_model_single()`
 #'   returns), keyed by property - passed through to \code{preserve_correlation_structure_joint()}
 #'   when \code{vertical_correlation_method = "joint_copula"}, so its depth kernel can reuse each
 #'   property's already-fitted, already-cross-validated length-scale (see
 #'   \code{extract_depth_length_scale()}) instead of falling back to a full-depth-range default.
 #'   Ignored entirely under \code{"gp_quantile_retrofit"}.
-#' @return Adjusted simulation data
+#' @return `cokey_data` with the adjusted property columns merged back in (same rows and order);
+#'   returned unchanged when there are fewer than two rows or valid depths, no property with a GP
+#'   prediction, or an internal step fails. The copula draws use the global RNG (not seeded here).
 #' @family gp-modeling
 #' @export
 apply_gp_depth_trends <- function(cokey_data,
@@ -2819,8 +3005,7 @@ sample_joint_depth_property_copula <- function(R_depth, R_prop, n_sims, seed = N
 #' @param gp_predictions Optional named list of per-property depth-trend mean vectors (length
 #'   `n_depths`), e.g. from `predict_gp_depth_trends()`. When supplied for a property, that
 #'   property's marginal at each depth is re-centered (a location shift only - shape/spread
-#'   preserved) onto the GP-predicted mean before the quantile mapping, replacing the old
-#'   sequential `gp_ratio` nudge with a single direct shift.
+#'   preserved) onto the GP-predicted mean before the quantile mapping.
 #'
 #' @return A named list of `n_depths x n_sims` matrices, same shape/names as `property_matrices`.
 #'
@@ -2994,12 +3179,12 @@ preserve_correlation_structure <- function(property_matrices,
 
 #' Preserve Correlation Structure via a Joint Depth x Property Copula
 #'
-#' Drop-in alternative to `preserve_correlation_structure()` - same required parameters, in the
-#' same order, so existing call sites work unchanged - that replaces its sequential
-#' `gp_ratio`/single-"primary-property" retrofit with the joint Kronecker-copula sampler from
-#' the joint Kronecker-copula sampler (sample_joint_depth_property_copula() +
+#' The default vertical-correlation method. Drop-in alternative to
+#' `preserve_correlation_structure()` (same required parameters, in the same order) that uses the
+#' joint Kronecker-copula sampler (`sample_joint_depth_property_copula()` followed by
 #' `apply_copula_to_marginals()`), so depth correlation and property correlation are satisfied
-#' SIMULTANEOUSLY by construction rather than approximated by a rank-copying retrofit.
+#' SIMULTANEOUSLY by construction rather than approximated by a rank-copying retrofit. The
+#' property correlation is estimated from the surface-depth draws.
 #' `primary_property` is accepted (for signature compatibility with
 #' `preserve_correlation_structure()`) but unused - the joint method has no need for a single
 #' reference property, since every property's correlation to every other is modeled directly via
@@ -3208,7 +3393,7 @@ apply_nrcs_trend_adjustments <- function(cokey_data,
   # method's depth-kernel length-scale reuse (extract_depth_length_scale()) - same
   # gp_models[[nrcs_prop]]$models[[model_group]] lookup get_nrcs_gp_predictions() already does,
   # keyed here by `prop` (the cokey_data/property_matrices name) to match
-  # apply_gp_depth_trends()'s gp_models contract. Ignored entirely under the default
+  # apply_gp_depth_trends()'s gp_models contract. Ignored entirely under the
   # "gp_quantile_retrofit" method.
   nrcs_fitted_models <- list()
   for (prop in available_properties) {
@@ -3356,7 +3541,10 @@ extract_nrcs_depth_trends <- function(gp_models, properties, depths = seq(0, 200
 #' @param properties Properties to adjust
 #' @param preserve_correlations Whether to preserve correlations
 #' @param min_depths Minimum depths required for GP fitting
-#' @param config Optional configuration list; defaults to the package validation configuration
+#' @param config Optional configuration list. `NULL` becomes `default_config("validation")` (no
+#'   `monte_carlo` section, so the default `"joint_copula"` method applies). The list is passed
+#'   through to `apply_gp_depth_trends()`, so `config$monte_carlo$vertical_correlation_method` /
+#'   `vertical_correlation_gating` are honored when supplied (nested form).
 #' @param gp_control Passed through to `fit_local_gp_models()`/`fit_local_gp_model_single()`'s
 #'   `gp_control` - see `fit_local_gp_model_single()`'s docs for why the default is much smaller
 #'   than `GPfit::GP_fit()`'s own default.
@@ -3802,6 +3990,15 @@ correct_distribution_shapes <- function(adjusted_data, original_data, properties
 # ============================================================================
 
 # Property detection
+#' Detect Property Columns in Simulation Data
+#'
+#' Intersects the data's column names with `predefined_properties("laboratory")` plus a hard-coded
+#' list of simulation column names (`sandtotal`, `claytotal`, `silttotal`, `dbovendry`, `wthirdbar`,
+#' `wfifteenbar`, `ph`, `cec`, `om`, `soc`, `rfv`, ...).
+#'
+#' @param simulation_data Long-format simulation data.
+#' @return Character vector of detected property columns.
+#' @keywords internal
 detect_simulation_properties <- function(simulation_data) {
 
   # Use property validation
@@ -3824,6 +4021,17 @@ detect_simulation_properties <- function(simulation_data) {
 }
 
 # parallel processing
+#' Process Cokeys in Parallel
+#'
+#' Calls `process_single_cokey()` per cokey through `run_parallel_lapply()` (`future.apply`,
+#' `future_seed = TRUE` because `GPfit` uses the RNG) with a sequential fallback.
+#'
+#' @inheritParams process_single_cokey
+#' @param cokey_groups Simulation data split by cokey (named by cokey).
+#' @param unique_cokeys Cokeys to process.
+#' @param n_cores Number of workers (`NULL`: cores - 1).
+#' @return List of per-cokey results (`NULL` for failures), in `unique_cokeys` order.
+#' @noRd
 process_cokeys_parallel <- function(cokey_groups, unique_cokeys, properties,
                                     gp_models, cokey_mapping, use_nrcs_gp, use_local_gp,
                                     preserve_correlations, n_cores, config) {
@@ -3852,6 +4060,13 @@ process_cokeys_parallel <- function(cokey_groups, unique_cokeys, properties,
 }
 
 # sequential processing
+#' Process Cokeys Sequentially
+#'
+#' Loop over cokeys with `track_progress()`; results as for `process_cokeys_parallel()`.
+#'
+#' @inheritParams process_cokeys_parallel
+#' @return List of per-cokey results.
+#' @noRd
 process_cokeys_sequential <- function(cokey_groups, unique_cokeys, properties,
                                       gp_models, cokey_mapping, use_nrcs_gp, use_local_gp,
                                       preserve_correlations, config) {
@@ -3877,6 +4092,23 @@ process_cokeys_sequential <- function(cokey_groups, unique_cokeys, properties,
 }
 
 # single cokey processing
+#' Apply the Selected GP Adjustments to One Cokey
+#'
+#' Returns `NULL` (so the cokey is dropped downstream) for fewer than two rows or on error. Otherwise
+#' applies `apply_nrcs_trend_adjustments()` (when `use_nrcs_gp`, using
+#' `match_simulations_to_nrcs_models()`) and then `apply_local_gp_adjustments()` (when
+#' `use_local_gp`) to the result, passing `config` to both.
+#'
+#' @param cokey_data Simulation rows for this cokey.
+#' @param cokey Cokey identifier.
+#' @param properties Property columns to adjust.
+#' @param gp_models Fitted NRCS GP models (or `NULL`).
+#' @param cokey_mapping Cokey-to-group mapping (or `NULL`).
+#' @param use_nrcs_gp,use_local_gp Which adjustments to run.
+#' @param preserve_correlations Passed to the adjustment functions.
+#' @param config Configuration list (see [apply_gp_depth_trends()]).
+#' @return Adjusted `cokey_data`, or `NULL`.
+#' @keywords internal
 process_single_cokey <- function(cokey_data, cokey, properties, gp_models,
                                           cokey_mapping, use_nrcs_gp, use_local_gp,
                                           preserve_correlations, config) {
@@ -3893,9 +4125,8 @@ process_single_cokey <- function(cokey_data, cokey, properties, gp_models,
     if (use_nrcs_gp && !is.null(gp_models) && !is.null(cokey_mapping)) {
       model_group <- match_simulations_to_nrcs_models(cokey, cokey_mapping)
 
-      # config is threaded through so "joint_copula" is reachable via the NRCS/regional GP path,
-
-      # not only the local-GP branch below.
+      # config is threaded through so the vertical-correlation method is honored via the
+      # NRCS/regional GP path, not only the local-GP branch below.
       result_data <- apply_nrcs_trend_adjustments(
         result_data, gp_models, model_group, properties, preserve_correlations, config = config
       )
@@ -3917,6 +4148,15 @@ process_single_cokey <- function(cokey_data, cokey, properties, gp_models,
 }
 
 # result combination
+#' Combine Per-Cokey Results
+#'
+#' Drops `NULL` results, row-binds the rest and stops if nothing succeeded.
+#'
+#' @param integrated_results List of per-cokey results.
+#' @param unique_cokeys All cokeys attempted.
+#' @param simulation_data Original data (unused).
+#' @return Combined data frame.
+#' @noRd
 combine_and_validate_results <- function(integrated_results, unique_cokeys, simulation_data) {
 
   # Remove NULL results
@@ -3946,6 +4186,12 @@ combine_and_validate_results <- function(integrated_results, unique_cokeys, simu
 }
 
 # metadata creation
+#' Assemble the Integration Result List and Metadata
+#'
+#' @return List: `integrated_data`, `original_simulation_data`, `integration_metadata`,
+#'   `validation_results`, `original_metadata`; attributes `success_rate`, `processing_time`,
+#'   `validation_passed`.
+#' @noRd
 create_integration_results <- function(final_data, simulation_data, original_metadata,
                                        integration_method, properties, preserve_correlations,
                                        use_nrcs_gp, use_local_gp, n_cokeys_total,
@@ -3987,6 +4233,16 @@ create_integration_results <- function(final_data, simulation_data, original_met
 }
 
 # Additional helper functions
+#' Simulation-Column to NRCS-Model Property Mapping
+#'
+#' Hard-coded lookup from simulation property names to the property whose regional GP model supplies
+#' the depth trend: `sandtotal`/`sand_total`/`silttotal`/`silt_total` -> `sand_pct`,
+#' `claytotal`/`clay_total`/`bulk_density_third_bar`/`db` -> `clay_pct`, `ph` -> `pH`,
+#' `cec`/`soc`/`om`/`water_retention_third_bar`/`water_retention_15_bar` -> `organic_matter`.
+#' Properties not listed (e.g. `dbovendry`, `wthirdbar`, `rfv`) receive no NRCS adjustment.
+#'
+#' @return Named list of NRCS property names.
+#' @keywords internal
 get_nrcs_property_mapping <- function() {
   list(
     "bulk_density_third_bar" = "clay_pct",
@@ -4006,6 +4262,19 @@ get_nrcs_property_mapping <- function() {
   )
 }
 
+#' Per-Property NRCS GP Predictions for One Cokey
+#'
+#' Predicts the mapped regional model of `model_group` at `unique_depths`; falls back to the cokey's own
+#' per-depth means (`get_local_property_means()`) when no such model exists or prediction fails.
+#'
+#' @param gp_models Fitted NRCS GP models.
+#' @param available_properties Simulation property names.
+#' @param property_mapping Result of `get_nrcs_property_mapping()`.
+#' @param model_group GP model group of the cokey.
+#' @param unique_depths Depths to predict at.
+#' @param cokey_data Simulation rows (for the fallback means).
+#' @return Named list of numeric vectors (one per property, length `length(unique_depths)`).
+#' @keywords internal
 get_nrcs_gp_predictions <- function(gp_models, available_properties, property_mapping,
                                     model_group, unique_depths, cokey_data) {
 
@@ -4041,6 +4310,14 @@ get_nrcs_gp_predictions <- function(gp_models, available_properties, property_ma
   return(nrcs_gp_predictions)
 }
 
+#' Mean of a Property at Each Depth
+#'
+#' Mean by `hzdept_r` (sorted); linearly interpolated (`approx()`) if the count differs from
+#' `unique_depths`; the overall mean repeated on error.
+#'
+#' @param cokey_data,prop,unique_depths Simulation rows, property name, target depths.
+#' @return Numeric vector.
+#' @noRd
 get_local_property_means <- function(cokey_data, prop, unique_depths) {
   tryCatch({
     prop_means <- cokey_data |>
@@ -4063,6 +4340,15 @@ get_local_property_means <- function(cokey_data, prop, unique_depths) {
 }
 
 # GP ratio calculation
+#' Clamped Consecutive-Depth GP Ratio
+#'
+#' `gp_means[i] / gp_means[i - 1]` clamped to `[0.1, 10]`; `1` when either value is `NA` or the
+#' previous mean is zero.
+#'
+#' @param gp_means Numeric GP means by depth.
+#' @param i Depth index (>= 2).
+#' @return Numeric scalar.
+#' @noRd
 calculate_safe_gp_ratio <- function(gp_means, i) {
   if (is.na(gp_means[i-1]) || is.na(gp_means[i]) || gp_means[i-1] == 0) {
     return(1)  # No adjustment if invalid ratio
@@ -4074,6 +4360,15 @@ calculate_safe_gp_ratio <- function(gp_means, i) {
 }
 
 # quantile adjustment
+#' Quantile Adjustment Step of the Retrofit Method
+#'
+#' Computes `quantile(curr_values, reference_quantiles) + (prev_values * gp_ratio - that)`, which
+#' algebraically equals `prev_values * gp_ratio`; returns `curr_values` on error.
+#'
+#' @param reference_quantiles,curr_values,prev_values,gp_ratio Per-realization inputs.
+#' @param n_sims Unused.
+#' @return Numeric vector.
+#' @noRd
 apply_quantile_adjustment <- function(reference_quantiles, curr_values, prev_values, gp_ratio, n_sims) {
   # Vectorized: quantile() accepts a vector of probs and computes every requested quantile
   # from a single sort of curr_values. quantile()'s failure modes (e.g. curr_values all-NA)
@@ -4089,6 +4384,15 @@ apply_quantile_adjustment <- function(reference_quantiles, curr_values, prev_val
 }
 
 # distribution shape correction
+#' Rank-Remap Adjusted Values onto the Current Depth's Distribution
+#'
+#' Maps `adjusted_curr` back through `quantile(curr_values, probs = ecdf(adjusted_curr)(...))` so
+#' the current depth keeps its own marginal shape. Returns `curr_values` when it has fewer than two
+#' non-NA values, has zero variance, `adjusted_curr` is all `NA`, or on error.
+#'
+#' @param curr_values,adjusted_curr Numeric vectors (one value per realization).
+#' @return Numeric vector.
+#' @noRd
 correct_distribution_shape <- function(curr_values, adjusted_curr) {
   tryCatch({
     # A property column that's entirely (or almost entirely) NA for this group is a real,
@@ -4120,9 +4424,14 @@ correct_distribution_shape <- function(curr_values, adjusted_curr) {
   })
 }
 
-# Local GP prediction/aggregation helpers (both real, despite the stale
-# section name below - generate_local_predictions() delegates to the real
+# Local GP prediction/aggregation helpers (generate_local_predictions() delegates to
 # predict_gp_depth_trends()).
+#' Predict Locally Fitted GP Models at the Cokey's Depths
+#'
+#' @param local_gp_models Named list of local models.
+#' @param unique_depths Depths to predict at.
+#' @return Named list of prediction vectors (failed properties omitted).
+#' @noRd
 generate_local_predictions <- function(local_gp_models, unique_depths) {
   local_gp_predictions <- list()
 
@@ -4142,6 +4451,13 @@ generate_local_predictions <- function(local_gp_models, unique_depths) {
   return(local_gp_predictions)
 }
 
+#' Mean of a Property by `hzdept_r`
+#'
+#' @param cokey_data Simulation rows.
+#' @param prop Property column.
+#' @return Data frame `hzdept_r`, `mean_val`, `n_obs` sorted by depth (non-finite means dropped),
+#'   or `NULL` on error.
+#' @noRd
 aggregate_property_by_depth <- function(cokey_data, prop) {
   tryCatch({
     agg_data <- cokey_data |>
@@ -4181,8 +4497,9 @@ aggregate_property_by_depth <- function(cokey_data, prop) {
 #'   (identical fitted `beta` and identical predictions vs. the default, ~5x faster per call).
 #'   Pass `c(200, 80, 2)` (or larger) to restore `GP_fit()`'s own default search effort if a
 #'   future property/dataset needs a more thorough search.
-#' @return A list with the fitted GP model, depth scaling info, training data, and `prop`.
-#' @family gp-modeling
+#' @return A list with `gp_model`, `depth_scaling` (`min`, `max`, `range`), `training_data`,
+#'   `n_training_points` and `property`, or `NULL` when all depths are identical.
+#' @keywords internal
 fit_local_gp_model_single <- function(agg_data, prop, gp_control = c(20, 10, 2)) {
   depths <- agg_data$hzdept_r
   values <- agg_data$mean_val
@@ -4215,12 +4532,24 @@ fit_local_gp_model_single <- function(agg_data, prop, gp_control = c(20, 10, 2))
   return(NULL)
 }
 
+#' Merge Adjusted Values Back into a Cokey's Simulation Rows
+#'
+#' Writes the adjusted property values from a long-format `adjusted_data` (as produced by
+#' `convert_to_long_format()`) into a copy of `cokey_data`.
+#'
+#' @param cokey_data Original long-format simulation data for one cokey.
+#' @param adjusted_data Long-format adjusted values with `hzdept_r`, `simulation_number` and
+#'   property columns.
+#' @param available_properties Property columns to copy over.
+#' @return `cokey_data` with the matched property values replaced.
+#'
 #' @section Behavior:
 #' A row of `adjusted_data` updates `result_data` only when its (`hzdept_r`,
 #' `simulation_number`) key matches **exactly one** `result_data` row (zero or multiple
 #' matches are skipped, not an error) and its own value for that property is non-`NA`. When
 #' multiple `adjusted_data` rows share a key, the assignment applies them in order and the last
 #' one wins. This is done with a single vectorized key match rather than a per-row table scan.
+#' @keywords internal
 merge_adjusted_data <- function(cokey_data, adjusted_data, available_properties) {
   result_data <- cokey_data
 
@@ -4246,6 +4575,11 @@ merge_adjusted_data <- function(cokey_data, adjusted_data, available_properties)
 }
 
 # validation functions
+#' Row-Count and Missing-Value Integrity Check
+#'
+#' @return List: `n_rows_original`, `n_rows_integrated`, `rows_preserved`, `properties_processed`,
+#'   `missing_values_added` (per property, from `check_missing_values_increase()`).
+#' @noRd
 validate_data_integrity <- function(original_data, integrated_data, properties) {
   list(
     n_rows_original = nrow(original_data),
@@ -4256,6 +4590,13 @@ validate_data_integrity <- function(original_data, integrated_data, properties) 
   )
 }
 
+#' Compare Cross-Property Correlations Before and After Integration
+#'
+#' Checks up to the first three unique depths that have more than ten rows in both data sets.
+#'
+#' @return List: `depths_checked`, `correlation_differences`, `max_correlation_difference`,
+#'   `mean_correlation_difference`.
+#' @noRd
 validate_correlation_preservation_integration <- function(original_data, integrated_data, properties) {
   # correlation validation
   depths_to_check <- unique(integrated_data$hzdept_r)[1:min(3, length(unique(integrated_data$hzdept_r)))]
@@ -4300,6 +4641,13 @@ validate_correlation_preservation_integration <- function(original_data, integra
   ))
 }
 
+#' Check Mean-by-Depth Trends for Extreme Jumps and Out-of-Range Values
+#'
+#' A jump is a successive difference larger than three standard deviations of the differences; the
+#' range comes from `get_property_constraints()`.
+#'
+#' @return List: `realistic_trends` (logical), `trend_issues` (character).
+#' @noRd
 validate_depth_trends <- function(integrated_data, properties) {
   realistic_trends <- TRUE
   trend_issues <- character(0)
@@ -4354,6 +4702,14 @@ validate_depth_trends <- function(integrated_data, properties) {
   ))
 }
 
+#' Overall Integration Validation Score
+#'
+#' Mean of an integrity score (1 if rows preserved, else 0.5), a correlation score (1 minus the
+#' maximum correlation difference, or 1) and a trend score (1 or 0.7); passes at 0.8 or above.
+#'
+#' @return List: `integrity_score`, `correlation_score`, `trend_score`, `overall_score`,
+#'   `validation_passed`.
+#' @noRd
 calculate_overall_validation_score_integration <- function(validation_results) {
   integrity_score <- ifelse(validation_results$data_integrity$rows_preserved, 1.0, 0.5)
 
@@ -4377,6 +4733,10 @@ calculate_overall_validation_score_integration <- function(validation_results) {
   ))
 }
 
+#' Log the Integration Validation Summary
+#'
+#' Logging only.
+#' @noRd
 log_validation_summary <- function(validation_results, preserve_correlations) {
   log_message("INFO", "Validation Results:", category = "MultivarAdjust")
   log_message("INFO", paste("  Data integrity:", validation_results$data_integrity$rows_preserved), category = "MultivarAdjust")
@@ -4390,6 +4750,15 @@ log_validation_summary <- function(validation_results, preserve_correlations) {
 }
 
 # property constraints
+#' Range and Distribution Constraints for a Property Name
+#'
+#' Texture columns 0-100 (with the texture-sum rule), `bulk_density`/`dbovendry`/`db` 0.3-3.0, `ph`
+#' 2.5-11, `wthirdbar`/`wfifteenbar`/`water_retention_*` 0-70, `rfv` 0-95; all set
+#' `preserve_distribution`. Other properties get no range.
+#'
+#' @param property Property column name.
+#' @return List: `range`, `preserve_distribution`, `cross_property_rules`.
+#' @noRd
 get_property_constraints <- function(property) {
   # Use property validation to get realistic ranges
   constraints <- list(
@@ -4420,6 +4789,12 @@ get_property_constraints <- function(property) {
   return(constraints)
 }
 
+#' Clamp Values to a Constraint Range
+#'
+#' @param values Numeric vector.
+#' @param constraints Result of `get_property_constraints()`.
+#' @return Clamped values.
+#' @noRd
 apply_range_constraints <- function(values, constraints) {
   if (!is.null(constraints$range)) {
     values <- pmax(values, constraints$range[1])
@@ -4428,6 +4803,12 @@ apply_range_constraints <- function(values, constraints) {
   return(values)
 }
 
+#' Quantile-Map Adjusted Values onto the Original Distribution
+#'
+#' @param adjusted_values,original_values Numeric vectors.
+#' @param constraints Unused.
+#' @return Remapped values (the adjusted values on error or when either input is all `NA`).
+#' @noRd
 correct_property_distribution <- function(adjusted_values, original_values, constraints) {
   if (all(is.na(adjusted_values)) || all(is.na(original_values))) {
     return(adjusted_values)
@@ -4450,10 +4831,17 @@ correct_property_distribution <- function(adjusted_values, original_values, cons
   })
 }
 
+#' Enforce Cross-Property Constraints (Texture Sum)
+#'
+#' @param data Data frame of adjusted properties.
+#' @param properties Property columns present/processed.
+#' @return `data`, with the texture columns rescaled where applicable.
+#'
 #' @section Behavior:
 #' Rescales the texture columns so they sum to 100 where that sum is positive and non-`NA`,
 #' operating on the whole texture-column matrix at once with `rowSums()`. An `NA` texture sum
 #' skips rescaling for that row.
+#' @keywords internal
 apply_cross_property_constraints <- function(data, properties) {
   # texture sum constraint
   texture_props <- intersect(c("sand_total", "sandtotal", "clay_total", "claytotal", "silt_total", "silttotal"),
@@ -4477,6 +4865,10 @@ apply_cross_property_constraints <- function(data, properties) {
   return(data)
 }
 
+#' Per-Property Missing-Value Counts Before and After
+#'
+#' @return Named list of `original_missing`, `integrated_missing`, `increase`.
+#' @noRd
 check_missing_values_increase <- function(original_data, integrated_data, properties) {
   results <- list()
 
@@ -4501,6 +4893,17 @@ check_missing_values_increase <- function(original_data, integrated_data, proper
 }
 
 # Individual adjustments (fallback approach)
+#' Independent (Non-Correlation-Preserving) GP Adjustment
+#'
+#' Scales each property's previous depth by the clamped (`[0.1, 10]`) GP ratio, with no quantile step
+#' and no cross-property linkage. Used when `preserve_correlations = FALSE` or fewer than two
+#' properties are present.
+#'
+#' @param property_matrices Named list of depth-by-simulation matrices.
+#' @param gp_predictions Named list of per-depth GP means.
+#' @param depths Depth vector (unused).
+#' @return Named list of adjusted matrices.
+#' @keywords internal
 apply_individual_adjustments <- function(property_matrices, gp_predictions, depths) {
   adjusted_matrices <- list()
 

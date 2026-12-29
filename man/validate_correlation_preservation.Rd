@@ -20,6 +20,11 @@ validate_correlation_preservation(
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
+\value{
+Data frame with one row per depth: \code{depth_idx}, \code{depth_value}, \code{max_cor_difference}
+and \code{mean_cor_difference} (upper triangle of the absolute cross-property correlation
+difference; \code{NA} where a depth could not be evaluated).
+}
 \description{
 Validates that correlation structure is preserved after depth-trend adjustment.
 }

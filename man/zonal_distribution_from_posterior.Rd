@@ -2,7 +2,7 @@
 % Please edit documentation in R/core-fusion.R
 \name{zonal_distribution_from_posterior}
 \alias{zonal_distribution_from_posterior}
-\title{Zonal (per-mukey) Reduction of a Fused Posterior Raster - Benchmark Baseline}
+\title{Zonal (per-mukey) Reduction of a Fused Posterior Raster}
 \usage{
 zonal_distribution_from_posterior(
   posterior,
@@ -27,12 +27,11 @@ Collapses \code{run_fusion()}'s per-pixel posterior to one distribution per muke
 \code{terra::zonal()} means of its percentile layers, in the \code{low}/\code{rep}/\code{high} shape
 \code{fuse_observed_data_into_priors()}'s \code{observed_data_by_mukey} accepts. \strong{Percentile-based only -
 there is deliberately no point-estimate ("mean") path}, which would narrow the fed-back prior
-and understate uncertainty (see the design doc's Problem A redraft).
+and understate uncertainty.
 }
 \details{
-Its sole purpose is the A.6 benchmark: the mukey-collapsed comparison arm for
-\code{remarginalize_ensemble_to_posterior()}, run through the \emph{same} tabular Monte Carlo machinery
-via \code{observed_data_by_mukey}. Kept \verb{@keywords internal} until that benchmark says whether the
-cheap path is adequate for production (then promote) or not (then delete).
+It is the mukey-collapsed comparison arm for \code{remarginalize_ensemble_to_posterior()} (which
+keeps per-pixel marginals), run through the \emph{same} tabular Monte Carlo machinery via
+\code{observed_data_by_mukey}. Internal (\verb{@keywords internal}); no other package code calls it.
 }
 \keyword{internal}

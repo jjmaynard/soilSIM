@@ -23,7 +23,10 @@ apply_local_gp_adjustments(
 
 \item{min_depths}{Minimum depths required for GP fitting}
 
-\item{config}{Optional configuration list; defaults to the package validation configuration}
+\item{config}{Optional configuration list. \code{NULL} becomes \code{default_config("validation")} (no
+\code{monte_carlo} section, so the default \code{"joint_copula"} method applies). The list is passed
+through to \code{apply_gp_depth_trends()}, so \code{config$monte_carlo$vertical_correlation_method} /
+\code{vertical_correlation_gating} are honored when supplied (nested form).}
 
 \item{gp_control}{Passed through to \code{fit_local_gp_models()}/\code{fit_local_gp_model_single()}'s
 \code{gp_control} - see \code{fit_local_gp_model_single()}'s docs for why the default is much smaller
@@ -49,11 +52,11 @@ Other gp-modeling:
 \code{\link{extract_depth_length_scale}()},
 \code{\link{fit_depth_gp_models}()},
 \code{\link{fit_individual_gp_model}()},
-\code{\link{fit_local_gp_model_single}()},
 \code{\link{predict.soilSIM_gp_models}()},
 \code{\link{predict_gp_depth_trends}()},
 \code{\link{prepare_nrcs_training_data}()},
 \code{\link{select_optimal_grouping}()},
-\code{\link{validate_gp_models}()}
+\code{\link{validate_gp_models}()},
+\code{\link{validate_joint_correlation_structure}()}
 }
 \concept{gp-modeling}

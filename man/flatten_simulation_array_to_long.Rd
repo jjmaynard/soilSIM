@@ -25,3 +25,4 @@ matching the shape \code{\link[=apply_local_gp_adjustments]{apply_local_gp_adjus
 and \code{\link[=convert_to_property_matrices]{convert_to_property_matrices()}} expect (a \code{simulation_number} column
 plus one column per property, alongside the horizon metadata).
 }
+\keyword{internal}

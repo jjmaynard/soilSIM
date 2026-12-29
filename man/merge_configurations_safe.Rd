@@ -15,5 +15,7 @@ merge_configurations_safe(base_config, new_config)
 The merged configuration list.
 }
 \description{
-Safe configuration merging that handles missing base configurations
+Wraps \code{merge_configurations()} (\code{config.R}) in a \code{tryCatch}; on error the override
+configuration is returned unchanged. Used by \code{default_monte_carlo_config()}.
 }
+\keyword{internal}

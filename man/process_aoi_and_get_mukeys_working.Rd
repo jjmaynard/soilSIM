@@ -2,7 +2,7 @@
 % Please edit documentation in R/adapter-ssurgo-acquire.R
 \name{process_aoi_and_get_mukeys_working}
 \alias{process_aoi_and_get_mukeys_working}
-\title{Process AOI and Get Map Unit Keys (Working Version)}
+\title{Process AOI and Get Map Unit Keys}
 \usage{
 process_aoi_and_get_mukeys_working(
   aoi_wkt,
@@ -21,8 +21,11 @@ its own \code{soilDB::mukey.wcs()} call entirely and derives \code{mu}/\code{muk
 it. \code{NULL} (default): this function makes its own \code{soilDB::mukey.wcs()} call.}
 }
 \value{
-List with processed AOI, map units, and mukey list
+List with \code{aoi} (bounding-box polygon, EPSG:5070), \code{mu} (\code{terra::SpatRaster} of
+mukeys) and \code{mukey_list} (unique non-NA mukeys).
 }
 \description{
-Handles spatial processing exactly as in working code
+Converts the WKT AOI (EPSG:4326) to a terra vector, projects it to EPSG:5070 and collapses it
+to its bounding-box polygon, then obtains the gridded gSSURGO mukey coverage (via
+\code{soilDB::mukey.wcs()} unless \code{mukey_raster} is supplied) and its unique non-NA mukeys.
 }

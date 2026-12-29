@@ -7,7 +7,7 @@
 download_ssurgo_tabular(
   aoi_wkt,
   properties = c("sandtotal", "claytotal", "silttotal", "dbovendry", "ph1to1h2o", "cec7",
-    "om", "wthirdbar", "wfifteenbar", "caco3", "ec", "ecec", "gypsum", "sar"),
+    "om", "wthirdbar", "wfifteenbar", "caco3", "ec", "ecec", "gypsum", "sar", "rfv"),
   include_restrictions = TRUE,
   cache_dir = NULL,
   force_download = FALSE,
@@ -21,8 +21,10 @@ download_ssurgo_tabular(
 
 \item{properties}{Character vector. Soil properties to download.
 Default: c("sandtotal", "claytotal", "silttotal", "dbovendry", "ph1to1h2o", "cec7", "om",
-"wthirdbar", "wfifteenbar", "caco3", "ec", "ecec", "gypsum", "sar"). Each needs a matching
-row in \code{build_ssurgo_property_lookup()} to reach the SQL query.}
+"wthirdbar", "wfifteenbar", "caco3", "ec", "ecec", "gypsum", "sar", "rfv"). Each needs a
+matching row in \code{build_ssurgo_property_lookup()} to reach the SQL query. "rfv" (rock
+fragment volume) is the one entry backed by the one-to-many \code{chfrags} child table rather
+than a plain \code{chorizon} column - see \code{aggregate_rock_fragment_volume_working()}.}
 
 \item{include_restrictions}{Logical. Whether to include horizon restriction data for
 unsuitable horizon detection (default: TRUE)}
@@ -60,9 +62,25 @@ none. Always empty for a cache hit (see Component recovery section below).
 }
 }
 \description{
-Version of the proven download_ssurgo_tabular function with additional
-caching, validation, and reporting capabilities while maintaining compatibility
-with existing soil property simulation workflows.
+Master SSURGO tabular download: resolves an area of interest to map unit keys, runs one
+Soil Data Access (SDA) query for component, horizon, rock-fragment (\code{chfrags}) and
+(optionally) restriction/texture rows, aggregates rock-fragment volume to one value per
+horizon, flags restrictive/organic/unsuitable horizons, recovers components that have no
+horizon rows, validates the result, and optionally caches it on disk. Internal (not
+exported); call it as \code{soilSIM:::download_ssurgo_tabular()}. The AOI polygon is replaced by
+its bounding box (EPSG:5070) before the mukey lookup.
+}
+\details{
+Property names in \code{properties} are matched exactly (no synonyms) against
+\code{build_ssurgo_property_lookup()}; names without a lookup row are silently left out of the SQL
+query. Rock-fragment volume (\code{"rfv"}) is fetched from \code{chfrags} (\code{fragvol_l/r/h} aliased to
+\code{rfv_l/r/h}) and summed per horizon by \code{aggregate_rock_fragment_volume_working()}; a horizon
+with no \code{chfrags} rows gets an explicit \code{rfv_l = rfv_r = rfv_h = 0}. The \code{unsuitable_horizon}
+column written here comes from \code{is_unsuitable()} with its default \code{exclude_organic = FALSE}
+(organic horizons are flagged unsuitable); the infilling stage recomputes it with
+\code{exclude_organic = TRUE}. Cache files are \code{.rds} files named from digests of the AOI WKT, the
+sorted \code{properties} and the \code{include_restrictions} flag, and are ignored once older than 30
+days.
 }
 \section{Component recovery (on by default)}{
 
@@ -75,18 +93,17 @@ searches this same AOI's own fetched data for other cokeys sharing the missing c
 \code{synthesize_component_horizons_from_siblings()}'s docs for the exact averaging rule. Synthesized
 rows are tagged \code{component_synthesized = TRUE} and \code{infill_method = "component_aoi_average"} in
 \code{ssurgo_data} for traceability. A component with no AOI sibling to recover from is left out of
-\code{ssurgo_data} (same as before this feature existed) but reported in
-\code{components_missing_horizons} instead of vanishing with zero trace.
+\code{ssurgo_data} but reported in \code{components_missing_horizons} instead of vanishing with zero
+trace.
 }
 
-\section{Cache invalidation}{
+\section{Cache behavior}{
 
-A cache entry (\code{cache_dir}) written before this feature shipped, or before it was extended,
-predates component recovery entirely - \code{ssurgo_data} in that cached entry won't contain any
-synthesized rows, and a cache hit always returns empty \code{components_missing_horizons}/
-\code{components_recovered} placeholders regardless of what a fresh download would find (only counts,
-not the full data frames, are persisted via \code{metadata}). Clear the cache to pick up recovered
-components.
+A cache hit returns the cached \code{ssurgo_data} exactly as it was written, and always returns empty
+\code{components_missing_horizons}/\code{components_recovered} placeholders (the full data frames are not
+persisted). A cache file contains only what the download that wrote it produced, so an entry
+written by an older version has no synthesized components or rock-fragment values. Use
+\code{force_download = TRUE} or clear \code{cache_dir} to refresh it.
 }
 
 \keyword{internal}

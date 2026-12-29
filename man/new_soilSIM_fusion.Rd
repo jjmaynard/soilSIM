@@ -13,5 +13,8 @@ new_soilSIM_fusion(x)
 An object of class \code{soilSIM_fusion}.
 }
 \description{
-Wraps the list returned by \code{\link[=run_fusion]{run_fusion()}} / \code{\link[=run_fusion_group]{run_fusion_group()}}.
+Wraps the per-property result list returned by the raster-fusion orchestrator \code{run_fusion()}
+(an internal function; elements include \code{prior} and \code{likelihood}, each \code{list(values =, probs =)} of rasters, and \code{posterior}, plus \code{dist}, \code{route}, \code{n_fallback_cells}). Adds a
+\code{plot()} method that draws the prior, likelihood and posterior rasters with
+\code{terra::plot()}; \code{print()} uses the generic \code{soilSIM_result} method.
 }

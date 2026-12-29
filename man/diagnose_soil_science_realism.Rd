@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_soil_science_realism}
 \alias{diagnose_soil_science_realism}
-\title{Validate Soil Science Realism}
+\title{Diagnose Soil Science Realism}
 \usage{
 diagnose_soil_science_realism(
   simulation_data,
@@ -12,18 +12,23 @@ diagnose_soil_science_realism(
 )
 }
 \arguments{
-\item{simulation_data}{Final simulation data}
+\item{simulation_data}{Final simulation data.}
 
-\item{original_data}{Original SSURGO data for comparison}
+\item{original_data}{Original SSURGO data for comparison (depth-trend check).}
 
-\item{config}{Soil science validation configuration}
+\item{config}{Soil science configuration; \code{NULL} uses \code{default_config("soil_science")} (the full default
+configuration). Optional keys: \code{data_quality_thresholds}, \code{constraint_criteria}, \code{horizon_criteria},
+\code{relationship_criteria}, \code{depth_trend_criteria}.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Soil science validation results
+List with \code{property_constraints}, \code{horizon_characteristics}, \code{pedological_relationships},
+\code{depth_trend_realism}, \code{data_quality}.
 }
 \description{
-Validate Soil Science Realism
+Runs four guarded checks on the final simulated data: property range/cross-property constraints,
+surface vs. subsurface horizon characteristics, pedological relationships and depth trends versus the
+original data.
 }
 \keyword{internal}

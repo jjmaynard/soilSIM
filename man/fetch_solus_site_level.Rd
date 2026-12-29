@@ -2,7 +2,7 @@
 % Please edit documentation in R/adapter-solus.R
 \name{fetch_solus_site_level}
 \alias{fetch_solus_site_level}
-\title{Fetch SOLUS100 Rasters for a Site-Level (Depth-Independent) Variable (S2)}
+\title{Fetch SOLUS100 Rasters for a Site-Level (Depth-Independent) Variable}
 \usage{
 fetch_solus_site_level(
   aoi_vect,
@@ -26,9 +26,9 @@ output type not requested, or not returned by \code{fetchSOLUS()}).
 \description{
 Some \code{soilDB::fetchSOLUS()} variables are \strong{site-level} - a single prediction per pixel with no
 depth dependence (e.g. \code{anylithicdpt}/\code{resdept}, depth to bedrock/restriction) - requested via
-the special \code{depth_slices = "all"} value rather than a numeric depth. Confirmed live during the
-S1 spike (2026-09-04): the returned layer is named \code{paste0(variable, "_all_cm_", suffix)},
-exactly one layer per output type, so unlike \code{fetch_solus_low_pred_high()} there is no
+the special \code{depth_slices = "all"} value rather than a numeric depth. The returned layer is
+named \code{paste0(variable, "_all_cm_", suffix)}, exactly one layer per output type, so unlike
+\code{fetch_solus_low_pred_high()} there is no
 depth-window weighting to do - deliberately \strong{not} built on \code{solus_depth_window_weights()},
 which only makes sense for numeric depth slices.
 }

@@ -15,7 +15,19 @@ log_message(level, message, category = NULL, details = NULL)
 
 \item{details}{Additional details (optional)}
 }
+\value{
+\code{NULL}, invisibly.
+}
 \description{
-Comprehensive logging function with multiple levels and outputs.
+Level-filtered logging to the console and, optionally, a rotating log file. Messages below the
+configured level are dropped, as are messages with an unrecognized level. \code{"WARN"} and
+\code{"ERROR"} lines go to \code{stderr()}, the others to standard output. The line format is
+\verb{[timestamp] [LEVEL] message [category] - details}.
+}
+\details{
+The configuration is read from the option \code{soil_workflow_log_config} (see \code{\link[=setup_logging]{setup_logging()}}).
+When it is unset, the ambient level is \code{"WARN"}, so the package is quiet by default; \code{INFO}
+and \code{DEBUG} narration is opt-in through a function's own \code{verbose} argument (see
+\code{\link[=set_verbose_logging]{set_verbose_logging()}}) or an explicit \code{\link[=setup_logging]{setup_logging()}} call.
 }
 \keyword{internal}

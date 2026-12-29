@@ -21,6 +21,17 @@ fuse_lognormal_adaptive(
 )
 }
 \arguments{
+\item{prior_value_rasters, lik_value_rasters}{Lists of percentile-value SpatRasters.}
+
+\item{prior_probs, lik_probs}{Probability vectors matching each side's value-raster list (already
+aligned to one shared vector by \code{fuse_property_adaptive()}).}
+
+\item{ncell}{AOI cell count (\code{terra::ncell()} of the first prior layer).}
+
+\item{threshold_cells}{AOI cell count at or below which the small-AOI general branch runs.}
+
+\item{n_samples, grid_resolution, verbose}{Small-AOI branch only; passed to \code{fuse_adaptive()}.}
+
 \item{posterior_probs}{Numeric probabilities (0-1) at which to report posterior percentiles.
 \code{NULL} (default) resolves to \link{FUSE_POSTERIOR_DEFAULT_PROBS}. Small-AOI branch: forwarded to
 \code{fuse_adaptive()}'s general route unchanged (see that function's docs). Large-AOI closed-form
@@ -30,14 +41,22 @@ lognormal family than deriving percentiles from the raw-space Normal-moment appr
 (\code{posterior$mu}/\code{sigma}) would be.}
 
 \item{mukey_raster, mukey_draws}{Optional raw-draws inputs (see \code{fuse_adaptive()}'s docs). Small-AOI
-branch: forwarded to \code{fuse_adaptive()}'s general route unchanged. Large-AOI closed-form branch
-Raw-draws inputs: each mukey's real draws are fit
+branch: forwarded to \code{fuse_adaptive()}'s general route unchanged. Large-AOI closed-form branch:
+each mukey's real draws are fit
 directly in log-space (\code{mukey_draws_closed_form_fit_raster(..., family = "lognormal")}) and
 merged over the percentile-triplet-derived log-space fit wherever a mukey has draws coverage -
 the same merge pattern used for normal/beta/gamma on the closed-form route.}
 }
+\value{
+\code{list(posterior = , route = , route_detail = NULL, n_fallback_cells = 0)}. \code{route} is
+\code{"closed_form_lognormal"} on the large-AOI branch, or \code{fuse_adaptive()}'s route name
+(\code{"bayesian_update_general"}) on the small-AOI branch. \code{posterior} is \code{list(mu, sigma, percentiles)} in raw space.
+}
 \description{
-Lognormal adapter for \code{fuse_property_adaptive()}: size-adaptive general/closed-form route on
-log-transformed values.
+Small AOI (\code{ncell <= threshold_cells}): \code{fuse_adaptive(family = "normal", threshold_cells = Inf)}
+on the raw values (the general KDE route makes no distributional assumption, so it needs no
+log-space detour). Large AOI: both sides are fit Normal, moved to log space with
+\code{convert_normal_to_lognormal()}, fused with \code{fuse_normal_normal()}, and moment-matched back with
+\code{convert_lognormal_to_normal()}.
 }
 \keyword{internal}

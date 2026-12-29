@@ -20,9 +20,9 @@ arguments are plain numerics or \code{terra::SpatRaster}s.
 Family status:
 \itemize{
 \item \code{fit_normal_raster()} / \code{quantile_normal_raster()} - EXACT.
-\item \code{quantile_linear_cdf_raster()} - EXACT (nonparametric fallback target).
-\item \code{fit_beta_mom_raster()} - method-of-moments Beta fit, APPROXIMATE
-relative to MLE, used only as the Newton-Raphson seed below.
+\item \code{quantile_linear_cdf_raster()} (internal) - EXACT (nonparametric fallback target).
+\item \code{fit_beta_mom_raster()} / \code{quantile_beta_mom_raster()} - method-of-moments
+Beta fit, APPROXIMATE relative to MLE, used only as the Newton-Raphson seed below.
 \item \code{fit_beta_mle_newton_raster()} / \code{quantile_beta_mle_newton_raster()} -
 vectorized Newton-Raphson Beta MLE, validated against
 \code{fitdistrplus::fitdist()} (~1e-3 to 1e-5).
@@ -31,8 +31,13 @@ vectorized Newton-Raphson Beta MLE, validated against
 exact linear-solve metalog reformulation (matches \code{rmetalog::metalog()}
 to ~1e-12 when its own fit is feasible), with a fallback to \code{linear_cdf}
 for the cells where it isn't.
+\item \code{raster_digamma()} / \code{raster_trigamma()} (internal) - \code{terra::app()} wrappers used by the
+Newton-Raphson Beta fit.
 }
 
 \code{spline} is not provided as a raster family: its accuracy relative to R's
 \code{splinefun(method = "monoH.FC")} is not confirmed bit-exact.
+
+The fusion routes in \code{R/core-fusion.R} (\code{fuse_closed_form()}, \code{fuse_metalog_adapter()},
+\code{align_percentile_probs()}, ...) are the only in-package callers.
 }

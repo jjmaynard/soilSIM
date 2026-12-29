@@ -15,9 +15,9 @@
 #'
 #'   Family status:
 #'   - `fit_normal_raster()` / `quantile_normal_raster()` - EXACT.
-#'   - `quantile_linear_cdf_raster()` - EXACT (nonparametric fallback target).
-#'   - `fit_beta_mom_raster()` - method-of-moments Beta fit, APPROXIMATE
-#'     relative to MLE, used only as the Newton-Raphson seed below.
+#'   - `quantile_linear_cdf_raster()` (internal) - EXACT (nonparametric fallback target).
+#'   - `fit_beta_mom_raster()` / `quantile_beta_mom_raster()` - method-of-moments
+#'     Beta fit, APPROXIMATE relative to MLE, used only as the Newton-Raphson seed below.
 #'   - `fit_beta_mle_newton_raster()` / `quantile_beta_mle_newton_raster()` -
 #'     vectorized Newton-Raphson Beta MLE, validated against
 #'     `fitdistrplus::fitdist()` (~1e-3 to 1e-5).
@@ -26,9 +26,14 @@
 #'     exact linear-solve metalog reformulation (matches `rmetalog::metalog()`
 #'     to ~1e-12 when its own fit is feasible), with a fallback to `linear_cdf`
 #'     for the cells where it isn't.
+#'   - `raster_digamma()` / `raster_trigamma()` (internal) - `terra::app()` wrappers used by the
+#'     Newton-Raphson Beta fit.
 #'
 #'   `spline` is not provided as a raster family: its accuracy relative to R's
 #'   `splinefun(method = "monoH.FC")` is not confirmed bit-exact.
+#'
+#'   The fusion routes in `R/core-fusion.R` (`fuse_closed_form()`, `fuse_metalog_adapter()`,
+#'   `align_percentile_probs()`, ...) are the only in-package callers.
 #' @name distribution_fitting_raster
 NULL
 
@@ -36,12 +41,16 @@ NULL
 # EXACT: normal (raster arithmetic)
 # ---------------------------------------------------------------------------
 
-#' Fit a Normal distribution's mu/sigma rasters from three percentile-value
-#' rasters, then evaluate at a fixed target quantile `q` - pure raster
-#' arithmetic throughout.
+#' Fit a Normal Distribution to Percentile Rasters
+#'
+#' Fits a Normal distribution's `mu`/`sigma` rasters from three percentile-value
+#' rasters (low/median/high), then (via `quantile_normal_raster()`) evaluates the fit at a fixed
+#' target quantile `q` - pure raster arithmetic throughout. `mu` is the median raster and
+#' `sigma = (p_hi_r - p_lo_r) / (qnorm(p_hi) - qnorm(p_lo))`.
 #' @param p_lo_r,p50_r,p_hi_r SpatRasters for the low/median/high percentile values.
 #' @param p_lo,p_hi The probabilities `p_lo_r`/`p_hi_r` represent (e.g. 0.025/0.975).
-#' @return list(mu = SpatRaster, sigma = SpatRaster)
+#' @return `fit_normal_raster()`: `list(mu = SpatRaster, sigma = SpatRaster)`.
+#'   `quantile_normal_raster()`: a `SpatRaster` of `mu + sigma * qnorm(q)`.
 #' @family raster-fusion
 #' @export
 fit_normal_raster <- function(p_lo_r, p50_r, p_hi_r, p_lo, p_hi) {
@@ -60,14 +69,18 @@ quantile_normal_raster <- function(fit, q) {
 # EXACT: linear_cdf (fixed-breakpoint interpolation weight, pure raster arithmetic)
 # ---------------------------------------------------------------------------
 
-#' Evaluate the piecewise-linear inverse-CDF at a fixed quantile `q` across a
+#' Piecewise-Linear Inverse CDF at a Fixed Quantile (Raster)
+#'
+#' Evaluates the piecewise-linear inverse-CDF at a fixed quantile `q` across a
 #' raster. Because the percentile breakpoints (`probs`) are the same at
 #' every cell, only the two value-rasters bracketing `q` and a single scalar
 #' interpolation weight are needed - no per-cell branching required since
 #' the bracket is resolved once, outside the raster arithmetic.
 #' @param value_rasters List of SpatRasters, sorted the same way as `probs`.
 #' @param probs Numeric probabilities matching `value_rasters`' order.
-#' @param q Target quantile probability.
+#' @param q Target quantile probability; must satisfy `min(probs) <= q <= max(probs)`
+#'   (`stopifnot`).
+#' @return A single `SpatRaster` of interpolated values.
 #' @keywords internal
 quantile_linear_cdf_raster <- function(value_rasters, probs, q) {
   stopifnot(q >= min(probs), q <= max(probs))
@@ -82,9 +95,16 @@ quantile_linear_cdf_raster <- function(value_rasters, probs, q) {
 # APPROXIMATE (method-of-moments): beta - used as the Newton-Raphson seed
 # ---------------------------------------------------------------------------
 
+#' Method-of-Moments Beta Fit (Raster)
+#'
 #' Method-of-moments Beta fit: alpha/beta rasters are pure arithmetic on
-#' mean/variance rasters.
+#' mean/variance rasters (`common = m (1 - m) / v - 1`, `alpha = m * common`,
+#' `beta = (1 - m) * common`). APPROXIMATE relative to MLE; used as the seed of
+#' `fit_beta_mle_newton_raster()`.
 #' @param mean_r,var_r SpatRasters of the rescaled-to-unit-interval mean/variance.
+#' @return `fit_beta_mom_raster()`: `list(alpha = SpatRaster, beta = SpatRaster)`.
+#'   `quantile_beta_mom_raster()`: a `SpatRaster` of `qbeta(q, alpha, beta)` values (via
+#'   `terra::lapp()`), in the same unit-interval space as the fit.
 #' @family raster-fusion
 #' @export
 fit_beta_mom_raster <- function(mean_r, var_r) {
@@ -104,30 +124,44 @@ quantile_beta_mom_raster <- function(fit, q) {
 # Vectorized Newton-Raphson Beta MLE
 # ---------------------------------------------------------------------------
 
+#' Raster digamma/trigamma
+#'
+#' `terra::app()` wrappers around base R's `digamma()`/`trigamma()`, used by the
+#' vectorized Newton-Raphson Beta MLE (`fit_beta_mle_newton_raster()`).
 #' `fitdistrplus::fitdist()`'s generic `optim()`-based MLE has no vectorized
-#' form. The Beta log-likelihood's score/Hessian equations have a known
+#' form; the Beta log-likelihood's score/Hessian equations have a known
 #' closed form in terms of `digamma()`/`trigamma()` (both vectorized base-R
 #' functions), so a fixed-iteration-count Newton-Raphson solver updates ALL
 #' cells' `(alpha, beta)` estimates simultaneously per iteration.
+#' @param r A `SpatRaster`.
+#' @return A `SpatRaster` of `digamma(r)` / `trigamma(r)`.
 #' @keywords internal
 raster_digamma <- function(r) terra::app(r, fun = digamma)
+#' @rdname raster_digamma
 #' @keywords internal
 raster_trigamma <- function(r) terra::app(r, fun = trigamma)
 
-#' Fit a Beta distribution's (alpha, beta) rasters via vectorized
-#' Newton-Raphson MLE.
+#' Vectorized Newton-Raphson Beta MLE (Raster)
+#'
+#' Fits a Beta distribution's (alpha, beta) rasters via vectorized
+#' Newton-Raphson MLE. Each percentile-value raster is rescaled to `[0, 1]`
+#' within `bounds` and treated as one equally-weighted observation; the
+#' method-of-moments fit (floored at 0.1) seeds `n_iter` fixed Newton-Raphson
+#' steps whose updates are floored at 0.01.
 #'
 #' If a percentile value lands exactly on `bounds` (rescaled x = 0 or 1
 #' exactly), `log(x)`/`log(1-x)` in the score equations would be `-Inf`,
 #' degenerating the fit to the clamp floor for every cell uniformly -
 #' unlikely with real empirical percentiles but a real risk for synthetic or
-#' explicitly bound-recorded data. Clamped away from the exact boundary by a
+#' explicitly bound-recorded data. Values are clamped away from the exact boundary by a
 #' tiny epsilon - a no-op for realistic input.
 #' @param value_rasters List of percentile-value SpatRasters (any count >= 3).
 #' @param bounds c(lower, upper) physical bounds.
 #' @param n_iter Fixed Newton-Raphson iteration count (validated sufficient at 15).
 #' @param eps Clamp epsilon away from the exact 0/1 boundary.
-#' @return list(alpha = SpatRaster, beta = SpatRaster)
+#' @return `fit_beta_mle_newton_raster()`: `list(alpha = SpatRaster, beta = SpatRaster)`
+#'   in the `bounds`-rescaled `[0, 1]` space. `quantile_beta_mle_newton_raster()`: a `SpatRaster`
+#'   of `qbeta(q, alpha, beta)` in that same rescaled space (callers rescale back to physical units).
 #' @family raster-fusion
 #' @export
 fit_beta_mle_newton_raster <- function(value_rasters, bounds, n_iter = 15, eps = 1e-6) {
@@ -173,7 +207,9 @@ quantile_beta_mle_newton_raster <- function(fit, q) {
 # EXACT (when feasible): metalog, linear-solve reformulation
 # ---------------------------------------------------------------------------
 
-#' Fit a metalog distribution via linear solve, vectorized as raster arithmetic.
+#' Metalog Fit via Linear Solve (Raster)
+#'
+#' Fits a metalog distribution via linear solve, vectorized as raster arithmetic.
 #'
 #' For a standard percentile setup where the number of interior percentiles
 #' (excluding p=0/p=1, where logit is undefined) equals the number of
@@ -189,12 +225,15 @@ quantile_beta_mle_newton_raster <- function(fit, q) {
 #' non-negative); `rmetalog` also has an LP-based feasibility-correction
 #' fallback for when it isn't - not reproduced here. Use
 #' `check_metalog_feasibility_raster()` + `quantile_metalog_linear_with_fallback_raster()`
-#' below rather than trusting this fit unconditionally.
+#' rather than trusting this fit unconditionally.
 #' @param value_rasters List of INTERIOR percentile-value rasters (excluding
 #'   p=0/p=1 if present).
 #' @param probs Matching interior probabilities.
 #' @param bounds `c(lower, upper)`; required unless `boundedness = "u"`.
 #' @param boundedness One of `"u"`/`"sl"`/`"su"`/`"b"` - see `metalog_to_z()`.
+#' @return `fit_metalog_linear_raster()`: `list(a = <list of coefficient SpatRasters>,
+#'   term = <number of metalog terms>)`. `quantile_metalog_linear_raster()`: a `SpatRaster` of the
+#'   metalog quantile at `q`.
 #' @family raster-fusion
 #' @export
 fit_metalog_linear_raster <- function(value_rasters, probs, bounds, boundedness) {
@@ -218,6 +257,8 @@ quantile_metalog_linear_raster <- function(fit, q, bounds, boundedness) {
   metalog_from_z(z_q, bounds, boundedness)
 }
 
+#' Metalog Feasibility Check (Raster)
+#'
 #' Vectorized feasibility check: a valid metalog quantile function must be
 #' monotonically increasing in y (equivalent to its density staying
 #' non-negative everywhere). Probes `quantile_metalog_linear_raster()` at a
@@ -228,6 +269,7 @@ quantile_metalog_linear_raster <- function(fit, q, bounds, boundedness) {
 #' @param fit Output of `fit_metalog_linear_raster()`.
 #' @param bounds,boundedness Same as `fit_metalog_linear_raster()`'s arguments for this `fit`.
 #' @param y_grid Probability grid to probe.
+#' @return A logical `SpatRaster`, `TRUE` where the fitted metalog is infeasible.
 #' @family raster-fusion
 #' @export
 check_metalog_feasibility_raster <- function(fit, bounds, boundedness, y_grid = seq(0.02, 0.98, by = 0.02)) {
@@ -241,13 +283,17 @@ check_metalog_feasibility_raster <- function(fit, bounds, boundedness, y_grid = 
   is_infeasible
 }
 
+#' Metalog Quantile with Linear-CDF Fallback (Raster)
+#'
 #' Metalog quantile with automatic fallback to `linear_cdf` for infeasible
 #' cells - zero effect on feasible cells, exact
 #' `linear_cdf` match on infeasible ones.
 #'
 #' Feasibility is computed ONCE per fit (via `check_metalog_feasibility_raster()`)
 #' and passed in rather than recomputed per call, since it depends only on
-#' the fitted coefficients, not on which quantile `q` is being evaluated.
+#' the fitted coefficients, not on which quantile `q` is being evaluated. Not called by the
+#' package's own fusion routes (`fuse_metalog_adapter()` uses moment-matched Normal-equivalents
+#' instead); provided as a building block.
 #'
 #' @param fit Output of `fit_metalog_linear_raster()` (fit on INTERIOR percentiles).
 #' @param infeasible_r Output of `check_metalog_feasibility_raster()` for this same `fit`.

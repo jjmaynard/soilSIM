@@ -2,7 +2,7 @@
 % Please edit documentation in R/adapter-ssurgo-process.R
 \name{process_ssurgo_horizons}
 \alias{process_ssurgo_horizons}
-\title{Process Horizon Data (Working Compatible)}
+\title{Process Horizon Data}
 \usage{
 process_ssurgo_horizons(
   raw_data,
@@ -33,10 +33,18 @@ process_ssurgo_horizons(
 \item{verbose}{Logical; provide progress messages}
 }
 \value{
-List with processed horizon data and processing statistics
+List with \code{processed_data} (cleaned horizon data frame) and \code{processing_stats}
+(\code{initial_rows}, \code{unsuitable_horizons}, \code{cleaning_reports}, \code{removed_invalid}, \code{final_rows},
+\code{rows_retained}, \code{unique_cokeys}, \code{depth_range}, \code{avg_horizon_thickness},
+\code{property_completeness}).
 }
 \description{
-Process Horizon Data (Working Compatible)
+Horizon-level cleaning pipeline used by \code{\link[=process_ssurgo_data]{process_ssurgo_data()}}. Steps run in a fixed order
+(each one optional): standardize column names (\code{standardize_property_names()}), flag
+unsuitable horizons (\code{\link[=is_unsuitable]{is_unsuitable()}}), clean each known soil-property column with
+\code{\link[=clean_property_data]{clean_property_data()}} (\code{outlier_policy = "soil_aware"}), drop invalid horizon records
+(missing/inconsistent depths, missing \code{cokey}, depths beyond \code{max_depth}), and add derived
+columns (\code{hzthk_r}, \code{hz_midpoint}, \code{awc_r}).
 }
 \seealso{
 Other ssurgo-adapter: 

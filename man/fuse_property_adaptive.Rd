@@ -47,10 +47,16 @@ for \code{dist = "metalog"} still works.}
 \code{list(posterior=, route=, route_detail=, n_fallback_cells=, dist=, dist_source=, skew_proxy=)}.
 }
 \description{
-The raster-native counterpart of \code{core-fusion.R}'s \code{fuse_property()},
-and this toolkit's top-level entry point for non-compositional properties
-(see \code{fuse_texture_group()} for the compositional/texture case) - the
-raster analogue of \code{run_fusion()} minus the SSURGO/SOLUS
-fetch-and-cache wrapper (see this file's \verb{@section Deliberately out of scope:} above).
+The raster-native counterpart of the scalar \code{fuse_property()} (which forwards here for a
+\code{\link[=new_percentile_rasters]{new_percentile_rasters()}} input), and this toolkit's top-level fusion entry point for
+non-compositional properties (see \code{fuse_texture_group()} for the compositional/texture case).
+It is \code{run_fusion()} minus the SSURGO/SOLUS fetch-and-cache wrapper. Internal: call it as
+\code{soilSIM:::fuse_property_adaptive()}, or through \code{fuse_property()}.
+}
+\details{
+Steps: \code{align_percentile_probs()} reconciles the two sides' probability vectors,
+\code{resolve_property_dist()} resolves \code{dist = "auto"}, then the family dispatches to
+\code{fuse_adaptive()} (\code{"normal"}/\code{"beta"}/\code{"gamma"}), \code{fuse_lognormal_adaptive()} (\code{"lognormal"}),
+or \code{fuse_metalog_adapter()} (\code{"metalog"}); any other \code{dist} is an error.
 }
 \keyword{internal}

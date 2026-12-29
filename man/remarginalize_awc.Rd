@@ -41,7 +41,7 @@ numerically identical to \code{tile_rows = NULL}. \code{NULL} (default) / \verb{
 \item{restriction_depth}{Optional single-layer \code{terra::SpatRaster} of restriction depth in cm -
 typically \code{fetch_solus_restriction_depth(aoi_vect)},
 already right-censoring-guarded (cells with no detected restriction are \code{Inf}, never
-\code{SOLUS_RESTRICTION_CENSOR_CM} itself). \code{NULL} (default) preserves today's behavior exactly -
+\code{SOLUS_RESTRICTION_CENSOR_CM} itself). \code{NULL} (default) applies no truncation -
 every window contributes its full nominal thickness, regardless of bedrock. When supplied,
 resampled once (bilinear - a continuous depth value, not a category) onto the working grid,
 and each window's contribution is scaled by its \strong{effective} thickness
@@ -67,7 +67,7 @@ per (pixel, realization).
 \section{Method}{
 
 \itemize{
-\item \strong{\code{"saxton_rawls"}} (default): \verb{SOLUS100 publishes no water-retention variable}, so \code{wr_3b}/
+\item \strong{\code{"saxton_rawls"}} (default): SOLUS100 publishes no water-retention variable, so \code{wr_3b}/
 \code{wr_15b} can never be fused directly. Instead the fusable
 \code{sand_total}/\code{silt_total}/\code{clay_total}/\code{db} (plus optional \code{soc}, \code{rfv}) are re-marginalized
 to their per-pixel fused posteriors, then \code{saxton_rawls_raster()} derives field capacity /
@@ -106,6 +106,8 @@ bridge" for the full treatment.
 \code{fetch_solus_restriction_depth()}
 
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

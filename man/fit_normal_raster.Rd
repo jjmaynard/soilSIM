@@ -3,9 +3,7 @@
 \name{fit_normal_raster}
 \alias{fit_normal_raster}
 \alias{quantile_normal_raster}
-\title{Fit a Normal distribution's mu/sigma rasters from three percentile-value
-rasters, then evaluate at a fixed target quantile \code{q} - pure raster
-arithmetic throughout.}
+\title{Fit a Normal Distribution to Percentile Rasters}
 \usage{
 fit_normal_raster(p_lo_r, p50_r, p_hi_r, p_lo, p_hi)
 
@@ -21,15 +19,19 @@ quantile_normal_raster(fit, q)
 \item{q}{Target quantile probability.}
 }
 \value{
-list(mu = SpatRaster, sigma = SpatRaster)
+\code{fit_normal_raster()}: \code{list(mu = SpatRaster, sigma = SpatRaster)}.
+\code{quantile_normal_raster()}: a \code{SpatRaster} of \code{mu + sigma * qnorm(q)}.
 }
 \description{
-Fit a Normal distribution's mu/sigma rasters from three percentile-value
-rasters, then evaluate at a fixed target quantile \code{q} - pure raster
-arithmetic throughout.
+Fits a Normal distribution's \code{mu}/\code{sigma} rasters from three percentile-value
+rasters (low/median/high), then (via \code{quantile_normal_raster()}) evaluates the fit at a fixed
+target quantile \code{q} - pure raster arithmetic throughout. \code{mu} is the median raster and
+\code{sigma = (p_hi_r - p_lo_r) / (qnorm(p_hi) - qnorm(p_lo))}.
 }
 \seealso{
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},
@@ -57,6 +59,8 @@ Other raster-fusion:
 \code{\link{wrap_nested_rasters}()}
 
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

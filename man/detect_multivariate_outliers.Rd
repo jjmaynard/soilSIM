@@ -11,7 +11,7 @@ detect_multivariate_outliers(data, properties, config)
 
 \item{properties}{Character vector of column names to include.}
 
-\item{config}{List, optionally with \code{mahalanobis_alpha} (default 0.975,
+\item{config}{List, flat or nested, optionally with \code{mahalanobis_alpha} (default 0.975,
 i.e. flag the outer 2.5\% via a chi-squared cutoff).}
 }
 \value{
@@ -19,7 +19,8 @@ List with \code{outliers} (logical vector, \code{NA} for incomplete rows),
 \code{n_outliers}, \code{method}, \code{threshold}.
 }
 \description{
-Real Mahalanobis-distance-based multivariate outlier detection across
-\code{properties}, guarding a non-positive-definite covariance matrix with
-\code{\link[Matrix:nearPD]{Matrix::nearPD()}} (already an Import, no new dependency).
+Mahalanobis-distance outlier detection across \code{properties} on complete rows, guarding a
+non-positive-definite covariance matrix with \code{\link[Matrix:nearPD]{Matrix::nearPD()}}. The cutoff is the chi-squared
+quantile at \code{mahalanobis_alpha}.
 }
+\keyword{internal}

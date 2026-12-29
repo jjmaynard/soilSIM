@@ -11,7 +11,10 @@ These functions let \code{core-montecarlo.R}'s correlation-structure estimation
 optionally fall back to this reference data (via
 \code{config$monte_carlo$correlation_fallback = "kssl_global"}) instead of a
 plain identity matrix when there isn't enough SSURGO data to estimate
-correlations empirically. The underlying matrices are stored internally
+correlations empirically, and supply the per-genhz matrices that
+\code{simulate_ssurgo_mapunit_draws()} uses for its per-cokey correlated draws.
+\code{classify_genhz()} (exported) maps SSURGO horizon names to the genhz keys.
+The underlying matrices are stored internally
 as package sysdata (see \code{data-raw/build_kssl_reference_correlations.R})
 \itemize{
 \item not exported/documented as a public dataset, since they're

@@ -13,16 +13,17 @@
 
 \item{default}{Fallback when the key is absent in both locations.}
 }
+\value{
+The resolved value.
+}
 \description{
-\code{default_statistics_config()} nests every statistical parameter under
-\code{config$statistical_analysis$...}, but the enhanced-chain functions
-(\code{analyze_property_distributions()}, \code{detect_comprehensive_outliers()},
-\code{run_comprehensive_correlation_analysis()}) were written reading them flat off \code{config$...} with
-no fallback - under the package's own documented default usage
-(\code{analyze_soil_statistics(horizon_data)}, no \code{analysis_config}) that made
-\code{config$minimum_observations} \code{NULL} and hard-errored the enhanced chain. This mirrors
-\code{analyze_soil_statistics()}'s own \verb{config$statistical_analysis$X \%||\% config$X \%||\% <default>}
-pattern (see its \code{min_quality_score} line). Defaults here match the \verb{_safe} chain's hardcoded
-values and \code{default_statistics_config()}.
+\code{default_statistics_config()} nests every statistical parameter under \code{config$statistical_analysis},
+while user-supplied configs are often flat. The enhanced-chain functions
+(\code{\link[=run_comprehensive_correlation_analysis]{run_comprehensive_correlation_analysis()}}, \code{\link[=compute_stratified_correlations]{compute_stratified_correlations()}},
+\code{\link[=analyze_property_distributions]{analyze_property_distributions()}}, \code{\link[=detect_comprehensive_outliers]{detect_comprehensive_outliers()}}) and the internal
+multivariate-outlier and validation helpers read their parameters through this helper so both shapes
+work: \code{config$statistical_analysis[[key]] \%||\% config[[key]] \%||\% default}. The \verb{_safe} functions and
+four keys of \code{\link[=analyze_soil_statistics]{analyze_soil_statistics()}} (\code{missing_value_strategy}, \code{stratify_by_horizon},
+\code{quality_thresholds}, \code{return_processed_data}) read the flat location only.
 }
 \keyword{internal}

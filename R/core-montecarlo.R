@@ -1,7 +1,11 @@
 #' @title Monte Carlo Simulation Engine
-#' @description Advanced Monte Carlo simulation for correlated soil property generation,
-#'   including flexible per-property distribution families (via `core-distributions.R`'s
-#'   percentile-triplet fitting) and compositional (ILR-based) texture handling.
+#' @description Correlated Monte Carlo simulation of soil properties per horizon: each
+#'   property's `_l/_r/_h` triplet is fitted to a distribution family (via
+#'   `core-distributions.R`'s `fit_percentile_triplet()`), properties are joined by a
+#'   Gaussian (Cholesky) copula, and the sand/silt/clay texture composition is handled
+#'   through an ILR reparameterization. Exported entry points: `simulate_monte_carlo()`
+#'   and `default_monte_carlo_config()`; every other function in this file is an internal
+#'   step of that pipeline.
 #' @name monte_carlo_simulation
 NULL
 
@@ -11,54 +15,85 @@ NULL
 
 #' Generate Monte Carlo Realizations of Soil Properties
 #'
-#' Master function for generating Monte Carlo realizations
-#' for validation, error handling, logging, and data quality assessment.
+#' Master pipeline: validates inputs and configuration, fits a distribution to each
+#' horizon's `_l/_r/_h` triplet per property, optionally fuses observed data into those
+#' priors, builds the property correlation structure, draws correlated realizations
+#' (Gaussian copula), restores the texture composition, applies range/sum/relationship
+#' constraints, and returns the simulated array with validation, diagnostics, and quality
+#' assessment. Horizons are simulated independently of one another (correlation is between
+#' properties within a horizon).
 #'
-#' @param soil_data Data frame with soil property data (must have _l, _r, _h columns)
+#' Texture (`sandtotal`/`silttotal`/`claytotal`, all three requested) is simulated in
+#' ILR space so every realization sums to 100 exactly; a horizon without a fully finite
+#' texture triplet gets `NA` texture but its other properties still simulate. If a
+#' `correlation_matrix` is supplied together with all three texture properties, texture is
+#' instead simulated as independent raw properties (logged WARN).
+#'
+#' @param soil_data Data frame with soil property data: a `cokey` column and, per requested
+#'   property `p`, `p_l`, `p_r`, `p_h` columns (optionally `hzdepb_r`, `hzname`, `genhz`,
+#'   `unsuitable_horizon`, `mukey`). Rows are filtered to suitable horizons (not
+#'   `unsuitable_horizon`, `hzdepb_r <= max_depth`, at least one non-missing `_r` value).
 #' @param properties Character vector of properties to simulate
-#' @param correlation_matrix Optional correlation matrix for properties
+#' @param correlation_matrix Optional correlation matrix for `properties` (dimensions and
+#'   order must match `properties`); `NULL` (default) uses the identity matrix unless
+#'   `simulation_config` sets `auto_correlation = TRUE`.
 #' @param n_realizations Integer, number of Monte Carlo realizations (default = 1000)
-#' @param simulation_config List of simulation configuration parameters
+#' @param simulation_config List of overrides for `default_monte_carlo_config()`, either
+#'   flat (`list(distribution_type = "normal", max_depth = 200)`) or nested under
+#'   `monte_carlo`. Recognized `monte_carlo` keys are listed in `default_monte_carlo_config()`.
 #' @param validate_inputs Logical, whether to validate inputs (default = TRUE)
-#' @param parallel Logical, whether to use parallel processing (default = FALSE)
-#' @param seed Integer, random seed for reproducibility
+#' @param parallel Logical, whether to use parallel processing (default = FALSE). Used only
+#'   when `n_realizations` exceeds `config$monte_carlo$parallel_threshold` (default 1000);
+#'   the realizations are then split across `future` multisession workers, which requires
+#'   soilSIM to be installed and attached.
+#' @param seed Integer or `NULL`. If supplied, `set.seed(seed)` is called on the global RNG
+#'   (not restored afterwards). The parallel path uses `future`'s parallel-safe RNG streams,
+#'   so its results are not numerically identical to the sequential path for the same seed.
 #' @param observed_data Optional named list keyed by property name (plus, for the
 #'   texture group, `claytotal`/`sandtotal`/`silttotal` supplied together)
 #'   providing a Bayesian-updating likelihood to fuse against each property's
 #'   SSURGO-derived prior before simulating - see `fuse_observed_data_into_priors()`
 #'   for the accepted shapes and behavior. `NULL` (default) skips fusion
-#'   entirely, preserving today's prior-only behavior exactly.
+#'   entirely (prior-only simulation). Closed-form fusion requires the property's prior
+#'   family to be `normal`, `lognormal`, or `beta` (set via
+#'   `property_distributions`); other families skip fusion with a logged WARN.
 #' @param observed_data_by_mukey Optional named list keyed by `mukey` code,
 #'   each element an `observed_data`-shaped list, fusing each horizon against
 #'   its own map unit's likelihood instead of one shared value - see
 #'   `fuse_observed_data_into_priors()`. Requires `soil_data` to carry a
-#'   `mukey` column. Mutually exclusive with `observed_data`. `NULL`
-#'   (default) preserves current behavior exactly.
+#'   `mukey` column. Mutually exclusive with `observed_data`. Horizons whose `mukey`
+#'   has no entry keep their unfused priors. `NULL` (default) applies no per-mukey fusion.
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's
 #'   log level so \code{INFO}-level progress messages print for the duration
 #'   of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return List containing comprehensive simulation results
+#' @return An object of class `soilSIM_simulation` (a list; see [new_soilSIM_simulation()])
+#'   with elements `simulation_data` (constrained `[horizon, property, realization]` array
+#'   dimnamed over `properties`, with a `constraint_summary` attribute), `original_data`
+#'   (the filtered input rows), `parameters` (per-horizon, per-property
+#'   `list(family, fit, source)`), `correlation_structure`, `distribution_setup`,
+#'   `validation` (`input_validation`, `property_validation`, `output_validation`),
+#'   `diagnostics`, `quality_assessment`, and `metadata` (`properties`, `n_realizations`,
+#'   `n_horizons`, `max_depth`, `processing_time`, `parallel`, `seed`, `timestamp`,
+#'   `config_used`, `success_rate`).
 #'
 #' @examples
 #' \dontrun{
-#' # Basic simulation
+#' # Basic simulation (texture is simulated jointly in ILR space)
 #' mc_results <- simulate_monte_carlo(
 #'   soil_data = soil_data,
 #'   properties = c("sandtotal", "claytotal", "silttotal"),
 #'   n_realizations = 1000
 #' )
 #'
-#' # Advanced simulation with configuration
+#' # Simulation with configuration overrides, estimated correlations, and a seed
 #' mc_results <- simulate_monte_carlo(
 #'   soil_data = soil_data,
-#'   properties = c("sandtotal", "claytotal", "dbovendry"),
-#'   correlation_matrix = cor_matrix,
+#'   properties = c("sandtotal", "claytotal", "silttotal", "dbovendry"),
 #'   n_realizations = 5000,
 #'   simulation_config = list(
 #'     max_depth = 200,
-#'     constraint_rules = "strict",
 #'     distribution_type = "triangular",
-#'     quality_threshold = 0.8
+#'     auto_correlation = TRUE
 #'   ),
 #'   parallel = TRUE,
 #'   seed = 12345
@@ -390,13 +425,22 @@ simulate_monte_carlo <- function(soil_data,
 
 #' Simulate Correlated Properties
 #'
-#' Core simulation function
+#' Core Gaussian-copula simulation kernel. The correlation matrix (identity when `NULL`)
+#' is made positive definite with `ensure_positive_definite_matrix()` and checked with
+#' `validate_correlation_matrix()` (invalid -> WARN and identity), then Cholesky-factored
+#' once. For each horizon independently, uniform draws are turned into correlated normals
+#' (`qnorm()`, `chol` product), back to correlated uniforms (`pnorm()`), and mapped through
+#' each property's own fitted quantile function with `quantile_from_fit()`. A property with
+#' no fitted parameters for a horizon is `NA` there. Uses the global RNG.
 #'
 #' @param simulation_params List containing simulation parameters for each horizon
-#' @param correlation_matrix Correlation matrix for the properties
+#'   (each element a named list of `list(family, fit, source)` per property)
+#' @param correlation_matrix Correlation matrix for the properties (identity if `NULL`)
 #' @param n_realizations Number of realizations to generate
-#' @param properties Character vector of property names
-#' @param config Configuration settings
+#' @param properties Character vector of property names (dimension order of the result and
+#'   of `correlation_matrix`)
+#' @param config Configuration settings (only passed to the finite-value check; each
+#'   property's family travels with its own fitted parameters)
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's
 #'   log level so \code{INFO}-level progress messages print for the duration
 #'   of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
@@ -506,6 +550,11 @@ simulate_correlated_properties <- function(simulation_params,
 
 #' Simulate Component Compositions
 #'
+#' Side pipeline for SSURGO component percent (`comppct_l/_r/_h`), independent of the
+#' horizon-property engine and not called by `simulate_monte_carlo()`. Draws with
+#' `generate_component_values()` (currently a uniform `min`-`max` placeholder that ignores
+#' `distribution_type`), rescales each realization to sum to 100, optionally clamps, and
+#' scores the result against `comppct_r`.
 #'
 #' @param component_data Data frame with component data
 #' @param n_realizations Number of realizations
@@ -610,6 +659,11 @@ simulate_component_compositions_batch <- function(component_data,
 
 #' Setup Distributions
 #'
+#' Validates each horizon/property fit (`validate_distribution_parameters()`), wraps valid
+#' ones with `create_distribution_config()`, and substitutes a `create_fallback_distribution()`
+#' entry for invalid ones, then summarizes counts by family. The result is reported as
+#' `$distribution_setup` of `simulate_monte_carlo()`; the draws themselves are generated
+#' from `simulation_params`, not from this object.
 #'
 #' @param simulation_params List of simulation parameters by horizon
 #' @param properties Character vector of property names
@@ -617,7 +671,7 @@ simulate_component_compositions_batch <- function(component_data,
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's
 #'   log level so \code{INFO}-level progress messages print for the duration
 #'   of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return distribution configuration
+#' @return `list(distributions, summary_stats, validation_results, configuration)`
 #'
 #' @keywords internal
 setup_distributions <- function(simulation_params, properties, config, verbose = getOption("ssurgo.verbose", FALSE)) {
@@ -715,7 +769,10 @@ setup_distributions <- function(simulation_params, properties, config, verbose =
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's
 #'   log level so \code{INFO}-level progress messages print for the duration
 #'   of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return simulation parameters
+#' @return A list with one element per row of `simulation_data`; each is a named list
+#'   (by property) of `list(family=, fit=, source=)`. `source` is `"complete"` or
+#'   `"estimated"` for ordinary properties and `"ilr_mc"` for composition pseudo-properties.
+#'   A property (or a whole group) with no usable triplet is absent from that horizon's list.
 #'
 #' @keywords internal
 prepare_simulation_parameters <- function(simulation_data, properties, config, composition_plan = NULL,
@@ -859,12 +916,13 @@ prepare_simulation_parameters <- function(simulation_data, properties, config, c
 #' the likelihood side), replacing
 #' `simulation_params[[i]][["ilr1"]]`/`[["ilr2"]]`.
 #'
-#' Note: this only narrows each property's MARGINAL prior spread. It does
-#' NOT change the cross-property correlation/dependency structure used by
-#' the Cholesky copula in `simulate_correlated_properties()` -
-#' `estimate_property_correlations()` (Step 5, when `auto_correlation=TRUE`)
-#' estimates that from `simulation_data`'s raw representative values, which
-#' fusion does not touch.
+#' Note: fusion only replaces each property's per-horizon MARGINAL fit; it does
+#' not add any cross-property dependence. The Cholesky copula in
+#' `simulate_correlated_properties()` uses a correlation matrix that is a
+#' user-supplied matrix, the identity, or (with `auto_correlation = TRUE`) an
+#' across-horizon estimate from `estimate_property_correlations()`. That estimate is
+#' computed AFTER fusion, from each horizon's representative value read out of its
+#' (fused) fitted parameters.
 #'
 #' @param simulation_params Per-horizon parameter list from
 #'   `prepare_simulation_parameters()`.
@@ -1163,6 +1221,14 @@ fuse_one_property_prior <- function(prior, likelihood, is_vector_likelihood, n_s
 
 #' Configure Correlation Structure
 #'
+#' Chooses the property correlation matrix for the copula: a valid user-supplied matrix
+#' (`method = "user_provided"`; an invalid one falls back to identity with WARN,
+#' `"identity_fallback"`), else an across-horizon estimate when
+#' `config$monte_carlo$auto_correlation` is `TRUE` (`"estimated_from_data"`), else the
+#' identity (`"identity_default"`). A user matrix is not reordered: it must already be in
+#' `properties` order. The final matrix is named by `properties`, made positive definite with
+#' `ensure_positive_definite_matrix()`, summarized with `calculate_matrix_statistics()`, and
+#' validated.
 #'
 #' @param simulation_params Simulation parameters
 #' @param properties Property names
@@ -1174,7 +1240,8 @@ fuse_one_property_prior <- function(prior, likelihood, is_vector_likelihood, n_s
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's
 #'   log level so \code{INFO}-level progress messages print for the duration
 #'   of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return correlation configuration
+#' @return `list(matrix, method, properties, validation, statistics)`, plus
+#'   `estimation_info = list(method, n_obs)` when the matrix was estimated from data.
 #'
 #' @keywords internal
 configure_correlation_structure <- function(simulation_params,
@@ -1269,6 +1336,13 @@ configure_correlation_structure <- function(simulation_params,
 
 #' Apply Simulation Constraints
 #'
+#' Applies, in order, range clamps (sand/silt/clay 0-100, `dbovendry` 0.3-3.0, pH 2.5-11),
+#' proportional sum-to-100 rescaling for a texture subset (skipped when the texture
+#' composition group is active), the `wfifteenbar <= wthirdbar` ordering, and (only when
+#' `config$monte_carlo$apply_physical_constraints` is `TRUE`) the wider physical-limits
+#' clamps. Range, sum, and relationship constraints are always applied; the
+#' `apply_range_constraints`/`apply_sum_constraints`/`apply_relationship_constraints`
+#' config entries are not consulted.
 #'
 #' @param simulation_results Array of simulation results
 #' @param properties Property names
@@ -1280,7 +1354,9 @@ configure_correlation_structure <- function(simulation_params,
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's
 #'   log level so \code{INFO}-level progress messages print for the duration
 #'   of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Constrained simulation results with quality metrics
+#' @return The constrained array, with a `constraint_summary` attribute (a list with any of
+#'   `range_applied`, `sum_applied`, `relationship_applied`, `physical_applied`, each
+#'   `list(adjustments = n)`).
 #'
 #' @keywords internal
 apply_simulation_constraints <- function(simulation_results, properties, config, composition_plan = NULL,
@@ -1352,7 +1428,11 @@ apply_simulation_constraints <- function(simulation_results, properties, config,
 
 #' Validate Monte Carlo Inputs
 #'
-#' Comprehensive input validation
+#' Checks `n_realizations` (range 1-100000, an error when violated), data quality
+#' (`validate_data_quality()` on `cokey` and the `_l/_r/_h` columns), property names
+#' (`validate_properties_with_synonyms()`; errors only under `strict_property_validation`),
+#' an optional user correlation matrix (warning only), and data sufficiency. Operates on the
+#' caller-facing `properties`, before composition resolution.
 #'
 #' @param soil_data Input soil data
 #' @param properties Properties to simulate
@@ -1362,7 +1442,8 @@ apply_simulation_constraints <- function(simulation_results, properties, config,
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's
 #'   log level so \code{INFO}-level progress messages print for the duration
 #'   of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Validation results
+#' @return `list(valid, errors, warnings, data_validation, property_validation,
+#'   parameter_validation)`
 #'
 #' @keywords internal
 validate_monte_carlo_inputs <- function(soil_data, properties, correlation_matrix,
@@ -1500,6 +1581,10 @@ validate_monte_carlo_inputs <- function(soil_data, properties, correlation_matri
 
 #' Validate Simulation Output
 #'
+#' Checks the array dimensions, then per property the finite-value rate
+#' (`min_success_rate`) and IQR-outlier rate (`outlier_threshold`, `max_outlier_rate`), and an
+#' overall success rate (finite values / all values); `valid` is `FALSE` when the overall
+#' rate is below `min_success_rate`.
 #'
 #' @param simulation_results Simulation results array
 #' @param properties Property names
@@ -1507,7 +1592,7 @@ validate_monte_carlo_inputs <- function(soil_data, properties, correlation_matri
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's
 #'   log level so \code{INFO}-level progress messages print for the duration
 #'   of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return validation results
+#' @return `list(valid, success_rate, property_validation, quality_metrics, issues)`
 #'
 #' @keywords internal
 validate_simulation_output <- function(simulation_results, properties, config,
@@ -1607,14 +1692,47 @@ validate_simulation_output <- function(simulation_results, properties, config,
 # 4. CONFIGURATION AND HELPER FUNCTIONS
 # ============================================================================
 
-#' Get Monte Carlo Default Configuration
+#' Default Monte Carlo Configuration
 #'
-#' Returns default configuration optimized for Monte Carlo simulation
+#' Returns `default_config("full")` (sections `workflow`, `data_processing`, `monte_carlo`,
+#' `correlation`, `gp_models`, `validation`, `logging`) with its `monte_carlo` section
+#' extended by the engine defaults used by [simulate_monte_carlo()]. Keys of
+#' `config$monte_carlo` and their defaults:
+#' \itemize{
+#'   \item `distribution_type = "triangular"`: fallback family when a property has no
+#'     `property_distributions` entry (one of `triangular`, `normal`, `uniform`, `beta`,
+#'     `lognormal`, `metalog`, `linear_cdf`, `auto`).
+#'   \item `lh_percentile = c(0.05, 0.95)`: probabilities the SSURGO `_l`/`_h` values are
+#'     taken to represent.
+#'   \item `property_distributions = list()`: per-property overrides, e.g.
+#'     `list(claytotal = list(family = "beta", bounds = c(0, 100)))` (`family`, `bounds`,
+#'     `lh_percentile`).
+#'   \item `composition_groups`: `list(texture = list(members = c("sandtotal", "silttotal",
+#'     "claytotal"), pseudo = c("ilr1", "ilr2")))`; `members` fixes the ILR role order.
+#'   \item `max_depth = 250` (cm), `auto_correlation = FALSE`, `correlation_fallback =
+#'     "identity"` (or `"kssl_global"`), `parallel_threshold = 1000`.
+#'   \item `vertical_correlation_method = "joint_copula"` (or `"gp_quantile_retrofit"`) and
+#'     `vertical_correlation_gating = FALSE`: validated here but consumed by the GP
+#'     depth-trend layer, not by this engine.
+#'   \item Quality control: `min_quality_score = 0.6`, `min_success_rate = 0.8`,
+#'     `outlier_threshold = 2.5`, `max_outlier_rate = 0.1`, `min_data_points = 5`,
+#'     `quality_thresholds` (list).
+#'   \item Error handling: `error_recovery_action = "warn"`, `strict_property_validation =
+#'     FALSE`, `strict_unsuitability = FALSE`.
+#'   \item `apply_physical_constraints = FALSE` (the only constraint toggle the engine reads),
+#'     `normalization_method = "proportional"`, `composition_constraints = NULL`.
+#' }
+#' The keys `apply_range_constraints`, `apply_sum_constraints`,
+#' `apply_relationship_constraints`, `use_robust_methods`, `preserve_correlations`, and
+#' `minimum_observations` are present but not consulted by the engine. Optional keys absent
+#' from the defaults: `n_cores` (workers for the parallel path) and
+#' `bayesian_fusion_n_samples` (default 1000).
 #'
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's
 #'   log level so \code{INFO}-level progress messages print for the duration
 #'   of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Default Monte Carlo configuration
+#' @return A nested configuration list (see Details); pass modified values through
+#'   `simulate_monte_carlo(simulation_config = )`.
 #'
 #' @family monte-carlo
 #' @export
@@ -1654,7 +1772,7 @@ default_monte_carlo_config <- function(verbose = getOption("ssurgo.verbose", FAL
     # partition `compositions::ilr()` uses to build the optional KSSL reference correlation
     # matrices (sand vs {silt,clay}, then silt vs clay), so those ilr1/ilr2 correlations are
     # directly reusable. Simulated clay/sand/silt output is statistically invariant to the
-    # role order (see test-distributions.R's role-order invariance test).
+    # role order (see test-core-distributions.R's role-order invariance test).
     composition_groups = list(
       texture = list(members = c("sandtotal", "silttotal", "claytotal"), pseudo = c("ilr1", "ilr2"))
     ),
@@ -1735,17 +1853,13 @@ default_monte_carlo_config <- function(verbose = getOption("ssurgo.verbose", FAL
 
 #' Normalize a Monte Carlo `simulation_config` to be Properly Nested
 #'
-#' `simulate_monte_carlo()`'s own `@examples` have always shown
-#' a FLAT `simulation_config` (e.g. `list(distribution_type = "normal", max_depth = 200)`),
-#' but `default_monte_carlo_config()` nests every Monte Carlo setting under
-#' `$monte_carlo`, and `merge_configurations()` merges strictly by matching
-#' key path - so a flat user config silently landed as a new, unused
-#' top-level `config$distribution_type` and had NO effect at all (confirmed
-#' by testing: `distribution_type = "normal"` passed flat left
-#' `config$monte_carlo$distribution_type` at its default `"triangular"`,
-#' every time). This accepts either shape: already-nested
-#' (`list(monte_carlo = list(...))`) configs pass through unchanged; a flat
-#' config whose names match known `monte_carlo` settings gets wrapped.
+#' `default_monte_carlo_config()` nests every Monte Carlo setting under
+#' `$monte_carlo`, and `merge_configurations()` merges strictly by matching key path, so a
+#' flat user config such as `list(distribution_type = "normal", max_depth = 200)` would land
+#' as unused top-level keys. This accepts either shape: an already-nested
+#' (`list(monte_carlo = list(...))`) config passes through unchanged; a flat config with at
+#' least one name matching a known `monte_carlo` key is wrapped whole as
+#' `list(monte_carlo = <config>)`; anything else is returned unchanged.
 #'
 #' @param simulation_config User-supplied config (flat or nested).
 #' @param default_config Result of `default_monte_carlo_config()`, used only to
@@ -1775,11 +1889,13 @@ normalize_monte_carlo_config <- function(simulation_config, default_config,
 
 #' Safe Configuration Merging
 #'
-#' Safe configuration merging that handles missing base configurations
+#' Wraps `merge_configurations()` (`config.R`) in a `tryCatch`; on error the override
+#' configuration is returned unchanged. Used by `default_monte_carlo_config()`.
 #'
 #' @param base_config Default/base configuration list.
 #' @param new_config User-supplied override configuration list.
 #' @return The merged configuration list.
+#' @keywords internal
 merge_configurations_safe <- function(base_config, new_config) {
   tryCatch({
     if (exists("merge_configurations")) {
@@ -1806,14 +1922,21 @@ merge_configurations_safe <- function(base_config, new_config) {
 
 #' Validate Monte Carlo Configuration
 #'
-#' Validate Monte Carlo configuration
+#' Runs `validate_parameters()` (`strict_mode = FALSE`, so out-of-range numbers are
+#' warnings while wrong types/choices and missing required keys are errors) over
+#' `distribution_type`, `max_depth` (10-1000), `min_quality_score`, `min_success_rate`,
+#' `outlier_threshold` (1-5), `max_outlier_rate`, `error_recovery_action`,
+#' `normalization_method`, and `correlation_fallback`; the optional keys
+#' `vertical_correlation_method` and `vertical_correlation_gating` are checked only when
+#' present. A large-`n_realizations` warning is added only if the config has an explicit
+#' `parallel = FALSE` entry.
 #'
-#' @param config Configuration to validate
+#' @param config Configuration to validate (nested under `monte_carlo` or flat)
 #' @param n_realizations Number of realizations (for validation)
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's
 #'   log level so \code{INFO}-level progress messages print for the duration
 #'   of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Validation results
+#' @return `list(valid, errors, warnings, corrected_parameters)` (from `validate_parameters()`)
 #'
 #' @keywords internal
 validate_monte_carlo_config <- function(config, n_realizations, verbose = getOption("ssurgo.verbose", FALSE)) {
@@ -1871,6 +1994,13 @@ validate_monte_carlo_config <- function(config, n_realizations, verbose = getOpt
 
 #' Prepare Simulation Data
 #'
+#' Filters `soil_data` to horizons suitable for simulation: not flagged
+#' `unsuitable_horizon`, `hzdepb_r <= config$monte_carlo$max_depth` (when `hzdepb_r`
+#' exists), and with at least one non-missing `_r` value among the real properties. An
+#' existing `unsuitable_horizon` column is used as-is (the SSURGO infill pipeline sets it
+#' with organic horizons kept); when absent it is computed with
+#' `is_unsuitable(strict_mode = config$monte_carlo$strict_unsuitability)`, whose default
+#' `exclude_organic = FALSE` flags organic (O) horizons unsuitable.
 #'
 #' @param soil_data Input soil data
 #' @param properties Properties to prepare (may include composition-group
@@ -1956,7 +2086,20 @@ resolve_real_properties <- function(properties, composition_plan = NULL) {
 # core-distributions.R (quantile_triangular(), quantile_from_fit(), ensure_positive_definite_matrix(),
 # validate_correlation_matrix()), shared with statistics.R and core-fusion.R.
 
-# Sequential/parallel simulation dispatch; both delegate to simulate_correlated_properties().
+#' Run the Monte Carlo simulation in the current process
+#'
+#' Thin wrapper over `simulate_correlated_properties()` using the copula matrix in
+#' `correlation_config$matrix`. `distribution_setup` is accepted for interface symmetry
+#' with `run_parallel_simulation()` and is unused.
+#'
+#' @param simulation_params List of per-horizon parameter lists.
+#' @param distribution_setup Unused.
+#' @param correlation_config Result of `configure_correlation_structure()`.
+#' @param n_realizations Number of realizations to generate.
+#' @param properties Character vector of property names.
+#' @param config Simulation configuration.
+#' @return A `[horizon, property, realization]` array.
+#' @noRd
 run_sequential_simulation <- function(simulation_params, distribution_setup, correlation_config, n_realizations, properties, config) {
   return(simulate_correlated_properties(simulation_params, correlation_config$matrix, n_realizations, properties, config))
 }
@@ -1967,8 +2110,10 @@ run_sequential_simulation <- function(simulation_params, distribution_setup, cor
 #' horizon in one call, with no state carried across horizons or
 #' realizations, so it can safely be called once per worker with a smaller
 #' n_realizations chunk and the resulting arrays concatenated along the
-#' realization dimension. Uses the same Windows-PSOCK-vs-mclapply pattern as process_cokeys_parallel() in
-#' core-gp.R, with a sequential fallback on any error.
+#' realization dimension. Dispatch goes through `run_parallel_lapply()`
+#' (`future` multisession workers, `future_seed = TRUE`); the worker count is
+#' `config$monte_carlo$n_cores` (default `parallel::detectCores() - 1`), capped at
+#' `n_realizations`, and one worker or a dispatch failure runs sequentially instead.
 #'
 #' @param simulation_params List of per-horizon parameter lists.
 #' @param distribution_setup Unused; kept for interface compatibility with `run_sequential_simulation()`.
@@ -1978,6 +2123,7 @@ run_sequential_simulation <- function(simulation_params, distribution_setup, cor
 #' @param config Simulation configuration.
 #' @return Same shape as simulate_correlated_properties(): an array
 #'   dimensioned horizon by property by realization.
+#' @keywords internal
 run_parallel_simulation <- function(simulation_params, distribution_setup, correlation_config, n_realizations, properties, config) {
   n_cores <- config$monte_carlo$n_cores %||% max(1, parallel::detectCores() - 1)
   n_cores <- min(n_cores, n_realizations)
@@ -2043,6 +2189,7 @@ run_parallel_simulation <- function(simulation_params, distribution_setup, corre
 #'
 #' @param component_data Data frame expected to have a `comppct_r` column.
 #' @return List with `valid`, `message`.
+#' @keywords internal
 validate_component_data <- function(component_data) {
   if (!is.data.frame(component_data) || nrow(component_data) == 0) {
     return(list(valid = FALSE, message = "component_data must be a non-empty data frame"))
@@ -2064,7 +2211,9 @@ validate_component_data <- function(component_data) {
 #'
 #' @param component_row One-row data frame/list for a single component.
 #' @param config Unused (kept for interface compatibility).
-#' @return `list(min=, mode=, max=)`.
+#' @return `list(min=, mode=, max=)`. A row with no finite `comppct_r` yields
+#'   `list(min = 0, mode = 10, max = 20)`.
+#' @keywords internal
 extract_component_parameters <- function(component_row, config) {
   comppct_r <- component_row$comppct_r
 
@@ -2085,10 +2234,27 @@ extract_component_parameters <- function(component_row, config) {
   list(min = max(0, comppct_l), mode = comppct_r, max = comppct_h)
 }
 
+#' Draw component-percent values (placeholder)
+#'
+#' Currently draws `runif(n_realizations, parameters$min, parameters$max)` regardless of
+#' `distribution_type` (the component pipeline is not family-aware).
+#'
+#' @param parameters `list(min=, mode=, max=)` from `extract_component_parameters()`.
+#' @param n_realizations Number of draws.
+#' @param distribution_type Unused.
+#' @return Numeric vector of length `n_realizations`.
+#' @noRd
 generate_component_values <- function(parameters, n_realizations, distribution_type) {
   return(runif(n_realizations, parameters$min, parameters$max))  # Placeholder
 }
 
+#' Rescale component realizations to a target sum
+#'
+#' @param component_realizations `[n_components, n_realizations]` matrix.
+#' @param target_sum Sum each realization (column) is rescaled to (100).
+#' @param method Unused; rescaling is always proportional.
+#' @return Matrix of the same dimensions with each column summing to `target_sum`.
+#' @noRd
 normalize_component_realizations <- function(component_realizations, target_sum, method) {
   return(apply(component_realizations, 2, function(x) x / sum(x) * target_sum))
 }
@@ -2101,6 +2267,7 @@ normalize_component_realizations <- function(component_realizations, target_sum,
 #' @param normalized_realizations Matrix of normalized component realizations.
 #' @param constraints List, optionally with `min`/`max`, or `NULL`.
 #' @return Constrained matrix (same dimensions as input).
+#' @keywords internal
 apply_composition_constraints <- function(normalized_realizations, constraints) {
   if (is.null(constraints) || (is.null(constraints$min) && is.null(constraints$max))) {
     return(normalized_realizations)
@@ -2125,6 +2292,7 @@ apply_composition_constraints <- function(normalized_realizations, constraints) 
 #'   simulated/normalized component values.
 #' @param config Unused (kept for interface compatibility).
 #' @return List with `overall_quality`, `mean_relative_error`.
+#' @keywords internal
 assess_component_quality <- function(original_data, simulated_data, config) {
   if (is.null(original_data) || !("comppct_r" %in% names(original_data)) ||
       is.null(simulated_data) || nrow(original_data) != nrow(simulated_data)) {
@@ -2148,7 +2316,12 @@ assess_component_quality <- function(original_data, simulated_data, config) {
 #' `config$monte_carlo$property_distributions[[property_name]]$family`, else
 #' `config$monte_carlo$distribution_type` (default `"triangular"`) - and fits
 #' family-appropriate parameters from its SSURGO `_l/_r/_h` triplet via
-#' `core-distributions.R`'s `fit_percentile_triplet()`.
+#' `core-distributions.R`'s `fit_percentile_triplet()` (`source = "complete"`; a
+#' zero-width triplet such as an exact `(0, 0, 0)` rock-fragment value becomes a degenerate
+#' triangular fit that always draws `r`). When only the representative value is finite, a
+#' triangular estimate of +/- 20% around the representative value (lower end floored at 0, `source = "estimated"`) is used;
+#' when `r` is not finite the property is invalid for that horizon. A `beta` family needs
+#' `bounds` in the property's `property_distributions` entry.
 #'
 #' @param horizon_data One-row data frame/list for a single horizon.
 #' @param property_name Property name (without `_l`/`_r`/`_h` suffix).
@@ -2201,6 +2374,14 @@ extract_property_parameters <- function(horizon_data, property_name, config,
   }
 }
 
+#' Count per-property parameter coverage
+#'
+#' @param simulation_params Per-horizon parameter lists from `prepare_simulation_parameters()`.
+#' @param properties Character vector of property names.
+#' @param n_horizons Number of horizons.
+#' @return Named list (by property) of `list(complete, estimated, missing, coverage_rate)`;
+#'   `estimated` counts sources `"estimated"` and `"ilr_mc"`.
+#' @noRd
 summarize_parameter_extraction <- function(simulation_params, properties, n_horizons) {
   summary <- list()
   for (prop in properties) {
@@ -2229,7 +2410,11 @@ summarize_parameter_extraction <- function(simulation_params, properties, n_hori
 #' like ilr1/ilr2 there's no raw `_r` column, so the fitted mean IS the
 #' representative value) - plus `genhz` from `simulation_data` if present,
 #' then calls `core-distributions.R`'s `estimate_correlation_matrix_robust()`
-#' (`Hmisc::rcorr()` + PD-repair, genhz-stratified when possible).
+#' (`Hmisc::rcorr()` + PD-repair, genhz-stratified when possible; more than 5 complete
+#' horizons are needed per group/pooled fit). The representative value is the triangular
+#' mode, uniform midpoint, normal mean, `exp(mean)` for lognormal, the rescaled Beta mean,
+#' or (metalog / `linear_cdf`) the fitted value at probability exactly 0.5 (`NA` when no
+#' knot sits at 0.5).
 #'
 #' When `config$monte_carlo$correlation_fallback == "kssl_global"` (opt-in;
 #' defaults to `"identity"`), a group that fails
@@ -2252,7 +2437,10 @@ summarize_parameter_extraction <- function(simulation_params, properties, n_hori
 #' @param verbose Logical; if \code{TRUE}, temporarily raises the package's
 #'   log level so \code{INFO}-level progress messages print for the duration
 #'   of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return `list(valid=, correlation_matrix=, info=list(method=, n_obs=))`.
+#' @return `list(valid=, correlation_matrix=, info=list(method=, n_obs=))`; `valid` is
+#'   always `TRUE`. `info$method` is one of `"empirical_grouped"`,
+#'   `"kssl_fallback_grouped"`, `"empirical_grouped_kssl_blended"`, `"empirical_pooled"`,
+#'   `"global_fallback"` (identity), or `"kssl_global_fallback"` (KSSL-pooled matrix).
 #' @keywords internal
 estimate_property_correlations <- function(simulation_params, properties, config, simulation_data = NULL,
                                             verbose = getOption("ssurgo.verbose", FALSE)) {
@@ -2330,6 +2518,12 @@ estimate_property_correlations <- function(simulation_params, properties, config
   )
 }
 
+#' Summarize a correlation matrix
+#'
+#' @param matrix Square numeric matrix.
+#' @return `list(eigenvalues, condition_number, determinant)`; the condition number uses
+#'   eigenvalues above 1e-12.
+#' @noRd
 calculate_matrix_statistics <- function(matrix) {
   eigenvals <- eigen(matrix, only.values = TRUE)$values
   return(list(
@@ -2339,6 +2533,14 @@ calculate_matrix_statistics <- function(matrix) {
   ))
 }
 
+#' Assemble the post-simulation constraint rules
+#'
+#' @param properties Character vector of property names.
+#' @param config Simulation configuration (reads `apply_physical_constraints`).
+#' @param composition_plan Optional result of `resolve_composition_groups()`.
+#' @return `list(range_constraints, sum_constraints, relationship_constraints,
+#'   physical_constraints)`; `physical_constraints` is `NULL` unless enabled.
+#' @noRd
 get_constraint_rules <- function(properties, config, composition_plan = NULL) {
   return(list(
     range_constraints = get_range_constraints(properties),
@@ -2348,6 +2550,11 @@ get_constraint_rules <- function(properties, config, composition_plan = NULL) {
   ))
 }
 
+#' Range clamps: sand/silt/clay 0-100, `dbovendry` 0.3-3.0, `ph1to1h2o`/`phh2o` 2.5-11
+#'
+#' @param properties Character vector of property names.
+#' @return Named list of `c(lower, upper)` per constrained property present.
+#' @noRd
 get_range_constraints <- function(properties) {
   constraints <- list()
   for (prop in properties) {
@@ -2370,6 +2577,10 @@ get_range_constraints <- function(properties) {
 #'   construction (via `restore_composition_properties()`'s ILR inverse), so
 #'   no proportional-rescale entry is returned for it - re-rescaling would
 #'   distort the correlation structure the ILR path exists to preserve.
+#' @return `NULL`, or `list(texture = list(properties, target_sum = 100, tolerance = 5))`
+#'   when at least two of sand/clay/silt are present and the texture group is inactive
+#'   (`tolerance` is recorded but not used by `apply_sum_constraints()`).
+#' @keywords internal
 get_sum_constraints <- function(properties, composition_plan = NULL) {
   if (isTRUE(composition_plan$groups$texture$active)) {
     return(NULL)
@@ -2382,6 +2593,11 @@ get_sum_constraints <- function(properties, composition_plan = NULL) {
   return(NULL)
 }
 
+#' Ordering constraints: `wfifteenbar <= wthirdbar` when both are present
+#'
+#' @param properties Character vector of property names.
+#' @return `NULL` or `list(water_retention = list(lower_property, upper_property))`.
+#' @noRd
 get_relationship_constraints <- function(properties) {
   water_props <- intersect(properties, c("wthirdbar", "wfifteenbar"))
   if (length(water_props) == 2) {
@@ -2390,6 +2606,15 @@ get_relationship_constraints <- function(properties) {
   return(NULL)
 }
 
+#' Wider physical-plausibility clamps (only when `apply_physical_constraints = TRUE`)
+#'
+#' Limits for `partdensity`, `cec7`, `cec82`, `ecec`, `om`, `oc`, `rfv`, `fragvol`,
+#' `wthirdbar`, `wfifteenbar`, and `awc` (properties already covered by
+#' `get_range_constraints()` are excluded).
+#'
+#' @param properties Character vector of property names.
+#' @return Named list of `c(lower, upper)` per property present.
+#' @noRd
 get_physical_constraints <- function(properties) {
   # Real, soil-science-grounded plausible-range bounds (same source values as
   # adapter-ssurgo-infill.R's apply_basic_range_limits()). Only
@@ -2417,7 +2642,20 @@ get_physical_constraints <- function(properties) {
   return(constraints)
 }
 
-# Additional helper functions
+#' Constraint appliers
+#'
+#' `apply_range_constraints_batch()` and `apply_physical_constraints()` clamp each
+#' constrained property to `c(lower, upper)`; `apply_sum_constraints()` rescales every
+#' (horizon, realization) cell of the listed properties proportionally to `target_sum`
+#' when its sum is above 0 and differs from the target by more than 0.01;
+#' `apply_relationship_constraints()` clips the lower property down to the upper property
+#' wherever the ordering is violated.
+#'
+#' @param results `[horizon, property, realization]` array.
+#' @param constraints Constraint list from the matching `get_*_constraints()` function.
+#' @param properties Character vector naming the array's second dimension.
+#' @return `list(data = <array>, summary = list(adjustments = <count>))`.
+#' @noRd
 apply_range_constraints_batch <- function(results, constraints, properties) {
   adjustments <- 0
   for (i in seq_along(properties)) {
@@ -2498,15 +2736,17 @@ apply_physical_constraints <- function(results, constraints, properties) {
   return(list(data = results, summary = list(adjustments = adjustments)))
 }
 
-#' Check Data Sufficiency (FIXED VERSION)
+#' Check Data Sufficiency
 #'
-#' Fixed version with safe configuration access and robust error handling
+#' A property counts as sufficient when at least `config$monte_carlo$min_data_points`
+#' (default 5) finite `_r` values exist; the data are sufficient overall when at least
+#' `max(1, floor(0.5 * length(properties)))` properties are.
 #'
 #' @param soil_data Input soil data
 #' @param properties Properties to check
 #' @param config Configuration object
-#' @return Data sufficiency results
-#'
+#' @return `list(sufficient, message, details)`
+#' @keywords internal
 check_data_sufficiency <- function(soil_data, properties, config) {
 
   # FIXED: Safe configuration access with defaults
@@ -2568,8 +2808,16 @@ check_data_sufficiency <- function(soil_data, properties, config) {
   ))
 }
 
-#' @section Behavior:
+#' Row-level data-availability mask
+#'
 #' A single vectorized "any non-NA across the present `_r` columns" check per row.
+#'
+#' @param soil_data Input soil data.
+#' @param properties Real property names (without suffix).
+#' @param config Unused.
+#' @return Logical vector, one element per row of `soil_data` (all `FALSE` when no `_r`
+#'   column exists).
+#' @noRd
 check_property_data_availability <- function(soil_data, properties, config) {
   # Check if each row has data for at least one property
   r_cols <- paste0(properties, "_r")
@@ -2580,6 +2828,13 @@ check_property_data_availability <- function(soil_data, properties, config) {
   rowSums(!is.na(as.matrix(soil_data[, r_cols, drop = FALSE]))) > 0
 }
 
+#' Finite-rate and summary statistics for one property's simulated values
+#'
+#' @param prop_values Matrix/vector of simulated values for one property.
+#' @param prop_name Property name (unused).
+#' @param config Unused.
+#' @return `list(finite_values, total_values, success_rate, mean_value, sd_value, range)`
+#' @noRd
 analyze_property_simulation_quality <- function(prop_values, prop_name, config) {
   finite_values <- sum(is.finite(prop_values))
   total_values <- length(prop_values)
@@ -2612,6 +2867,7 @@ analyze_property_simulation_quality <- function(prop_values, prop_name, config) 
 #' @param config Simulation configuration (uses `config$monte_carlo$outlier_threshold`).
 #' @return List with `per_property` (named list of `finite_rate`/`outlier_rate`),
 #'   `overall_finite_rate`, `overall_outlier_rate`, `overall_quality`.
+#' @keywords internal
 calculate_simulation_quality_metrics <- function(simulation_results, properties, config) {
   per_property <- stats::setNames(vector("list", length(properties)), properties)
 
@@ -2654,6 +2910,9 @@ calculate_simulation_quality_metrics <- function(simulation_results, properties,
 #' @param config Unused (kept for interface compatibility).
 #' @return List with `per_property` (named list of `sim_mean`/`sim_sd`/
 #'   `orig_mean`/`orig_sd`), `correlation_method`, `n_properties`, `timestamp`.
+#'   Original values are read from a column named exactly like the property, so they are
+#'   `NA` for data that carries only `<property>_l/_r/_h` columns.
+#' @keywords internal
 generate_simulation_diagnostics <- function(original_data, simulation_results, properties, correlation_config, config) {
   per_property <- stats::setNames(vector("list", length(properties)), properties)
 
@@ -2699,6 +2958,7 @@ generate_simulation_diagnostics <- function(original_data, simulation_results, p
 #' @return List with `overall_quality_score`, `component_scores`
 #'   (`data_quality`/`constraint_satisfaction`/`statistical_consistency`),
 #'   `recommendations`.
+#' @keywords internal
 assess_simulation_quality <- function(simulation_results, diagnostics, output_validation, config) {
   data_quality <- output_validation$success_rate %||% NA_real_
 
@@ -2749,12 +3009,21 @@ assess_simulation_quality <- function(simulation_results, diagnostics, output_va
 #' @param distribution_type Fallback family if `parameters$family` is absent.
 #' @param property_name Unused; kept for interface compatibility with callers.
 #' @return `list(valid=, message=)`.
+#' @keywords internal
 validate_distribution_parameters <- function(parameters, distribution_type, property_name) {
   family <- parameters$family %||% distribution_type
   fit <- parameters$fit %||% parameters
   validate_fit_parameters(family, fit)
 }
 
+#' Wrap one validated fit as a distribution-config entry
+#'
+#' @param parameters `list(family, fit, source)`.
+#' @param distribution_type Fallback family label.
+#' @param property_name Property name.
+#' @param validation Result of `validate_distribution_parameters()`.
+#' @return `list(parameters, family, property_name, valid)`
+#' @noRd
 create_distribution_config <- function(parameters, distribution_type, property_name, validation) {
   return(list(
     parameters = parameters,
@@ -2764,6 +3033,13 @@ create_distribution_config <- function(parameters, distribution_type, property_n
   ))
 }
 
+#' Fallback triangular (+/-20%) entry for an invalid fit
+#'
+#' @param property_name Property name.
+#' @param representative_value Center value of the fallback.
+#' @param distribution_type Unused.
+#' @return Distribution-config list with `valid = FALSE`, `source = "fallback"`.
+#' @noRd
 create_fallback_distribution <- function(property_name, representative_value, distribution_type) {
   range_est <- representative_value * 0.2
   return(list(
@@ -2792,6 +3068,7 @@ create_fallback_distribution <- function(property_name, representative_value, di
 #' @param distribution_type Fallback family label for entries with no `family`.
 #' @return List with `total_distributions`, `valid_distributions`,
 #'   `distribution_type`, `family_counts`.
+#' @keywords internal
 summarize_distributions <- function(distributions, properties, distribution_type) {
   all_entries <- unlist(distributions, recursive = FALSE)
   total <- length(all_entries)
@@ -2815,6 +3092,7 @@ summarize_distributions <- function(distributions, properties, distribution_type
 #' @param properties Unused (kept for interface compatibility).
 #' @param config Unused (kept for interface compatibility).
 #' @return List with `valid_distributions`, `total_distributions`, `validity_rate`.
+#' @keywords internal
 validate_distribution_setup <- function(distributions, properties, config) {
   all_entries <- unlist(distributions, recursive = FALSE)
   total <- length(all_entries)
@@ -2827,6 +3105,12 @@ validate_distribution_setup <- function(distributions, properties, config) {
   )
 }
 
+#' Finite-value check of a simulated array
+#'
+#' @param simulated_values Simulated array.
+#' @param properties,config Unused.
+#' @return `list(finite_rate, total_values, finite_values)`
+#' @noRd
 validate_simulated_array <- function(simulated_values, properties, config) {
   finite_count <- sum(is.finite(simulated_values))
   total_count <- length(simulated_values)

@@ -22,3 +22,4 @@ detected (all optional, \code{Suggests}-only dependencies); otherwise falls
 back to a dependency-free plain-text rendering via \code{\link[grDevices:pdf]{grDevices::pdf()}}
 that always works.
 }
+\keyword{internal}

@@ -2,13 +2,7 @@
 % Please edit documentation in R/core-distributions-raster.R
 \name{check_metalog_feasibility_raster}
 \alias{check_metalog_feasibility_raster}
-\title{Vectorized feasibility check: a valid metalog quantile function must be
-monotonically increasing in y (equivalent to its density staying
-non-negative everywhere). Probes \code{quantile_metalog_linear_raster()} at a
-fixed grid of y-values and flags cells where consecutive probe values
-decrease - a probe, not a proof, but fully vectorized raster arithmetic.
-Streams one probe raster at a time rather than materializing all of them
-(avoids an allocation failure at large cell counts).}
+\title{Metalog Feasibility Check (Raster)}
 \usage{
 check_metalog_feasibility_raster(
   fit,
@@ -24,6 +18,9 @@ check_metalog_feasibility_raster(
 
 \item{y_grid}{Probability grid to probe.}
 }
+\value{
+A logical \code{SpatRaster}, \code{TRUE} where the fitted metalog is infeasible.
+}
 \description{
 Vectorized feasibility check: a valid metalog quantile function must be
 monotonically increasing in y (equivalent to its density staying
@@ -35,6 +32,8 @@ Streams one probe raster at a time rather than materializing all of them
 }
 \seealso{
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

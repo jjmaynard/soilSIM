@@ -11,8 +11,12 @@ quantile_beta(fit, q)
 
 \item{q}{Vector of probabilities.}
 }
+\value{
+Numeric vector of quantiles on \verb{[0,1]}, one per element of \code{q}.
+}
 \description{
-Evaluate a fitted Beta quantile function on \eqn{[0,1]}
+Returns quantiles on the rescaled unit interval; \code{quantile_from_fit()} applies the
+\code{lower}/\code{upper} rescale back to raw units.
 }
 \seealso{
 Other distributions: 

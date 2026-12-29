@@ -21,3 +21,4 @@ Writes \code{report_content} to \code{output_file} as HTML. Uses
 otherwise falls back to a dependency-free \verb{<pre>}-wrapped rendering that
 always works.
 }
+\keyword{internal}

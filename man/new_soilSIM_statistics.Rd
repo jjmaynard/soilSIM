@@ -13,5 +13,6 @@ new_soilSIM_statistics(x)
 An object of class \code{soilSIM_statistics}.
 }
 \description{
-Wraps the list returned by \code{\link[=analyze_soil_statistics]{analyze_soil_statistics()}}.
+Wraps the list returned by \code{\link[=analyze_soil_statistics]{analyze_soil_statistics()}}. Adds a \code{print()} method (number of
+properties analyzed, quality score, number of correlation groups).
 }

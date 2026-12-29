@@ -26,3 +26,4 @@ bin of \code{simulation_data}, and measures how stable pairwise correlations
 are across bins (1 - mean standard deviation of each pairwise
 correlation across bins).
 }
+\keyword{internal}

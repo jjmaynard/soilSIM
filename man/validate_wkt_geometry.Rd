@@ -33,7 +33,12 @@ validate_wkt_geometry(
 \item{return_geometry}{Whether to return the parsed geometry object}
 }
 \value{
-Comprehensive geometry validation results
+List with \code{valid} (logical), \code{errors}, \code{warnings} (character vectors) and
+\code{geometry_stats} (\code{bbox} = xmin, ymin, xmax, ymax; \code{area_deg2} and \code{area_value} (square
+meters); \code{area_units}; \code{geometry_type}; \code{n_vertices}; \code{complexity_validation}), plus
+\code{geometry} (the \code{terra} vector) when \code{return_geometry = TRUE}. A WKT string that fails the
+basic string check or is topologically invalid in strict mode returns early without
+\code{geometry_stats}.
 }
 \description{
 Comprehensive WKT geometry validation using terra package.

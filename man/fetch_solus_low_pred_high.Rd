@@ -21,10 +21,11 @@ depth-average) or \code{NULL} if that output type wasn't returned for every requ
 \description{
 Fetches every native SOLUS depth slice spanning \verb{[top_depth, bottom_depth]} and reduces them to
 a single \strong{depth-average} raster per output type via \code{solus_depth_window_weights()} - a
-trapezoidal integral of SOLUS's point predictions over the window. See
-\code{solus_depth_window_weights()} for why this replaces the previous single-nearest-slice snap
-(\code{closest_solus_depth_slice()}): a point value only represents a window average for a linear
-depth profile, and the SSURGO prior side is a genuine thickness-weighted window mean.
+trapezoidal integral of SOLUS's point predictions over the window. A single nearest-slice
+value (\code{closest_solus_depth_slice()}) only represents a window average for a linear depth
+profile, whereas the SSURGO prior side is a genuine thickness-weighted window mean, so the
+two sides of the fusion use the same estimand. Issues one \code{soilDB::fetchSOLUS()} call per
+output type (three calls).
 }
 \details{
 The same window weights are applied to the \code{prediction} raster and both \verb{95\% ... prediction interval} rasters. Averaging the interval bounds treats the prediction interval as perfectly
@@ -33,6 +34,8 @@ opposite assumption (depth-independence, narrow by ~sqrt(n)) is equally wrong th
 }
 \seealso{
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

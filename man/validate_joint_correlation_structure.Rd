@@ -51,7 +51,24 @@ its caller \code{adjust_simulation_depthwise()}) only at the first 5 depths, thi
 halves of the joint structure - cross-property correlation at every depth, and depth-lag
 (across-depth, within-property) correlation for every property - against explicit target
 matrices when supplied. This is the acceptance test any vertical-correlation method
-(the existing GP-quantile-retrofit path or a future joint-copula replacement) should be judged
+(the \code{"gp_quantile_retrofit"} path or the default \code{"joint_copula"} path) should be judged
 against: does the SAME simulated output actually achieve both the intended property correlation
 matrix and the intended depth correlation structure, simultaneously.
 }
+\seealso{
+Other gp-modeling: 
+\code{\link{adjust_simulation_depthwise}()},
+\code{\link{apply_gp_depth_trends}()},
+\code{\link{apply_local_gp_adjustments}()},
+\code{\link{apply_nrcs_trend_adjustments}()},
+\code{\link{convert_to_property_matrices}()},
+\code{\link{extract_depth_length_scale}()},
+\code{\link{fit_depth_gp_models}()},
+\code{\link{fit_individual_gp_model}()},
+\code{\link{predict.soilSIM_gp_models}()},
+\code{\link{predict_gp_depth_trends}()},
+\code{\link{prepare_nrcs_training_data}()},
+\code{\link{select_optimal_grouping}()},
+\code{\link{validate_gp_models}()}
+}
+\concept{gp-modeling}

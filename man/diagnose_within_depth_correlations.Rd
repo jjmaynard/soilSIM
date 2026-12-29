@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_within_depth_correlations}
 \alias{diagnose_within_depth_correlations}
-\title{Validate Within Depth Correlations}
+\title{Diagnose Within-Depth Correlations}
 \usage{
 diagnose_within_depth_correlations(
   simulation_data,
@@ -11,16 +11,20 @@ diagnose_within_depth_correlations(
 )
 }
 \arguments{
-\item{simulation_data}{Simulation data}
+\item{simulation_data}{Simulation data with \code{hzdept_r}.}
 
-\item{criteria}{Depth validation criteria}
+\item{criteria}{Depth criteria; default \code{depth_bins = c(0, 15, 30, 60, 100, 200)},
+\code{min_samples_per_bin = 20}.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Within-depth correlation validation
+List with \code{depth_bin_correlations} (per bin: matrix, \code{n_observations},
+\code{mean_absolute_correlation}, \code{correlation_quality}), \code{correlation_stability} and
+\code{depth_trend_correlations} (never populated).
 }
 \description{
-Validate Within Depth Correlations
+Bins \code{hzdept_r}, computes a Pearson correlation matrix per bin with enough rows, and measures how stable
+the pairwise correlations are across bins.
 }
 \keyword{internal}

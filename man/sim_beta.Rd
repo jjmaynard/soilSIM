@@ -7,7 +7,15 @@
 sim_beta(probs, values, n, bounds)
 }
 \arguments{
+\item{probs, values}{Matching sorted percentile probabilities (0-1) and values
+(at least 3 values).}
+
+\item{n}{Number of draws.}
+
 \item{bounds}{Length-2 vector of (lower, upper) support bounds. Required.}
+}
+\value{
+Numeric vector of \code{n} draws. Requires the \code{fitdistrplus} package.
 }
 \description{
 Beta distribution sampler (fits a Beta distribution to percentiles rescaled to the unit interval)

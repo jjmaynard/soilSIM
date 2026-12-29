@@ -21,3 +21,4 @@ List with \code{overall_quality}, \code{mean_relative_error}.
 Compares each component's mean simulated value against its original
 \code{comppct_r}, as a relative-error-based quality score.
 }
+\keyword{internal}

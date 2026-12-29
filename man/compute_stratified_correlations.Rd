@@ -7,21 +7,24 @@
 compute_stratified_correlations(data, properties, stratify_by, methods, config)
 }
 \arguments{
-\item{data}{Input data}
+\item{data}{Input data frame.}
 
-\item{properties}{Properties to correlate}
+\item{properties}{Character vector of numeric properties to correlate.}
 
-\item{stratify_by}{Grouping column}
+\item{stratify_by}{Name of the grouping column.}
 
-\item{methods}{Correlation methods}
+\item{methods}{Character vector of correlation methods.}
 
-\item{config}{Configuration}
+\item{config}{Analysis configuration, flat or nested; reads \code{minimum_observations} (10) and
+\code{handle_constant_variables} (\code{"warn"}).}
 }
 \value{
-Stratified correlation results
+Named list keyed by group value; each element is a list keyed by method of
+\code{list(matrix, n_observations, group)}.
 }
 \description{
-Compute correlation matrices stratified by a grouping variable
+Computes correlation matrices separately within each level of a grouping column (typically the
+generalized horizon \code{genhz}). Groups with fewer than \code{minimum_observations} rows are skipped.
 }
 \seealso{
 Other statistics: 

@@ -7,17 +7,19 @@
 fit_property_distributions(values, property_name, config)
 }
 \arguments{
-\item{values}{Property values}
+\item{values}{Numeric vector of property values.}
 
-\item{property_name}{Property name}
+\item{property_name}{Property name (selects the candidate families).}
 
-\item{config}{Configuration}
+\item{config}{Analysis configuration, flat or nested; reads \code{distribution_methods}.}
 }
 \value{
-Fitted distributions with quality metrics
+Named list (one element per successfully fitted family, best AIC first) of fit results, each
+\code{list(distribution, property_name, params, param_sd, loglik, aic, bic, convergence, n, scale_info, fit_object)}.
 }
 \description{
-Fit Property Distributions
+Fits each candidate family from \code{\link[=distributions_for_properties]{distributions_for_properties()}} with \code{fitdistrplus::fitdist()}
+(failures are skipped) and orders the successful fits by AIC, best first.
 }
 \seealso{
 Other statistics: 

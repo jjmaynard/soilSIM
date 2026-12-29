@@ -18,7 +18,8 @@ List with \code{training_rmse}, \code{r_squared}, \code{model_quality},
 \code{performance_assessment}.
 }
 \description{
-Delegates to the already-real \code{calculate_model_diagnostics()}
-(\code{core-gp.R}) for training RMSE, and derives an R-squared from that
-RMSE against the training data's own variance.
+Training RMSE from \code{calculate_model_diagnostics()}
+(\code{core-gp.R}), and an R-squared derived from that
+RMSE against the training data's own variance (\code{mean_value} column).
 }
+\keyword{internal}

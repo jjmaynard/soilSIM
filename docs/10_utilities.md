@@ -2,430 +2,442 @@
 
 ## Overview
 
-`R/utils.R` is the shared-utility foundation for the entire `soilSIM` package. It provides data validation and quality control, logging, configuration management, caching/backup helpers, WKT geometry validation, and property-name/synonym resolution, so that no other functional group in the package (SSURGO acquisition/processing, data infilling, Monte Carlo simulation, GP modeling, multivariate adjustment, statistics, validation/diagnostics) needs to duplicate this logic. It is a **leaf dependency** in the ordinary sense - it sources nothing else in `soilSIM` and is depended on, directly or indirectly, by every other functional group - with one narrow, source-verified exception documented under [Known Limitations](#known-limitations): `predefined_properties("ssurgo")` calls `build_ssurgo_property_lookup()`, which actually lives in `R/adapter-ssurgo-acquire.R`, not here.
+The shared support layer sits underneath every other functional group in `soilSIM`. It is spread over these files:
+
+| File | What it holds | Documented here |
+|---|---|---|
+| `R/utils.R` | horizon-material classification (organic / restrictive), data-quality validation, data-transformation and statistical helpers, small file/backup/metadata helpers | yes |
+| `R/logging.R` | `setup_logging()`, `log_message()`, `set_verbose_logging()`, `handle_workflow_error()`, `track_progress()` | yes |
+| `R/config.R` | `default_config()`, `validate_parameters()`, `merge_configurations()`, `export_workflow_metadata()` | yes |
+| `R/io.R` | `read_soil_data()`, `write_soil_data()`, `backup_data()`, `load_configuration()` | yes |
+| `R/parallel.R` | `run_parallel_lapply()`, the single `future`/`future.apply` dispatcher | yes |
+| `R/constants.R` | package-wide numeric constants (incl. the organic-horizon constants) | yes |
+| `R/classes.R` | S3 result classes: constructors and `print`/`summary`/`plot`/`predict`/`as.data.frame` methods | yes |
+| `R/soilSIM-package.R` | package documentation, `@importFrom` block, `%||%`, `.onLoad()`, `globalVariables()` | yes |
+| `R/sysdata.rda` | two bundled KSSL correlation-matrix objects (see [Bundled data](#bundled-data-rsysdatarda)) | yes |
+| `R/geometry.R` | WKT / geometry validation used before an AOI-based SSURGO query | yes |
+| `R/property-names.R` | property-name and synonym validation | yes |
+| `R/cache.R` | disk cache for raster fusion | see [09_multi_source_raster_fusion_pipeline.md](09_multi_source_raster_fusion_pipeline.md) |
+
+The layer is a **leaf** dependency in the sense that nothing here depends on the simulation, fitting or fusion code. Two narrow reaches into the SSURGO adapter exist: `predefined_properties("ssurgo")` (in `property-names.R`) calls `build_ssurgo_property_lookup()` from `R/adapter-ssurgo-acquire.R` inside a `tryCatch()`, and the SSURGO property-synonym table `.ssurgo_property_synonyms()` (in `utils.R`) is SSURGO vocabulary shared with `property-names.R`.
+
+**What is exported.** Only a handful of functions in these files are exported: `is_unsuitable()`, `classify_horizon_material()`, `validate_data_quality()`, `default_config()`, `default_diagnostics_config()`, `available_properties()`, `predefined_properties()`, `default_property_synonyms()` (all `@family utilities`), the six `new_soilSIM_*()` constructors, and the S3 methods in `classes.R` (registered through `S3method()`; `predict.soilSIM_gp_models()` also has its own help page). Everything else in this document (logging, `validate_parameters()`, `merge_configurations()`, `load_configuration()`, file I/O, `run_parallel_lapply()`, the statistical helpers, constants) is documented with `@keywords internal` or is undocumented; call it as `soilSIM:::name()`. `remove_organic_layer()` (also `@family utilities`, exported) lives in `R/core-simulation.R` and is documented in [06_profile_component_depth_simulation.md](06_profile_component_depth_simulation.md).
 
 ## Core Functions
 
+### Horizon-material classification
+
+#### `is_unsuitable(data, hzname_col = "hzname", strict_mode = TRUE, custom_exclusions = NULL, exclude_organic = FALSE, verbose = getOption("ssurgo.verbose", FALSE))` (exported)
+
+**Purpose**: Flags horizons that should be excluded from property modeling and imputation. It is the one centralized flag used by SSURGO acquisition, processing and infilling and by the GP and Monte Carlo engines.
+
+**Parameters**:
+- `data` - horizon data frame.
+- `hzname_col` - column with horizon designations (default `"hzname"`). If absent, the function logs a WARN and returns all `FALSE`.
+- `strict_mode` - also apply the depth and transitional-horizon rules (default `TRUE`).
+- `custom_exclusions` - extra regular expressions, matched case-sensitively against the horizon name as given.
+- `exclude_organic` - when `FALSE` (default) organic (O) horizons are flagged like restrictive layers; when `TRUE` they are NOT flagged (restrictive layers still are). The SSURGO infill pipeline always passes `TRUE`, so organic horizons are kept and given organic-appropriate estimates.
+- `verbose` - raise the log level to `INFO` for this call (see [Logging](#logging--error-handling)).
+
+**Returns**: logical vector, one element per row; `TRUE` = unsuitable.
+
+**Algorithm**: OR-combination of:
+1. `restrictive <- .is_restrictive_horizon_vec(data, hzname_col)` and `organic <- .is_organic_designated_vec(data, hzname_col)`; result starts as `restrictive | (organic & !exclude_organic)`.
+2. If all of `is_potentially_restrictive`, `missing_required_properties`, `hzdept_r` and `restriction_top` exist: horizons with `hzdept_r >= restriction_top` that are potentially restrictive and missing required properties.
+3. If an `organic_horizon` column exists and `exclude_organic = FALSE`: its `TRUE` rows.
+4. `strict_mode`: `hzdept_r > 250`, plus the case-sensitive regexes `^C$`, `^C[0-9]`, `BC`, `CB`, `2C`, `3C`, `4C` on the name as given (a lower-case `"bc"` does not match).
+5. `custom_exclusions`.
+
+The count and percentage of flagged horizons are logged at `INFO`, and up to ten distinct flagged names at `DEBUG`.
+
+#### `.is_restrictive_horizon_vec(data, hzname_col = "hzname")` and `.is_organic_designated_vec(data, hzname_col = "hzname")` (internal)
+
+Vectorized structural tests on `hzname` (upper-cased and trimmed, `NA` treated as `""`) and, when present, `desgnmaster`. Both return `FALSE` vectors when `hzname_col` is absent.
+- Restrictive: `desgnmaster == "R"`, or the name matches `(^|[0-9]+)(R$|Cr|Cd|Cx)`, or contains the whole words `fragipan`, `duripan`, `petrocalcic`, `petrogypsic`, `cemented`, `indurated` (case-insensitive), or is longer than one character and ends in `m`.
+- Organic: `desgnmaster == "O"` or the name matches `(^|[0-9]+)O` (`Oi`, `Oa`, `2Oe`, `Om`; not `BO`).
+
+Because the name is upper-cased before the case-sensitive `Cr|Cd|Cx` and trailing-`m` patterns are applied, those two patterns never match; bedrock `R`/`2R`, `desgnmaster == "R"` and the descriptor words are the rules that take effect (see [Known Limitations](#known-limitations)).
+
+#### `classify_horizon_material(data, hzname_col = "hzname", om_col = "om_r", om_threshold = ORGANIC_MATERIAL_OM_THRESHOLD)` (exported)
+
+**Purpose**: The canonical, package-wide "is this organic material" signal. Returns a character vector (`"organic"`, `"mineral"` or `"restrictive"`) of length `nrow(data)`.
+
+**Rule**: a horizon is `"organic"` if EITHER the structural signal (`.is_organic_designated_vec()`) OR the compositional signal (`om_col` present, non-`NA`, `>= om_threshold`, default 20 % organic matter) fires; the rule is deliberately inclusive because the two disagree at the edges (an O-named horizon that still reports real texture; a mineral-named horizon that is organic by content). `"restrictive"` overrides `"organic"`; everything else is `"mineral"`. It is pure: no logging, no options.
+
+`is_organic_material(data, hzname_col, om_col, om_threshold)` (internal) is `classify_horizon_material(...) == "organic"`; it is called by the SSURGO infill adapter (`R/adapter-ssurgo-infill.R`, eight sites) wherever a logical organic mask is needed.
+
 ### Validation & QC
 
-#### `is_unsuitable(data, hzname_col = "hzname", strict_mode = TRUE, custom_exclusions = NULL)`
+#### `validate_data_quality(data, required_columns = character(0), numeric_columns = character(0), quality_thresholds = NULL, verbose = getOption("ssurgo.verbose", FALSE))` (exported)
 
-**Purpose**: Flags soil horizons that should be excluded from property modeling/imputation because they aren't representative soil material (bedrock, cemented pans, organic horizons, restrictive layers, etc.).
-
-**Parameters**:
-- `data` - Soil horizon data frame with horizon designation information.
-- `hzname_col` - Column name containing horizon designations (default `"hzname"`). If this column is absent, the function logs a WARN and returns all-`FALSE` (nothing flagged) rather than erroring.
-- `strict_mode` - Whether to apply additional strict-mode criteria (default `TRUE`).
-- `custom_exclusions` - Optional additional regex patterns (matched against raw `hzname` values) to flag as unsuitable.
-
-**Returns**: A logical vector, one element per row of `data`, `TRUE` where the horizon is considered unsuitable.
-
-**Algorithm/behavior**: Horizon names are coerced to character and NA-filled to `""`. For each row, `hzname` (and `desgnmaster` if present) are upper-cased/trimmed and checked, in priority order, against: (1) `desgnmaster` in `c("R","O")`; (2) a regex for bedrock/cemented-pan codes (`R`, `Cr`, `Cd`, `Cx`, with an optional leading numeric prefix); (3) restrictive-layer descriptor words (`fragipan`, `duripan`, `petrocalcic`, `petrogypsic`, `cemented`, `indurated`); (4) a trailing cemented-suffix `"m"`; (5) an `O` organic-horizon pattern. If the richer columns `is_potentially_restrictive`, `missing_required_properties`, `hzdept_r`, and `restriction_top` are all present, horizons at or below a restrictive contact (`hzdept_r >= restriction_top`) that are also flagged potentially-restrictive and missing required properties are OR'd into the result. If an `organic_horizon` column is present, it is OR'd in directly. In `strict_mode`, horizons deeper than 250 cm are flagged, and a second pass applies generic transitional-horizon patterns (`^C$`, `^C[0-9]`, `BC`, `CB`, `2C`, `3C`, `4C`) case-sensitively against the raw (non-uppercased) `hznames`. Any `custom_exclusions` regexes are applied last, also case-sensitively against raw `hznames`. Final counts and (if <= 10 distinct) the actual unsuitable horizon-name values are logged via `log_message()`. Note that the strict-mode pattern pass and custom-exclusion pass both match against the **raw, non-uppercased** `hznames` vector rather than the upper-cased `hz` used earlier in the loop - a mixed-case horizon name (e.g. `"bc"`) will not match the strict-mode `"BC"` pattern.
-
-#### `validate_data_quality(data, required_columns = character(0), numeric_columns = character(0), quality_thresholds = NULL)`
-
-**Purpose**: Composite data-quality assessment - missing-data percentage, outlier prevalence (informational only), and consistency checks - rolled into an overall quality score and letter grade.
+**Purpose**: Composite data-quality assessment, rolled into a score and a grade.
 
 **Parameters**:
-- `data` - Input data frame to assess.
-- `required_columns` - Columns whose presence is required; missing ones lower the consistency score.
-- `numeric_columns` - Columns expected to be numeric; drives the numeric-completeness and outlier sub-assessments.
-- `quality_thresholds` - Optional list overriding `max_missing_percentage` (default 0.2), `min_completeness` (default 0.8), `max_outlier_percentage` (default 0.05), `min_numeric_columns` (default 1); any thresholds omitted from a supplied list are backfilled with these defaults via `%||%`.
+- `required_columns` - columns that must exist; a missing one sets `consistency_summary$required_columns_present = FALSE` and the consistency score to 0.5.
+- `numeric_columns` - columns expected to be numeric; drives the numeric-completeness and outlier summaries (columns not in `data` are ignored).
+- `quality_thresholds` - optional list of FRACTIONS (not percent): `max_missing_percentage` (default 0.2; columns above it are flagged), `min_completeness` (default 0.8; the cut-off for `validation_passed`), `max_outlier_percentage` (0.05) and `min_numeric_columns` (1). Omitted entries are back-filled with these defaults via `%||%`. The last two are accepted but not read.
 
-**Returns**: A list with `overall_quality` (`score`, `grade`, `validation_passed`, `component_scores`), `column_assessments` (unused/always empty in the current implementation), `missing_data_summary`, `numeric_data_summary`, `outlier_summary`, and `consistency_summary`.
+**Returns**: a plain (unclassed) list: `overall_quality` (`score`, `grade`, `validation_passed`, `component_scores` with `missing_data`, `numeric_data`, `consistency`), `column_assessments` (always empty), `missing_data_summary` (`total_columns`, `high_missing_columns`, `avg_missing_percentage`, `max_missing_percentage`, `column_details` data frame), `numeric_data_summary`, `outlier_summary` (`total_outliers`, `outlier_columns`), `consistency_summary` (`required_columns_present`, `duplicate_rows`, `consistency_score`, optionally `missing_required_columns`).
 
-**Algorithm/behavior**: Each of the four assessment steps (missing data, numeric validation, outliers, consistency) is wrapped in its own `tryCatch()` with a safe fallback so one failing step cannot abort the whole assessment. Step 1 computes per-column `mean(is.na(col))` (treating a zero-length column as 100% missing) and flags columns exceeding `max_missing_percentage`. Step 2, only if `numeric_columns` is non-empty, computes per-column total/finite/missing/infinite counts and completeness (`finite/total`) for each existing numeric column. Step 3 runs a simple 1.5x-IQR outlier count *inlined directly in this function* (it does **not** call `detect_outliers()`) across the existing numeric columns, requiring more than 4 finite values per column. Step 4 checks for missing `required_columns` and counts exact duplicate rows via `duplicated(data)`. The overall score is a weighted blend: `missing_score * 0.4 + numeric_score * 0.4 + consistency_score * 0.2`, where `missing_score = 1 - avg_missing_percentage` and `numeric_score` defaults to `0.8` if no numeric summary was computed. The blended score maps to a grade: `>= 0.9` Excellent, `>= 0.8` Good, `>= 0.7` Acceptable, `>= 0.6` Needs Improvement, else Poor; `validation_passed` is `score >= quality_thresholds$min_completeness` (default 0.7... note the default constant used here is `0.7`, not the `min_completeness` default of `0.8` shown above - the inline fallback literal at the pass/fail check differs from the value written into `quality_thresholds$min_completeness` when thresholds are auto-generated).
+**Algorithm**: each step runs in its own `tryCatch()`.
+1. Per-column `mean(is.na(col))` (a zero-length column counts as 100 % missing).
+2. If `numeric_columns` is given: per existing column the total, finite, missing and infinite counts and `completeness = finite / total`; `avg_completeness` is their mean.
+3. An inline 1.5 x IQR outlier count over the numeric columns (needs more than 4 finite values per column). It does not call `detect_outliers()` and does not enter the score.
+4. Required-column check and `sum(duplicated(data))`.
+5. `score = 0.4 * (1 - avg_missing_percentage) + 0.4 * numeric_score + 0.2 * consistency_score`, where `numeric_score` is `avg_completeness` or 0.8 when no numeric columns were requested. Grade: `>= 0.9` Excellent, `>= 0.8` Good, `>= 0.7` Acceptable, `>= 0.6` Needs Improvement, else Poor. `validation_passed = score >= (quality_thresholds$min_completeness %||% 0.8)`.
 
-#### `check_required_columns(data, column_specifications, strict_mode = TRUE)`
+**Callers**: `adapter-ssurgo-acquire.R` (2), `adapter-ssurgo-process.R`, `core-gp.R` (2), `core-montecarlo.R`, `statistics.R`, `diagnostics.R` (4), `diagnostics-checks.R`, and `read_soil_data()`.
 
-**Purpose**: Validates that a set of required columns exist and, optionally, that each has the expected R class.
+The statistics engine's `get_default_quality_thresholds()` (internal) uses different units: PERCENT (`max_missing_percentage = 20`, `outlier_threshold = 3`, `min_sample_size = 10`, `correlation_threshold = 0.95`).
 
-**Parameters**: `data` - input data frame. `column_specifications` - named list keyed by column name, each entry optionally holding `$type` (an expected `class()[1]` string). `strict_mode` - when `TRUE`, type mismatches are recorded (checked only if `strict_mode` is `TRUE`).
+#### `check_required_columns(data, column_specifications, strict_mode = TRUE)` (internal)
 
-**Returns**: A list with `missing_columns` (character vector), `type_mismatches` (character vector of `"col (expected: X, actual: Y)"` strings), and `validation_passed` (logical).
+Checks that each name in `column_specifications` exists in `data` and, when `strict_mode` and a `$type` are given, that `class(data[[col]])[1]` equals it. Returns `missing_columns`, `type_mismatches` (`"col (expected: X, actual: Y)"`) and `validation_passed`. No logging; no callers in the package.
 
-**Algorithm/behavior**: Iterates the names of `column_specifications`; for each, checks existence in `data` first (recording a miss and skipping further checks for that column via `next` if absent), then compares `class(data[[col_name]])[1]` against `col_spec$type` when both a type is specified and `strict_mode` is on. This function performs no logging and is not currently called elsewhere in the package (see Known Limitations).
+#### `validate_numeric_ranges(data, property_ranges, action = "warn")` (internal)
 
-#### `validate_numeric_ranges(data, property_ranges, action = "warn")`
+`property_ranges` is a named list of `list(min =, max =)`. `action` is `"warn"` (log and continue), `"error"` (stop at the first violating property; later properties are not checked) or `"clip"` (clamp violating rows in `corrected_data`). Only numeric columns present in both `data` and `property_ranges` are checked. Returns `range_violations` (per property: `n_violations`, `violation_indices`, `out_of_range_values`) and `corrected_data`. Callers: `adapter-ssurgo-infill.R` (with `"warn"`) and `diagnostics.R`.
 
-**Purpose**: Validates that numeric property columns fall within realistic min/max ranges, with a choice of remediation.
+#### `validate_parameters(parameters, parameter_specs, strict_mode = TRUE)` (internal, `R/config.R`)
 
-**Parameters**: `data` - input data frame. `property_ranges` - named list keyed by column name, each value a list with `$min`/`$max`. `action` - `"warn"` (log and continue), `"error"` (`stop()` on first violating property), or `"clip"` (clamp out-of-range values in place with `pmax(pmin(...))`).
+Spec-driven argument validation run ahead of expensive operations. Each spec may hold `required`, `type` (`"character"`, `"numeric"`, `"integer"`, `"logical"`, `"list"`; an unknown type counts as valid; `"integer"` accepts whole-number numerics), `range` (`c(min, max)`, numeric values only), `choices`, `min_length`, `max_length`. Absent (`NULL`/zero-length) parameters are skipped unless `required`. Range and `max_length` violations are errors under `strict_mode` and warnings otherwise; type, choices, required and `min_length` violations are always errors. Returns `valid`, `errors`, `warnings` and `corrected_parameters` (identical to the input; nothing is modified). Callers: `adapter-ssurgo-acquire.R` (2), `core-gp.R`, `core-montecarlo.R` (2), `statistics.R`, `diagnostics.R`.
 
-**Returns**: A list with `range_violations` (named by property, each entry `n_violations`, `violation_indices`, `out_of_range_values`) and `corrected_data` (equal to `data` unless `action = "clip"` was applied).
+### WKT / geometry validation (`R/geometry.R`)
 
-**Algorithm/behavior**: For each property present in both `data` and `property_ranges`, and numeric, it computes `which(prop_data < min | prop_data > max)`; if any violations exist they are recorded, then handled per `action`. `"error"` stops immediately (later properties are never checked). `"clip"` mutates `corrected_data` in place for that column's violating rows only. `"warn"` just logs.
+All functions here are internal except `default_diagnostics_config()`. They are used by the SSURGO downloader before an AOI-based query (see [01_data_acquisition_processing.md](01_data_acquisition_processing.md)); all need `terra` except `validate_wkt_string()`.
 
-#### WKT geometry validation
+#### `validate_wkt_geometry(wkt_string, crs = "epsg:4326", validation_context = "geographic", area_limits = list(min = 0.0001, max = 100, max_action = "warn"), complexity_limits = list(max_vertices = 1000, max_parts = 100), bounds_check = list(xmin = -180, xmax = 180, ymin = -90, ymax = 90), strict_mode = TRUE, return_geometry = FALSE)` (internal)
 
-The package ships two independent WKT-validation code paths that do **not** call each other: a monolithic function (`validate_wkt_geometry()`) that is the one actually wired into the rest of `soilSIM`, and a set of granular single-purpose validators that exist but are not invoked from `validate_wkt_geometry()` or from anywhere else in the package (see Known Limitations).
+**Purpose**: the single WKT validation entry point, called by `adapter-ssurgo-acquire.R` (twice). It delegates to the granular validators below.
 
-##### `validate_wkt_geometry(wkt_string, crs = "epsg:4326", validation_context = "geographic", area_limits = list(min = 0.0001, max = 100, max_action = "warn"), complexity_limits = list(max_vertices = 1000, max_parts = 100), bounds_check = list(xmin = -180, xmax = 180, ymin = -90, ymax = 90), strict_mode = TRUE, return_geometry = FALSE)`
+**Algorithm**: `validate_wkt_string()` (a failure returns immediately, without `geometry_stats`) -> `terra::vect(wkt_string, crs = crs)` -> `validate_geometry_validity(geom, strict_mode)` -> bounding box and vertex count from `terra::crds()` (a hard-coded default `geometry_stats` if coordinates cannot be extracted) -> area from `terra::expanse(unit = "m")`, converted to square degrees by the crude factor `1 / 111000^2` (least accurate away from the equator) -> `validate_geometry_complexity(geom, complexity_limits)` (warnings only; stored in `geometry_stats$complexity_validation`) -> a context check chosen by `validation_context` (`"geographic"` -> `validate_geographic_context()`, `"projected"` -> `validate_projected_context()`, other values none) -> an inline bounds check (warning only) -> an inline area check (below `min` is a warning; above `max` is a warning when `area_limits$max_action == "warn"`, otherwise an error).
 
-**Purpose**: The package's actual, load-bearing WKT validator used before an AOI-based SSURGO query is attempted - checks geometry validity, extracts bounding box/area, and screens against configurable area, complexity, and coordinate-bounds limits.
+**Returns**: `list(valid, errors, warnings, geometry_stats)` where `geometry_stats` holds `bbox` (xmin, ymin, xmax, ymax), `area_deg2`, `area_value` (m^2), `area_units` (always `"degrees^2"`), `geometry_type`, `n_vertices`, `complexity_validation`; plus `geometry` when `return_geometry = TRUE`. A `terra` parse error is caught: `valid = FALSE` with an error message and a default (fictitious) `geometry_stats`, so callers must read `valid`/`errors`, not rely on an exception.
 
-**Parameters**: `wkt_string` - the WKT string to validate. `crs` - CRS string passed to `terra::vect()`. `validation_context` - descriptive label only (not dispatched on internally beyond the defaults callers pass in). `area_limits` - `min`, `max`, `max_action` (`"warn"` downgrades an over-max area to a warning; anything else makes it a hard error). `complexity_limits` - currently accepted as a parameter but **not read anywhere in the function body** (see Known Limitations). `bounds_check` - `xmin`/`xmax`/`ymin`/`ymax` for the bounding-box check. `strict_mode` - accepted but not read in the function body. `return_geometry` - accepted but not read in the function body (the parsed `terra` geometry is never attached to the result even when `TRUE`).
+#### Granular validators (internal)
 
-**Returns**: A list with `valid` (logical), `errors`/`warnings` (character vectors), and `geometry_stats` (`bbox`, `area_deg2`, `area_value`, `area_units`, `geometry_type`, `n_vertices` when computable).
+- `validate_wkt_string(wkt_string)` - string-level checks with no parsing: `NULL`/empty/non-character is an error; a vector of length > 1 warns (first element used); a name outside POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION warns; unbalanced parentheses is an error; over 100,000 characters warns. Called by `validate_wkt_geometry()`.
+- `validate_geometry_validity(geom, strict_mode = TRUE)` - `terra::is.valid()`; an invalid geometry is an error in strict mode (a warning otherwise) and `terra::makeValid()` is tried to advise. Called by `validate_wkt_geometry()`.
+- `validate_geometry_complexity(geom, complexity_limits)` - vertex and part counts, `compute_complexity_score()`, warnings (never errors) above `max_vertices`/`max_parts`. Called by `validate_wkt_geometry()`.
+- `compute_complexity_score(n_vertices, n_parts, geometry_type)` - `(log10(vertices) + log10(parts))` times a geometry-type multiplier (POINT 1.0 up to GEOMETRYCOLLECTION 2.5), rounded to 2 decimals.
+- `validate_geographic_context(geom, strict_mode = TRUE)` - warns if the geometry is not lon/lat; in strict mode longitude outside +/-180 or latitude outside +/-90 are errors; warns when the bounding box collapses to a point. `validate_projected_context(geom, crs, strict_mode = TRUE)` - warns if the geometry is lon/lat or coordinate magnitudes exceed 1e8. Both are called by `validate_wkt_geometry()`.
+- `parse_wkt_geometry(wkt_string, crs)`, `validate_geometry_area(geom, area_limits, context = "general")`, `validate_coordinate_bounds(geom, bounds_check, context = "general")` - standalone, no callers in the package. `parse_wkt_geometry()` returns the parsed geometry with per-geometry statistics (a bounding-box area in deg^2 for lon/lat data, `terra::expanse` m^2 otherwise); `validate_geometry_area()` applies `min`/`max` with `min_action`/`max_action == "error"` escalation; `validate_coordinate_bounds()` treats any bounds violation as an ERROR (unlike the warning-only inline check).
 
-**Algorithm/behavior**: Requires `terra` (`requireNamespace()` guard, `stop()`s if absent), then parses `wkt_string` with `terra::vect(wkt_string, crs = crs)` inside a `tryCatch()`. If `terra::is.valid(geom)` is `FALSE`, records an error and returns immediately. Otherwise it extracts coordinates via `terra::crds(geom)`; if that fails or returns a non-matrix, it falls back to a hard-coded default `geometry_stats` (global bbox, area 1.0 deg^2, `"POLYGON"`, 4 vertices) rather than failing. When coordinates are available, it computes the bbox directly from the coordinate matrix's min/max, computes area via `terra::expanse(geom, unit = "m")`, and converts to square-degrees using a fixed approximation of 111,000 m per degree (`area_deg2 <- area_value / (111000 * 111000)`) - this is a rough approximation, not a proper geodesic calculation, and is least accurate away from the equator. It then checks the bbox against `bounds_check` (warning only, never an error) and the area against `area_limits` (below-min is always a warning; above-max is a warning or a hard error depending on `area_limits$max_action`). Any error during the whole `tryCatch` block is caught, logged, and papered over with the same hard-coded default `geometry_stats` used in the coordinate-extraction fallback, so a parse failure still produces a structurally complete (if fictitious) result rather than propagating the exception - callers must inspect `errors`/`warnings`, not rely on an exception, to detect failure.
+#### `default_diagnostics_config(context, crs)` (exported, `@family utilities`)
 
-##### `validate_wkt_string(wkt_string)`
+Returns a named list of default geometry-validation parameters (`area_limits`, `complexity_limits`, `bounds_check`) selected by `context`: `"geographic"` (area 0.0001 to 100 deg^2 with `max_action = "warn"`, 1000 vertices / 100 parts, +/-180 and +/-90), `"projected"` (1 m^2 to 1e12 m^2, 10000 / 1000), `"custom"` (5000 / 500), and a fallback for any other value (1000 / 100, no area or bounds limits). The `crs` argument is not used. Despite the name it returns geometry-validation defaults, not diagnostics settings. No callers in the package.
 
-**Purpose**: Cheap, non-`terra`, pure string-level sanity check of a WKT string (no geometry parsing).
+### Property-name validation (`R/property-names.R`)
 
-**Returns**: List with `valid`, `errors`, `warnings`.
+#### `validate_properties(properties, property_lookup = "ssurgo", strict_mode = TRUE, max_invalid_pct = 50, performance_threshold = 10)` (internal)
 
-**Algorithm/behavior**: Rejects `NULL`/missing/empty input outright. Rejects non-character input. If a vector of length > 1 is passed, warns and uses only the first element (this warning is generated but the truncation is not actually applied to the string tested further below in the same call, since the local reassignment happens only within that `if` block - the function proceeds to check the *original* `wkt_trimmed` derived from the truncated value, which is consistent). Checks that the trimmed string starts with one of the seven standard geometry-type keywords (`POINT`, `LINESTRING`, `POLYGON`, `MULTIPOINT`, `MULTILINESTRING`, `MULTIPOLYGON`, `GEOMETRYCOLLECTION`) followed by `(` - a miss is a warning, not an error. Checks parenthesis balance by comparing counts of `(` vs `)` via `nchar()` diffing - imbalance is an error. Flags (warning only) WKT strings longer than 100,000 characters. Not called by `validate_wkt_geometry()` or anywhere else in the package.
+Exact-match validation of property names against `available_properties(property_lookup)`. Non-character or empty input is rejected; if the lookup yields no properties, validation is skipped with a warning. Otherwise, in `strict_mode`, an invalid percentage above `max_invalid_pct` fails; zero valid properties always fails; more valid properties than `performance_threshold` only warns. Returns `list(valid, errors, warnings, property_stats)` with `total_requested`, `valid_properties` and `invalid_properties` (counts), `validation_method = "direct_match"`, `invalid_property_names`. Callers: `core-gp.R` and `diagnostics.R` (four sites), always with `"laboratory"`, and `create_property_lookup()`.
 
-##### `parse_wkt_geometry(wkt_string, crs)`
+#### `available_properties(property_lookup)` and `predefined_properties(source_name)` (exported)
 
-**Purpose**: A standalone `terra`-based WKT parser that returns the parsed geometry object plus richer per-geometry statistics (distinct from, and unused by, `validate_wkt_geometry()`).
+`available_properties()` normalizes a lookup to a character vector: a length-1 string goes to `predefined_properties()`, a function is called, a longer character vector is returned as is, a data frame goes through `extract_properties_from_dataframe()` (internal; the first present column of `property`, `Property`, `name`, `variable`, `column`, else the first column); anything else, or an error, gives a warning and `character(0)`. `predefined_properties()` returns `"ssurgo"` = the `Property` column of `build_ssurgo_property_lookup()` (in `R/adapter-ssurgo-acquire.R`, wrapped in `tryCatch()`), `"nrcs"` (clay_pct, sand_pct, silt_pct, bulk_density, ph, organic_matter, cec, available_water_capacity), `"laboratory"` (clay, sand, silt, bulk_density, ph_water, ph_cacl2, organic_carbon, total_nitrogen, cec, base_saturation) or `"basic"` (clay, sand, silt, bulk_density, ph, organic_matter); an unknown source warns and returns `character(0)`. Caller of `predefined_properties()` outside this file: `core-gp.R` (`"laboratory"`).
 
-**Returns**: List with `valid`, `errors`, `warnings`, `geometry` (the `terra` `SpatVector`, always populated on success unlike `validate_wkt_geometry()`), and `stats` (`geometry_type`, `n_geometries`, `n_vertices`, `bbox`, `crs`, `is_valid`, `area_value`, `area_units`).
+#### `validate_properties_with_synonyms(properties, property_lookup = "ssurgo", strict_mode = TRUE, max_invalid_pct = 50, performance_threshold = 10)` (internal)
 
-**Algorithm/behavior**: Parses with `terra::vect(wkt_string, crs = crs)`. Computes vertex count as `sum(terra::nrow(terra::geom(geom)))` and part count as `terra::nrow(geom)`. Area/units branch on `terra::is.lonlat(geom)`: geographic geometries get a crude `(xmax-xmin)*(ymax-ymin)` bbox-area approximation in `deg^2` (not a true polygon area), projected geometries get `terra::expanse(geom, unit = "m")` in `m^2`. On parse failure, inspects the error message text for the substrings `"GDAL"` and `"CRS"` to append more specific guidance to `errors`/`warnings`. Not called by `validate_wkt_geometry()` or elsewhere in the package.
+Synonym-aware validator used by the SSURGO, Monte Carlo and statistics paths. It matches each requested name against the table derived from `.ssurgo_property_synonyms()` (each property keyed by its base name with base, `_r` and alias spellings, e.g. `clay`, `clay_total`, `bulk_density`, `ph`, `fc`, `rfv`, `fragvol`), first directly and then after stripping a trailing `_r`, `_l` or `_h`. The `property_lookup` argument is ignored (always the SSURGO table) and `strict_mode` is not read; an invalid percentage above `max_invalid_pct` always fails, a smaller non-zero invalid count only warns, and more than `performance_threshold` properties warns. It only validates: it does not translate synonyms into the names the SSURGO query lookup uses. Returns `list(valid, errors, warnings, property_stats)` with `total_requested`, `valid_properties`/`invalid_properties` (counts), `success_rate`, `synonym_matches`, `validation_method = "enhanced_with_synonyms"`, `valid_property_names`, `invalid_property_names`. Callers: `adapter-ssurgo-acquire.R` (2), `adapter-ssurgo-infill.R`, `core-montecarlo.R` (2), `statistics.R`.
 
-##### `validate_geometry_validity(geom, strict_mode = TRUE)`, `validate_geometry_area(geom, area_limits, context = "general")`, `validate_geometry_complexity(geom, complexity_limits)`, `validate_coordinate_bounds(geom, bounds_check, context = "general")`, `validate_geographic_context(geom, strict_mode = TRUE)`, `validate_projected_context(geom, crs, strict_mode = TRUE)`, `default_diagnostics_config(context, crs)`, `compute_complexity_score(n_vertices, n_parts, geometry_type)`
+#### `default_property_synonyms(property_lookup)` (exported) and `create_property_lookup(properties, synonyms = NULL, metadata = NULL)` (internal)
 
-**Purpose**: A granular, single-responsibility family of geometry checks that together duplicate (with somewhat more nuance) what `validate_wkt_geometry()` does inline. Each takes an already-parsed `terra` geometry (from `parse_wkt_geometry()`, in principle) rather than a raw WKT string.
+`default_property_synonyms()` returns a canonical-name -> synonyms list: `"ssurgo"` = the seven core entries of `.ssurgo_property_synonyms()`, `"nrcs"` and `"laboratory"` small hand-written lists, anything else `list()`. `create_property_lookup()` builds a `property_lookup`-classed list (`properties`, `synonyms`, `metadata`, and closures `get_properties()` and `validate(props, strict_mode = TRUE)`, the latter dispatching to `validate_properties()` or, when synonyms were supplied, `validate_properties_with_synonyms()`). Neither has callers in the package.
 
-**Algorithm/behavior (brief, by function)**: `validate_geometry_validity()` calls `terra::is.valid()`; on failure, downgrades to a warning unless `strict_mode`, and additionally attempts `terra::makeValid()` to see if the geometry is auto-fixable, noting that in a warning. `validate_geometry_area()` computes area the same lonlat-branching way as `parse_wkt_geometry()` and compares against `area_limits$min`/`max`, each independently escalatable to an error via `area_limits$min_action`/`max_action == "error"`. `validate_geometry_complexity()` computes vertex/part counts and calls `compute_complexity_score()`, warning (never erroring) if either exceeds `complexity_limits$max_vertices`/`max_parts`. `validate_coordinate_bounds()` checks the bbox against `bounds_check$xmin/xmax/ymin/ymax`, treating any violation as an error (unlike `validate_wkt_geometry()`'s inline bounds check, which is warning-only). `validate_geographic_context()` additionally checks for physically-impossible lon/lat values (`|lon| > 180`, `|lat| > 90`) in `strict_mode`, and warns if the bbox collapses to a single point. `validate_projected_context()` warns if a "projected" geometry is actually lon/lat, or if coordinate magnitudes exceed `1e8` (possible wrong-CRS indicator). `default_diagnostics_config()` returns a `switch()`-selected bundle of `area_limits`/`complexity_limits`/`bounds_check` for `"geographic"`, `"projected"`, `"custom"`, or a final fallback context. `compute_complexity_score()` is a `log10(vertices) + log10(parts)`, scaled by a `geometry_type`-keyed multiplier (`POINT` 1.0 up to `GEOMETRYCOLLECTION` 2.5), rounded to 2 decimals - it is the only one of this family actually called by another function in the file (`validate_geometry_complexity()`). None of these eight functions is called by `validate_wkt_geometry()` or by any other file in the package.
+### Data transformation
 
-#### Property-name / synonym resolution
+#### `standardize_property_names(data, property_mapping = NULL, target_standard = "ssurgo", verbose = ...)` (internal)
 
-##### `validate_properties(properties, property_lookup = "ssurgo", strict_mode = TRUE, max_invalid_pct = 50, performance_threshold = 10)`
+For each canonical name in the mapping, the FIRST source name present in `data` is renamed to the canonical name and any further present source names are DROPPED (logged at `DEBUG`). The default mapping is `get_default_property_mapping(target_standard)`. Callers: `adapter-ssurgo-process.R` (horizon and component processing, `target_standard = "ssurgo"`) and `core-gp.R`.
 
-**Purpose**: Simple, source-agnostic validation of a vector of property names against a lookup of "known" names, without synonym matching.
+#### `get_default_property_mapping(standard)` and `.ssurgo_property_synonyms()` (internal)
 
-**Returns**: List with `valid`, `errors`, `warnings`, `property_stats` (`total_requested`, `valid_properties`, `invalid_properties`, `validation_method`, `invalid_property_names`).
+`get_default_property_mapping("ssurgo")` returns the first seven entries of the synonym table (`claytotal_r`, `sandtotal_r`, `silttotal_r`, `dbovendry_r`, `ph1to1h2o_r`, `om_r`, `cec7_r`); `"nrcs"` returns a small hand-written list keyed by `clay_pct`, `sand_pct`, `silt_pct`, `bulk_density`, `pH`, `organic_matter`, `cec`; any other value is an error. `.ssurgo_property_synonyms()` is the single source of truth for SSURGO property aliases: a list keyed by the 18 canonical `_r` names (`claytotal_r`, `sandtotal_r`, `silttotal_r`, `dbovendry_r`, `dbthirdbar_r`, `ph1to1h2o_r`, `cec7_r`, `om_r`, `wthirdbar_r`, `wfifteenbar_r`, `awc_r`, `rfv_r`, `ksat_r`, `ec_r`, `caco3_r`, `ecec_r`, `gypsum_r`, `sar_r`). `get_default_property_mapping()`, `default_property_synonyms("ssurgo")` and `validate_properties_with_synonyms()` all derive from it, so they cannot drift.
 
-**Algorithm/behavior**: Rejects non-character/empty `properties` immediately. Resolves the available-property set via `available_properties(property_lookup)`; if that returns zero properties, validation is skipped entirely (a warning is recorded, not an error). Otherwise computes `valid_props <- intersect(properties, available_props)` and `invalid_props <- setdiff(...)`; if `strict_mode` and the invalid fraction exceeds `max_invalid_pct`, marks `valid <- FALSE`. Separately warns if the *valid* property count exceeds `performance_threshold`, and fails if there are zero valid properties regardless of `strict_mode`. This is the function actually called elsewhere in the package (`core-gp.R`, `diagnostics.R`) - always with `property_lookup = "laboratory"` in current call sites.
+#### `convert_depth_units(depths, from_unit, to_unit, round_digits = 2)` (internal)
 
-##### `available_properties(property_lookup)`
+Converts between `"cm"`, `"m"`, `"in"` and `"ft"` through a to-centimetre factor table (1, 100, 2.54, 30.48); identity when the units are equal; an unsupported unit is an error; `round_digits = NULL` skips rounding. No callers.
 
-**Purpose**: Normalizes four different kinds of `property_lookup` input into a plain character vector of available property names.
+#### `safe_coalesce(data, column_names, target_type = "numeric", default_value = NA)` (internal)
 
-**Algorithm/behavior**: Dispatches on the type of `property_lookup`: a length-1 character string is treated as a named source and passed to `predefined_properties()`; a function is called and its result coerced via `as.character()`; a longer character vector is returned as-is; a data frame is passed to `extract_properties_from_dataframe()`; anything else logs a warning and returns `character(0)`. The whole dispatch is wrapped in a `tryCatch` that degrades to `character(0)` with a warning on any error.
+Coalesces the existing subset of `column_names` in priority order, coercing each column to `target_type` (`"numeric"`, `"character"`, `"logical"`). Numeric targets fill positions where the result is `NA`; character/logical targets fill where it is `NA`, `""` or equal to `default_value`. If no candidate column exists it logs a WARN and returns an all-`default_value` vector. Caller: `core-gp.R`.
 
-##### `predefined_properties(source_name)`
+#### `handle_missing_values(data, strategy = "interpolate", columns = NULL, group_by = NULL, verbose = ...)` (internal)
 
-**Purpose**: Named canned property lists for `"ssurgo"`, `"nrcs"`, `"laboratory"`, and `"basic"` sources.
+Applies `handle_missing_values_vector()` to each selected column (default: all numeric columns) that contains `NA`s, per group via `dplyr` when `group_by` names exist in `data`, else globally. Strategies: `"interpolate"` (linear, `approx(rule = 2)`; unchanged if all `NA`), `"mean"`, `"median"`, `"forward_fill"`, `"remove"`. `"remove"` shortens the vector, so it cannot be assigned back to a data-frame column with `NA`s and should not be used through this function. Caller: `statistics.R` (default strategy, grouped by `genhz`).
 
-**Algorithm/behavior**: `"nrcs"`, `"laboratory"`, and `"basic"` return small hard-coded character vectors. `"ssurgo"` is different in kind: it calls `build_ssurgo_property_lookup()` - a function defined not in `utils.R` but in `R/adapter-ssurgo-acquire.R` - inside a `tryCatch`, and extracts its `$Property` column if present. This is the one place `utils.R` reaches outside its own file for a live function call (see Known Limitations); the call is defensively guarded, so if `adapter-ssurgo-acquire.R`'s function isn't loaded/available the branch just logs a WARN and returns `character(0)` rather than erroring. Unrecognized `source_name` also logs a WARN and returns `character(0)`.
+### Statistical helpers (all internal)
 
-##### `extract_properties_from_dataframe(df)`
+#### `safe_correlation(x, y = NULL, method = "pearson", handle_constant = "warn", verbose = ...)`
 
-**Purpose**: Pulls a property-name vector out of a data frame by checking a fixed list of likely column names (`property`, `Property`, `name`, `variable`, `column`) in order, falling back to the first column if none match (with a DEBUG log noting the fallback).
-
-##### `validate_properties_with_synonyms(properties, property_lookup = "ssurgo", strict_mode = TRUE, max_invalid_pct = 50, performance_threshold = 10)`
-
-**Purpose**: The enhanced, synonym-aware property validator - the one actually used by SSURGO acquisition, Monte Carlo, and statistics code paths - that resolves names like `"clay"`/`"Clay%"`/`"claytotal"` against a fixed internal SSURGO synonym table.
-
-**Returns**: List with `valid`, `errors`, `warnings`, `property_stats` (`total_requested`, `valid_properties`, `invalid_properties`, `success_rate`, `synonym_matches`, `validation_method`, `valid_property_names`, `invalid_property_names`).
-
-**Algorithm/behavior**: Unlike `validate_properties()`, this function ignores its `property_lookup` argument for matching purposes (it is accepted but not consulted) and instead matches every input name against a **hard-coded** `ssurgo_properties` list of ~13 canonical SSURGO property names, each mapped to a small vector of synonyms/variants (e.g. `"claytotal" = c("claytotal", "clay_total", "clay", "claytotal_r")`). For each requested property, it first checks direct membership in any synonym vector; failing that, it strips a trailing `_r`/`_l`/`_h` suffix and retries the same membership check against the stripped name. Unmatched names accumulate as `invalid_properties`. `invalid_percentage > max_invalid_pct` sets `valid <- FALSE` with an error; a nonzero-but-acceptable invalid count instead produces a warning listing the invalid names. A separate warning fires if `total_properties > performance_threshold`. Because the synonym table here is separate from (and structured oppositely to) `default_property_synonyms()`'s table, the two can drift independently.
-
-##### `default_property_synonyms(property_lookup)`
-
-**Purpose**: Returns a named-list synonym table (canonical name -> vector of synonyms) for `"ssurgo"`, `"nrcs"`, or `"laboratory"`, or an empty list for anything else. Structurally similar in spirit to, but not the same data as, the table hard-coded inside `validate_properties_with_synonyms()`, and not called by it or by any other function in the file.
-
-##### `create_property_lookup(properties, synonyms = NULL, metadata = NULL)`
-
-**Purpose**: Builds a small `"property_lookup"`-classed object bundling a property vector, optional synonym table, and metadata, with two closures attached: `$get_properties()` (returns `lookup$properties`) and `$validate(props, strict_mode = TRUE)`.
-
-**Algorithm/behavior**: `$validate()` dispatches to `validate_properties(props, lookup$properties, strict_mode)` when `lookup$synonyms` is `NULL`, or to `validate_properties_with_synonyms(props, lookup$properties, strict_mode = strict_mode)` otherwise. `strict_mode` is passed by name, since `validate_properties_with_synonyms()` has no `synonyms` parameter.
-
-### Configuration Management
-
-#### `default_config(config_type = "full")`
-
-**Purpose**: Returns the package-wide baseline configuration.
-
-**Parameters**: `config_type` - `"full"` (everything), `"minimal"` (just `data_processing`, `monte_carlo$n_simulations`, `validation$run_validation`), or `"validation"` (just the `validation` sub-list).
-
-**Returns**: A nested list with top-level sections `workflow`, `data_processing` (`max_depth = 250`, `exclude_unsuitable_horizons = TRUE`, `depth_units = "cm"`, `missing_value_strategy = "interpolate"`), `monte_carlo` (`n_simulations = 100`, `distribution_type = "triangular"`, `confidence_level = 0.95`, `random_seed = 12345`), `correlation` (`method = "pearson"`, `minimum_samples = 30`, `handle_missing = "pairwise.complete.obs"`), `gp_models` (`grouping_strategy = "auto"`, `min_profiles_per_group = 3`, `min_observations_per_group = 15`, `optimize_hyperparameters = TRUE`), `validation` (`run_validation = TRUE`, `quality_threshold = 0.7`, `generate_plots = TRUE`, `max_outlier_percentage = 5`), and `logging` (`log_level = "INFO"`, `log_file = NULL`, `include_timestamp = TRUE`).
-
-#### `load_configuration(config_path, config_type = "auto", validate_config = TRUE)`
-
-**Purpose**: Loads a JSON or R-source configuration file from disk, merges it over the package defaults, and optionally validates it.
-
-**Algorithm/behavior**: If `config_path` doesn't exist, logs a WARN and returns `default_config()` untouched (no error). Otherwise auto-detects `config_type` from the file extension (`json`/`r`, defaulting to `json` for anything unrecognized) unless explicitly given. Loads via `jsonlite::fromJSON(config_path, simplifyVector = FALSE)` for JSON, or `source(config_path)$value` for R (i.e. an R script whose last top-level expression is treated as the config's `value`); any other `config_type` is a hard `stop()`. The loaded config is deep-merged onto `default_config()` via `merge_configurations()`. If `validate_config`, runs the internal (unexported) `validate_configuration()` and logs a WARN (not an error) listing any validation errors.
-
-#### `merge_configurations(default_config, user_config, deep_merge = TRUE)`
-
-**Purpose**: Layers a user-supplied configuration over the package defaults.
-
-**Algorithm/behavior**: Returns `default_config` unchanged if `user_config` is `NULL`. With `deep_merge = FALSE`, does a shallow, top-level-only overwrite (`merged_config[[name]] <- user_config[[name]]` for each name in `user_config`). With `deep_merge = TRUE` (the default), uses a local recursive helper `merge_recursive()`: for any name present in both `default` and `user` where both sides are themselves lists, it recurses; otherwise the user's value simply replaces the default's, whole. Non-list leaf values (e.g. a user override of a single number) always take the user value directly, even under deep merge.
-
-#### `validate_parameters(parameters, parameter_specs, strict_mode = TRUE)`
-
-**Purpose**: Generic parameter validation against a spec list - required-ness, type, numeric range, allowed choices, and length - used ahead of expensive/side-effecting operations (e.g. SSURGO downloads).
-
-**Returns**: List with `valid`, `errors`, `warnings`, `corrected_parameters` (currently always identical to the input `parameters` - nothing in this function actually mutates or clips values despite the name).
-
-**Algorithm/behavior**: Iterates `names(parameter_specs)`. A missing/zero-length parameter is only an error if `param_spec$required` is `TRUE` (via `%||% FALSE`); otherwise the spec is skipped entirely for that parameter (`next`), meaning type/range/choices/length checks never run against absent optional parameters. Type checking (`param_spec$type` in `c("character","numeric","integer","logical","list")`) uses `is.*()` predicates, with `"integer"` accepting either a true integer or a numeric whose values are all whole numbers; an unrecognized `type` string is treated as automatically valid. Range checking (`param_spec$range`, a 2-element `c(min,max)`) applies only to numeric values and is vectorized (`any(out_of_range)`); in `strict_mode` an out-of-range value is an error, otherwise a warning. Choices checking (`param_spec$choices`) branches on whether `param_value` has length 1 (single value must be `%in%` choices) or is a vector (each element checked, invalid ones collected and reported together) - both branches always produce an error on any mismatch, irrespective of `strict_mode`. `min_length`/`max_length` checks are independent of the choices/range/type checks; `max_length` violations are errors in `strict_mode` and warnings otherwise, while `min_length` violations are always errors.
-
-#### `export_workflow_metadata(workflow_results, output_path, include_data_summary = TRUE)`
-
-**Purpose**: Serializes a JSON metadata snapshot of a completed workflow run (versions, execution summary, configuration, quality assessment, optional data summary) to disk.
-
-**Algorithm/behavior**: Assembles `workflow_info` (timestamp, `R.version.string`, platform, and a filtered `installed.packages()` lookup for `dplyr`/`tidyr`/`terra`/`soilDB`/`readr`/`jsonlite` via the internal `get_package_versions()`), plus `execution_summary`, `configuration`, and `quality_assessment` sections built by internal `extract_*()` helpers that defensively look for specific named elements (`processing_metadata`, `validation_results`, `quality_report`, `processed_data`) inside `workflow_results` and fall back to `"Not available"` placeholder strings wherever the expected shape isn't found. If `include_data_summary`, also attaches a `data_summary` (row/column counts and up to 5 `_r`-suffixed numeric property summaries: mean and missing-percentage). Writes the assembled list via `jsonlite::write_json(metadata, output_path, pretty = TRUE, auto_unbox = TRUE)` inside a `tryCatch`, returning `TRUE`/`FALSE` for success/failure (logged either way). Not currently called elsewhere in the package (see Known Limitations).
-
-### Logging & Error Handling
-
-#### `setup_logging(log_file = NULL, log_level = "INFO", include_timestamp = TRUE, max_log_size = 10)`
-
-**Purpose**: Initializes the package-wide logging configuration, stashed in `options()` for `log_message()` to read on every call.
-
-**Algorithm/behavior**: Creates the log file's parent directory (if `log_file` is non-`NULL`) via `dir.create(..., recursive = TRUE, showWarnings = FALSE)`. Builds a `log_config` list (`log_file`, `log_level`, `include_timestamp`, `max_log_size`, `start_time = Sys.time()`) and stores it with `options(soil_workflow_log_config = log_config)` - a single global, process-wide logging configuration (not scoped per-call or per-package-instance). Logs its own initialization via `log_message()`, then returns `log_config` invisibly... (actually visibly; the return itself is not wrapped in `invisible()`).
-
-#### `log_message(level, message, category = NULL, details = NULL)`
-
-**Purpose**: The central logging call used throughout the entire package - console + optional rotating log file, level-filtered.
-
-**Algorithm/behavior**: Reads the current `soil_workflow_log_config` option (falling back to an ad hoc `INFO`/console-only default if `setup_logging()` was never called). Compares `level` against `log_config$log_level` using a fixed `c(DEBUG=1, INFO=2, WARN=3, ERROR=4)` hierarchy; messages below the configured threshold (or with an unrecognized `level` string, since `NA` fails the numeric comparison) are silently dropped (`invisible()` early return - an unrecognized level is dropped rather than erroring or defaulting to always-shown). Builds the formatted line as `[timestamp] [LEVEL] message [category] - details`, with the timestamp and the `category`/`details` suffixes each optional. `WARN`/`ERROR` go to `stderr()`; everything else goes to stdout via plain `cat()`. If a log file is configured, checks its current size against `max_log_size` (MB) and calls the internal `rotate_log_file()` (renaming the existing file with a timestamp suffix) before appending the new line.
-
-#### `handle_workflow_error(error, context = "Unknown", recovery_action = "stop", max_retries = 3)`
-
-**Purpose**: Centralized error handling with a configurable recovery strategy, used inside essentially every `tryCatch(..., error = function(e) ...)` block across the package.
-
-**Algorithm/behavior**: Always logs an ERROR line (`"Error in <context> : <error$message>"`) and, if `error$call` is present, a DEBUG line with the deparsed call. Then a `switch()` on `recovery_action`: `"stop"` logs and re-raises via `stop(error_message, call. = FALSE)` (the original condition object/class is not preserved - callers see a fresh error rather than the original condition); `"warn"` logs, raises an R `warning()`, and *also* returns `list(status = "warning", message = ...)` (so callers using this mode must not expect the function to halt - it both warns and returns a value); `"continue"` just returns `list(status = "error_ignored", message = ...)`; `"retry"` returns `list(status = "retry", message = ..., max_retries = max_retries)` - note this function only ever reports a retry request, it does not itself loop or re-invoke anything; any actual retry loop must live in the caller. An unrecognized `recovery_action` string falls through to the `switch()`'s default branch, which logs and `stop()`s exactly like `"stop"`.
-
-#### `track_progress(current, total, message = "Processing", update_frequency = 10)`
-
-**Purpose**: Throttled progress logging plus a rough time-remaining estimate for long-running loops (downloads, Monte Carlo simulations).
-
-**Algorithm/behavior**: Skips logging entirely unless `current` is a multiple of `update_frequency` or equals `total` (so the very first calls, other than `current == 1` for timer setup, are typically not logged unless `update_frequency` is 1). Computes `percentage <- round(current/total * 100, 1)`. If `current > 0`, reads a `progress_start_time` option (defaulting to `Sys.time()` - i.e. effectively zero elapsed time - if never set), computes `rate <- current/elapsed` and `remaining <- (total - current)/rate`, and appends a `"X min remaining"`/`"X sec remaining"` string (minutes once remaining exceeds 60 seconds). On `current == 1`, sets `options(progress_start_time = Sys.time())` for subsequent calls to read - but this reset happens *after* the current call's own elapsed-time calculation above, and only when `current == 1` passes the `update_frequency` gate at the top of the function (e.g. it will be skipped entirely if `update_frequency` isn't 1 or a divisor that happens to allow row 1 through, unless `total == 1` too). Logs via `log_message("INFO", ..., category = "Progress")`.
-
-### General Data/Stats Helpers
-
-#### `safe_coalesce(data, column_names, target_type = "numeric", default_value = NA)`
-
-**Purpose**: Null-safe coalescing of a value across several candidate columns, in priority order, with type coercion.
-
-**Algorithm/behavior**: Restricts to columns that actually exist in `data` (logging a WARN and returning an all-`default_value` vector if none do). Starting from a `result` vector pre-filled with `default_value`, walks the existing columns in the caller-supplied priority order; each column is coerced to `target_type` (`numeric` via `suppressWarnings(as.numeric())`, `character` via `as.character()`, `logical` via `as.logical()`) and its values are written into any positions of `result` still needing a value - `is.na(result)` for numeric targets, or `is.na(result) | result == "" | result == default_value` for the other two target types. Logs the count of values ultimately filled.
-
-#### `handle_missing_values(data, strategy = "interpolate", columns = NULL, group_by = NULL)`
-
-**Purpose**: Applies one of several missing-value strategies across a set of columns, optionally per-group.
-
-**Parameters**: `strategy` - `"remove"`, `"interpolate"` (default), `"mean"`, `"median"`, or `"forward_fill"` (see the internal vector-level helper below). `columns` - defaults to all numeric columns in `data` if `NULL`. `group_by` - optional grouping column names for per-group imputation.
-
-**Algorithm/behavior**: For each target column with at least one `NA`, if `group_by` is supplied and all its names exist in `data`, applies the strategy per-group via a `dplyr` pipe (`group_by() |> mutate(!!col := handle_missing_values_vector(.data[[col]], strategy)) |> ungroup()`); otherwise applies the internal `handle_missing_values_vector()` helper globally on the whole column. Logs, per column, how many of the originally-missing values were filled.
-
-#### `detect_outliers(data, method = "iqr", threshold = NULL, return_indices = FALSE)`
-
-**Purpose**: Dispatching entry point for outlier detection across three methods.
-
-**Algorithm/behavior**: If `threshold` is `NULL`, picks a method-specific default (`1.5` for `"iqr"`, `3` for `"zscore"`, `3.5` for `"modified_zscore"`, `1.5` as the catch-all). Dispatches via `switch()` to one of three internal (unexported) helpers - `detect_outliers_iqr()` (`x < Q1 - k*IQR | x > Q3 + k*IQR`), `detect_outliers_zscore()` (`abs((x-mean)/sd) > k`), or `detect_outliers_modified_zscore()` (`abs(0.6745*(x-median)/mad) > k`) - each returning a logical vector the same length as the input. If `return_indices`, converts the logical vector to `which()` indices before returning.
-
-#### `normalize_values(x, method = "minmax", center = TRUE, scale = TRUE)`
-
-**Purpose**: Rescales a numeric vector by one of four methods.
-
-**Algorithm/behavior**: Returns `x` unchanged if every value is `NA`. `"minmax"` maps to `[0,1]`, special-casing a constant vector (`min == max`) to a vector of `0.5`s rather than dividing by zero. `"zscore"` uses base `scale(x, center, scale)` when both `center` and `scale` are `TRUE`, or manual centering/scaling only when just one is requested, or returns `x` unchanged if neither. `"robust"` uses median/MAD instead of mean/SD, again special-casing `mad == 0` to avoid division by zero (returns `x - median` in that case). `"quantile"` computes rank-based normalization: `(rank(x, na.last = "keep") - 1) / (n_valid - 1)`. Any other `method` string is a hard `stop()`.
-
-#### `safe_correlation(x, y = NULL, method = "pearson", handle_constant = "warn")`
-
-**Purpose**: Numerically defensive correlation computation, either pairwise (`x`, `y` both vectors) or as a full correlation matrix (`x` a data frame/matrix, `y = NULL`).
-
-**Algorithm/behavior - matrix mode**: Requires `x` be a data frame or matrix (`stop()`s otherwise); if a data frame, drops non-numeric columns first. Flags constant columns (`var(col, na.rm=TRUE) == 0` or all-`NA`) and either drops them (`handle_constant = "remove"`) or just warns (`"warn"`) while keeping them. If fewer than 2 columns remain, returns a trivial `1x1` matrix of `1` rather than erroring. Computes `cor(x, method, use = "pairwise.complete.obs")`; if the result has any `NA` and `method == "pearson"`, automatically retries with `method = "spearman"` before returning. Any error inside the `cor()` call is caught and replaced with an identity matrix (`diag(ncol(x))`) sized to match, rather than propagating.
-
-**Algorithm/behavior - pairwise mode**: `stop()`s if `x`/`y` differ in length. Restricts to `complete.cases(x, y)`; if fewer than 3 complete pairs remain, warns and returns `NA`. If either variable is constant (`var == 0`), returns `0` for `handle_constant %in% c("zero","warn")` (logging in the `"warn"` case) or `NA` otherwise. Otherwise computes `cor(x_clean, y_clean, method)` inside a `tryCatch`, returning `NA` on any computation error.
+Matrix mode (`y = NULL`, `x` a data frame or matrix): drops non-numeric columns, removes (`"remove"`) or warns about (`"warn"`) constant/all-`NA` columns, returns a 1 x 1 matrix of 1 if fewer than two columns remain, computes `cor(use = "pairwise.complete.obs")`, retries a Pearson result containing `NA`s as Spearman, and returns an identity matrix if the computation fails. Pair mode: requires equal lengths, uses complete cases, returns `NA` for fewer than three, and returns 0 (`"zero"`, `"warn"`) or `NA` for a constant variable. Callers: `statistics.R` (5), `diagnostics.R` (3), `diagnostics-checks.R`.
 
 #### `compute_confidence_intervals(data, statistic = "mean", confidence_level = 0.95, method = "normal", n_bootstrap = 1000)`
 
-**Purpose**: Confidence interval computation for a mean, median, or proportion, by normal-approximation, t-distribution, or bootstrap.
+Drops `NA`s (logging how many were removed, counted before removal); an empty vector returns `NA` bounds. `"bootstrap"` draws `n_bootstrap` resamples with the ambient RNG and takes the percentile bounds of the requested `statistic`. `"normal"` and `"t"` use `mean +/- (z or t) * sd / sqrt(n)`; the `estimate` is always the mean there (`"median"` and `"proportion"` are only honoured for `"bootstrap"`; `"proportion"` is the mean). Returns `lower`, `upper`, `estimate`, `confidence_level`, `method`. Caller: `statistics.R` (`"t"`, 0.95).
 
-**Parameters**: `statistic` - `"mean"`, `"median"`, or `"proportion"` (proportion is treated identically to mean - `mean(x)` - throughout; there is no dedicated binomial/Wilson-type interval logic). `method` - `"normal"` (z-based), `"t"` (t-based, uses `df = n-1`), or `"bootstrap"` (percentile bootstrap over `n_bootstrap` resamples).
+#### `detect_outliers(data, method = "iqr", threshold = NULL, return_indices = FALSE)`
 
-**Algorithm/behavior**: Drops `NA`s from `data` up front (logging the count removed - note the logged count is computed *after* the removal, from the now-`NA`-free vector, so it will always log `0` removed regardless of how many were actually stripped). Returns an all-`NA` result immediately if nothing is left. For `"bootstrap"`, draws `n_bootstrap` resamples of `sample(data, length(data), replace = TRUE)`, computes the requested `statistic` on each resample via `replicate()`, and takes the `alpha/2`/`1-alpha/2` sample quantiles of the bootstrap distribution as the CI bounds (an unrecognized `statistic` inside the bootstrap loop is a hard `stop()`). For `"normal"`/`"t"`, computes `se <- sd(data)/sqrt(n)` and a margin of error from either `qnorm(1 - alpha/2)` or `qt(1 - alpha/2, df = n-1)`, applied symmetrically around the sample mean (note: for `"t"`/`"normal"`, `estimate` is always the mean regardless of the requested `statistic` - `"median"`/`"proportion"` are only actually honored in the `"bootstrap"` branch). Any other `method` value is a hard `stop()`. Returns `lower`, `upper`, `estimate`, `confidence_level`, `method`.
+Default thresholds are 1.5 (`"iqr"`), 3 (`"zscore"`), 3.5 (`"modified_zscore"`). Dispatches to `detect_outliers_iqr()`, `detect_outliers_zscore()` or `detect_outliers_modified_zscore()` (`0.6745 * (x - median) / MAD`) and returns a logical vector or `which()` indices. Callers: `adapter-ssurgo-infill.R`, `core-montecarlo.R` (2), `statistics.R` (2), `diagnostics.R`, `diagnostics-checks.R` (2).
 
-### File I/O
+#### `normalize_values(x, method = "minmax", center = TRUE, scale = TRUE)`
 
-#### `read_soil_data(file_path, file_type = "auto", validate_on_load = TRUE, sheet_name = NULL)`
+`"minmax"` (a constant vector maps to 0.5), `"zscore"` (`scale()`), `"robust"` (median/MAD), `"quantile"` (rank-based `(rank - 1) / (n - 1)`); an all-`NA` input is returned unchanged; an unknown method is an error. No callers.
 
-**Purpose**: Format-agnostic soil data reader with optional post-load quality validation.
+#### Unused helpers
 
-**Algorithm/behavior**: `stop()`s if `file_path` doesn't exist. Auto-detects type from the file extension (`tools::file_ext()`) when `file_type = "auto"`, defaulting to `"csv"` for any unrecognized extension. Dispatches to the internal helpers `read_csv_robust()` (tries `readr::read_csv()`, falls back to base `read.csv()` on error), `read_excel_robust()` (requires `readxl`; reads a named sheet or the default), `readRDS()` directly, or `read_tsv_robust()` (tries `readr::read_tsv()`, falls back to `read.delim()`); any other `file_type` is a hard `stop()`. If `validate_on_load`, runs `validate_data_quality(data)` (with no `required_columns`/`numeric_columns` supplied, so only the missing-data and consistency sub-checks are meaningful) and logs a WARN if the resulting score is below 0.7 - this is advisory only, it never blocks the load or alters the returned data.
+`assess_missing_data()`, `validate_numeric_data()`, `assess_outliers()`, `perform_consistency_checks()` and `calculate_overall_quality_score()` in `utils.R` are not called anywhere; `validate_data_quality()` implements these checks inline.
 
-#### `write_soil_data(data, file_path, file_type = "csv", include_metadata = TRUE, create_backup = TRUE)`
+### Configuration
 
-**Purpose**: Format-agnostic soil data writer with an optional pre-write backup of any existing file at the destination.
+#### `default_config(config_type = "full")` (exported)
 
-**Algorithm/behavior**: If `create_backup` and a file already exists at `file_path`, copies it aside first via the internal `create_backup_filename()` (timestamped, same directory, same extension) - note this duplicates, with an independent implementation, the timestamped-filename logic also present inline in `backup_data()` (see Known Limitations). Ensures the destination directory exists (`dir.create(..., recursive = TRUE, showWarnings = FALSE)`). Writes via `readr::write_csv()`, the internal `write_excel_with_metadata()` (requires `openxlsx`; writes a `"Data"` sheet and, if `include_metadata`, a second `"Metadata"` sheet with export date/row count/column count/R version), or `saveRDS()`; any other `file_type` is a hard `stop()`. The whole write is wrapped in `tryCatch`, returning `TRUE` on success or `FALSE` (after logging an ERROR) on failure - failures are swallowed into a boolean return rather than propagated as R conditions.
+Returns the package-wide baseline configuration. `"full"` (default) has the sections `workflow`, `data_processing` (`max_depth = 250` from `DEFAULT_MAX_DEPTH_CM`, `exclude_unsuitable_horizons = TRUE`, `depth_units = "cm"`, `missing_value_strategy = "interpolate"`), `monte_carlo` (`n_simulations = 100`, `distribution_type = "triangular"`, `confidence_level = 0.95`, `random_seed = 12345`), `correlation` (`method = "pearson"`, `minimum_samples = 30`, `handle_missing = "pairwise.complete.obs"`), `gp_models` (`grouping_strategy = "auto"`, `min_profiles_per_group = 3`, `min_observations_per_group = 15`, `optimize_hyperparameters = TRUE`), `validation` (`run_validation = TRUE`, `quality_threshold = 0.7`, `generate_plots = TRUE`, `max_outlier_percentage = 5`) and `logging` (`log_level = "INFO"`, `log_file = NULL`, `include_timestamp = TRUE`). `"minimal"` returns only `data_processing`, `monte_carlo$n_simulations` and `validation$run_validation`. `"validation"` returns the contents of the `validation` section, not wrapped in a list. **Any other string returns the full configuration**: `diagnostics.R` passes `"monte_carlo"`, `"correlation"`, `"gp_models"` and `"soil_science"` and receives the full list. Callers: `io.R`, `adapter-ssurgo-acquire.R` (2), `core-gp.R`, `core-montecarlo.R`, `statistics.R`, `diagnostics.R`.
+
+#### `merge_configurations(default_config, user_config, deep_merge = TRUE)` (internal)
+
+Returns `default_config` when `user_config` is `NULL`. With `deep_merge = FALSE` each top-level user entry replaces the default entry. With `deep_merge = TRUE` nested lists present on both sides are merged recursively; any other user value replaces the default whole. Callers: `io.R`, `adapter-ssurgo-process.R`, `core-montecarlo.R` (2), `statistics.R` (2).
+
+#### `load_configuration(config_path, config_type = "auto", validate_config = TRUE, verbose = ...)` (internal, `R/io.R`)
+
+A missing file logs a WARN and returns `default_config()`. `config_type = "auto"` maps the extension `json` or `r` (anything else: json). JSON is read with `jsonlite::fromJSON(simplifyVector = FALSE)`; an R file is evaluated with `source(config_path)$value` (its last top-level value is the configuration). The result is deep-merged over `default_config()` and, if `validate_config`, checked by `validate_configuration()` (internal; requires the sections `data_processing` and `validation`, a positive `max_depth`, a known `missing_value_strategy`, `n_simulations >= 1`, `confidence_level` in (0, 1), a known `log_level`); problems are logged as WARN and never block the load. Caller: `adapter-ssurgo-acquire.R` (the validation-workflow config file).
+
+#### `export_workflow_metadata(workflow_results, output_path, include_data_summary = TRUE, verbose = ...)` (internal)
+
+Writes a JSON snapshot with `workflow_info` (timestamp, R version, platform, versions of dplyr/tidyr/terra/soilDB/readr/jsonlite), `execution_summary`, `configuration`, `quality_assessment` and optionally `data_summary`. The sections come from internal `extract_*()` helpers that look for `processing_metadata`, `validation_results`, `quality_report` and `processed_data` in `workflow_results` and fall back to `"Not available"`. Returns `TRUE` or `FALSE` (an error is logged, not raised). No callers.
+
+### Logging & error handling
+
+The logging state is the process-global option `soil_workflow_log_config`: a list with `log_file`, `log_level`, `include_timestamp`, `max_log_size`, `start_time`.
+
+#### `log_message(level, message, category = NULL, details = NULL)` (internal)
+
+The package's single logging call (used in every file). Levels are ordered `DEBUG < INFO < WARN < ERROR`; messages below the configured level, or with an unrecognized level, are dropped. When the option is unset the fallback is `list(log_file = NULL, log_level = "WARN", include_timestamp = TRUE)`, so the package is **quiet by default**; `INFO`/`DEBUG` narration is opt-in through a function's `verbose` argument or an explicit `setup_logging()`. The line is `[timestamp] [LEVEL] message [category] - details`; `WARN`/`ERROR` go to `stderr()`, the others to standard output. With a log file configured, the file is rotated (`rotate_log_file()` renames it with a timestamp) when it exceeds `max_log_size` MB, then the line is appended.
+
+#### `set_verbose_logging(verbose, raised_level = "INFO")` (internal)
+
+The per-call verbosity idiom. 73 function signatures take `verbose = getOption("ssurgo.verbose", FALSE)` (so `options(ssurgo.verbose = TRUE)` switches them all on) and begin with:
+
+```r
+.old_log_cfg <- set_verbose_logging(verbose)
+on.exit(options(soil_workflow_log_config = .old_log_cfg), add = TRUE)
+```
+
+When `verbose` is `TRUE` the option's `log_level` is set to `raised_level` (default `"INFO"`) for the rest of the call, so `log_message()` calls anywhere below (including helpers with no `verbose` parameter) become visible; when `FALSE` nothing changes. Nested calls compose (an outer `TRUE` stays in effect through an inner `FALSE`). The function returns (invisibly) the previous configuration, or the ambient default when the option was unset, which `on.exit()` restores. `DEBUG` lines need `setup_logging(log_level = "DEBUG")`.
+
+#### `setup_logging(log_file = NULL, log_level = "INFO", include_timestamp = TRUE, max_log_size = 10)` (internal)
+
+Creates the log directory (if `log_file` is given), stores the configuration in `options(soil_workflow_log_config = ...)` (persistent until overwritten; not restored automatically), logs its own initialization and returns the configuration list (visibly). Callers: `core-montecarlo.R` (with `"INFO"`, only if the option is unset) and `adapter-ssurgo-acquire.R` (with `"DEBUG"`).
+
+#### `handle_workflow_error(error, context = "Unknown", recovery_action = "stop", max_retries = 3)` (internal)
+
+Logs `"Error in <context> : <message>"` at `ERROR` (plus the deparsed call at `DEBUG`), then acts on `recovery_action`: `"stop"` re-raises with `stop(msg, call. = FALSE)` (the original condition class is lost); `"warn"` raises a `warning()` AND returns `list(status = "warning", message)`; `"continue"` returns `list(status = "error_ignored", message)`; `"retry"` returns `list(status = "retry", message, max_retries)` (it reports a retry request and never loops); any other value logs and stops like `"stop"`. Used as the error handler throughout `core-gp.R`, `core-montecarlo.R`, `diagnostics.R`, `diagnostics-checks.R`, `statistics.R`, `adapter-ssurgo-acquire.R`, `core-simulation.R` and `parallel.R`.
+
+#### `track_progress(current, total, message = "Processing", update_frequency = 10, verbose = ...)` (internal)
+
+Emits an `INFO` line `"<message>: i/n (pct%) - X min|sec remaining"` only when `current` is a multiple of `update_frequency` or equals `total`. The estimate uses the option `progress_start_time`, which is set (to `Sys.time()`) when a call with `current == 1` passes that throttle; if it was never set, elapsed time is zero and the estimate is meaningless. Because `INFO` is below the ambient `WARN`, it is silent unless `verbose`/`setup_logging()` raise the level. Callers: `core-gp.R`, `core-montecarlo.R` (2), `diagnostics.R` (4), `diagnostics-checks.R` (5).
+
+### Parallel dispatch
+
+#### `run_parallel_lapply(X, FUN, ..., n_cores = NULL, future_seed = FALSE, op_name = "Parallel operation", sequential_fallback = NULL, catch_errors = TRUE)` (internal, `R/parallel.R`)
+
+The single parallel dispatcher, on `future`/`future.apply`. `n_cores` defaults to `max(1, parallel::detectCores() - 1)` and is clamped to `length(X)`; a resolved value `<= 1` is a plain `lapply(X, FUN, ...)`. Otherwise it logs, snapshots the caller's `future::plan()`, sets `future::plan(future::multisession, workers = n_cores)` and restores the caller's plan with `on.exit()`. `FUN` is wrapped so every worker re-sets `options(soil_workflow_log_config = <the caller's config>)`. Dispatch is `future.apply::future_lapply(X, wrapped_FUN, ..., future.seed = future_seed)`. With `catch_errors = TRUE` an error is passed to `handle_workflow_error(e, op_name, "warn")` and then `sequential_fallback()` (or `lapply(X, FUN, ...)`) supplies the result; with `catch_errors = FALSE` the error propagates. Returns a list in the order of `X`. Set `future_seed = TRUE` (or an integer seed) for any `FUN` that uses the RNG, including `GPfit::GP_fit()`. Workers need `soilSIM` installed and attached (not merely `load_all()`ed).
+
+Callers: `maybe_adjust_soil_data_depth_trend()` (`adapter-ssurgo-simulate.R`; `future_seed = TRUE`, or the integer `seed`), `simulate_profile_depths()` for a `SoilProfileCollection` (`core-simulation.R`; `catch_errors = FALSE`), `process_cokeys_parallel()` (`core-gp.R`) and `run_parallel_simulation()` (`core-montecarlo.R`).
+
+### File I/O (all internal; no callers inside the package)
+
+#### `read_soil_data(file_path, file_type = "auto", validate_on_load = TRUE, sheet_name = NULL, verbose = ...)`
+
+Errors if the file is missing. `"auto"` maps the extensions csv, xlsx/xls, rds and txt (tab-separated) and treats anything else as csv. Readers: `read_csv_robust()` (`readr::read_csv()`, base `read.csv()` on error), `read_excel_robust()` (needs `readxl`), `readRDS()`, `read_tsv_robust()`. With `validate_on_load`, `validate_data_quality(data)` runs and a WARN is logged when the score is below 0.7; the data is returned regardless.
+
+#### `write_soil_data(data, file_path, file_type = "csv", include_metadata = TRUE, create_backup = TRUE, verbose = ...)`
+
+If `create_backup` and the target exists, copies it to `create_backup_filename(file_path)`; creates the directory; writes with `readr::write_csv()`, `write_excel_with_metadata()` (needs `openxlsx`; a `Data` sheet and, with `include_metadata`, a `Metadata` sheet) or `saveRDS()`. Returns `TRUE`, or `FALSE` after logging an error.
 
 #### `backup_data(source_path, backup_dir = NULL, max_backups = 5)`
 
-**Purpose**: Creates a timestamped backup copy of a file with automatic pruning of older backups.
+Errors if the source is missing. Copies it to `create_backup_filename(source_path, backup_dir)` (`<base>_backup_<YYYYmmdd_HHMMSS>.<ext>`), prunes older backups with `cleanup_old_backups()` (keeps the newest `max_backups` by modification time) and returns the new path.
 
-**Algorithm/behavior**: `stop()`s if `source_path` doesn't exist. Defaults `backup_dir` to the source file's own directory. Builds a timestamped filename (`<base>_backup_<YYYYMMDD_HHMMSS>.<ext>`) **inline**, independently of the very similar internal `create_backup_filename()` helper used by `write_soil_data()` (a small code-duplication - see Known Limitations). Copies the file via `file.copy()`; on success, logs and calls the internal `cleanup_old_backups()` (which lists files matching `<base>_backup_` in `backup_dir`, sorts by modification time descending, and `file.remove()`s everything beyond the newest `max_backups`), returning the new backup's path. On copy failure, `stop("Failed to create backup")`.
+### Constants (`R/constants.R`, internal, `@noRd`)
+
+| Constant | Value | Role |
+|---|---|---|
+| `DEFAULT_MAX_DEPTH_CM` | 250 | default `max_depth` in `default_config()` and the acquisition/processing/infill/GP/Monte Carlo functions |
+| `RANGE_FALLBACK_HALFWIDTH` | 2 | missing `_l`/`_h` bound = `_r -/+ 2` for horizon depths and `comppct` (`core-simulation.R`, `core-montecarlo.R`) |
+| `SAXTON_RAWLS_RANGE_FRAC` | 0.15 | nominal +/- band around Saxton-Rawls water-retention estimates |
+| `ORGANIC_MATERIAL_OM_THRESHOLD` | 20 (% OM) | organic-material cut-off used by `classify_horizon_material()` and the infill adapter |
+| `ORGANIC_BULK_DENSITY_FLOOR` | 0.05 g/cm^3 | lower range limit for `dbovendry`/`dbthirdbar` on organic material (mineral floor is 0.3) |
+| `ORGANIC_MATTER_PARTICLE_BD`, `MINERAL_SOIL_PARTICLE_BD` | 0.11, 1.45 g/cm^3 | Adams-style mixing model `Db = 100 / (om / 0.11 + (100 - om) / 1.45)` in `estimate_organic_bulk_density()` |
+| `ORGANIC_BD_RANGE_FRAC` | 0.2 | +/- band around the organic bulk-density point estimate |
+| `ORGANIC_LAYER_STRIP_MAX_THICKNESS_CM` | 20 | `remove_organic_layer()` returns a cokey group unchanged when its combined O thickness is at least this |
+| `ORGANIC_WTHIRDBAR_CEILING`, `ORGANIC_WFIFTEENBAR_CEILING`, `ORGANIC_AWC_CEILING`, `ORGANIC_CEC_CEILING` | 90, 70, 0.7, 400 | range-limit ceilings on organic material for water retention, AWC and CEC (`cec7`, `cec82`, `ecec`) in `apply_basic_range_limits()` |
+
+Related constants defined elsewhere: `OM_TO_SOC_FACTOR` (1 / 1.724, `core-simulation.R`), `SOLUS_RESTRICTION_CENSOR_CM` (201, `adapter-solus.R`), `CACHE_TTL_SECONDS` (30 days, exported, `cache.R`), `SSURGO_SIM_PROPERTY_COLUMNS` (exported, `adapter-ssurgo-simulate.R`).
+
+### S3 result classes (`R/classes.R`)
+
+Each engine returns a plain list wrapped by a thin constructor: `class(x) <- unique(c(subclass, "soilSIM_result", "list"))` (internal `.new_soilSIM()`, which errors for non-lists). `$`, `[[` and `names()` are unchanged; the class only adds methods. `ggplot2` stays in Suggests: the ggplot-based `plot()` methods print a message and return `invisible(NULL)` when it is not installed. All constructors are exported.
+
+| Class | Constructor | Produced by | Methods |
+|---|---|---|---|
+| `soilSIM_simulation` | `new_soilSIM_simulation()` | `simulate_monte_carlo()` | `print`, `summary`, `as.data.frame`, `plot` |
+| `soilSIM_statistics` | `new_soilSIM_statistics()` | `analyze_soil_statistics()` | `print` |
+| `soilSIM_gp_models` | `new_soilSIM_gp_models()` | `fit_depth_gp_models()` | `print`, `predict`, `plot` |
+| `soilSIM_fusion` | `new_soilSIM_fusion()` | `run_fusion()` (internal) | `plot` |
+| `soilSIM_diagnostics` | `new_soilSIM_diagnostics()` | `diagnose_workflow()` | `print`, `summary` |
+| `soilSIM_property_config` | `new_soilSIM_property_config()` | `default_property_config()`, `create_custom_property_config()` | `print` |
+| `soilSIM_result` (base of all) | added by `.new_soilSIM()` | - | `print` (class name and component names), `summary` (= `print`) |
+
+Method details:
+- `print.soilSIM_simulation`: properties, realizations, horizons, success rate (as a percent), quality score (`quality_assessment$overall_quality_score`), processing time in seconds; `summary` adds `dim(simulation_data)`. `as.data.frame` returns `simulation_data` when it already is a data frame, else `as.data.frame(simulation_data)` (a 3-D array is flattened to long form). `plot(x, property = NULL, ...)` draws a 30-bin histogram of every realization of one property (default: the first) from the `[horizon, property, realization]` array and returns `invisible(x)`.
+- `print.soilSIM_statistics`: properties analyzed, quality score and number of correlation groups. Its `summary` is the generic `soilSIM_result` one.
+- `print.soilSIM_gp_models`: property names (everything except `model_summary`) with each `n_groups`. `predict(object, new_depths, property, group = NULL, ...)` looks up `object[[property]]$models[[group]]` (default the first group, with a message if several were fitted) and calls `predict_gp_depth_trends()`; it returns the fitted mean vector only, no interval. `plot(x, property = NULL, group = NULL, new_depths = NULL, ...)` draws that mean over `seq(0, 150, by = 5)` cm by default.
+- `plot.soilSIM_fusion`: draws Prior, Likelihood and Posterior panels with `terra::plot()` (base graphics; `par(mfrow)` is restored). The prior/likelihood panel is the layer whose probability is closest to 0.5; the posterior panel is the first `SpatRaster` among `mu`, `value`, `alpha`, `shape`, else any `SpatRaster` in `x$posterior`. Only `run_fusion()` returns this class; `run_fusion_group()` returns a plain per-member list.
+- `print.soilSIM_diagnostics`: status (`overall_status`, `status` or `overall_assessment$workflow_status`), quality score (`overall_quality_score` or `overall_assessment$quality_score`) and section names; `summary` adds component scores, the number of critical issues and up to ten recommendations.
+- `print.soilSIM_property_config`: number and first 20 names of the properties.
+
+The `percentile_rasters` class (`new_percentile_rasters()`, `fuse_property.percentile_rasters()`) belongs to the raster-fusion core in `R/core-fusion.R`; see [09_multi_source_raster_fusion_pipeline.md](09_multi_source_raster_fusion_pipeline.md).
+
+### Package file (`R/soilSIM-package.R`)
+
+- The `"_PACKAGE"` block is the `?soilSIM` help page (an `@section` per subsystem; it marks which named functions are internal).
+- `@importFrom` block: `stats`, `Hmisc::rcorr`, `Matrix::nearPD`, `fitdistrplus`, `dplyr` verbs, `rlang` (`.data`, `:=`), `tidyr`, `jsonlite`, `readr`, `tools`, `utils`.
+- `` `%||%`(x, y) `` (internal): `x` unless it is `NULL`, else `y`.
+- `.onLoad()`: if the environment variable `PROJ_LIB` is set and non-empty it is unset. A stray system `PROJ_LIB` pointing at an incompatible GDAL/PROJ install segfaults `terra::resample()`, which the raster-fusion pipeline uses to align SSURGO and SOLUS grids. It is idempotent and a no-op otherwise.
+- `utils::globalVariables()` lists the column names used bare inside `dplyr` verbs so `R CMD check` does not flag them.
+
+### Bundled data (`R/sysdata.rda`)
+
+Two objects built by `data-raw/build_kssl_reference_correlations.R` from `data-raw/global_cor_matrices.rds` and `data-raw/global_cor_texture_matrices.rds`: `kssl_property_matrices` (genhz-keyed property correlation matrices) and `kssl_texture_matrices` (genhz-keyed sand/silt/clay matrices). They are read only through `.kssl_property_matrices()` and `.kssl_texture_matrices()` in `R/core-correlations.R`, and feed `build_kssl_fallback_matrix()` and `simulate_ssurgo_mapunit_draws()`, which pass per-genhz correlation matrices to `simulate_cokey_generalized()`. Properties added after the matrices were built get an identity (independent) extension.
 
 ## Internal Connections
 
-Calls verified directly against the source (only functions defined in this file; `log_message()` calls are omitted from most nodes below for brevity since nearly every function calls it):
-
 ```
-utils.R
-│
-├── is_unsuitable()                         [no internal calls beyond log_message()]
-├── validate_data_quality()                 [does NOT call detect_outliers() - inlines its own IQR check]
-├── check_required_columns()                [no internal calls; unused elsewhere]
-├── validate_numeric_ranges()               [no internal calls]
-│
-├── standardize_property_names()
-│   └── get_default_property_mapping()      (internal helper)
-├── convert_depth_units()                   [no internal calls; unused elsewhere]
-│
-├── safe_coalesce()                         [no internal calls]
-├── handle_missing_values()
-│   └── handle_missing_values_vector()      (internal helper)
-│
-├── read_soil_data()
-│   ├── read_csv_robust() / read_excel_robust() / read_tsv_robust()   (internal helpers)
-│   └── validate_data_quality()
-├── write_soil_data()
-│   ├── create_backup_filename()            (internal helper)
-│   └── write_excel_with_metadata()         (internal helper)
-├── backup_data()
-│   ├── (inline timestamped-filename logic - does NOT call create_backup_filename())
-│   └── cleanup_old_backups()               (internal helper)
-│
-├── load_configuration()
-│   ├── default_config()
-│   ├── merge_configurations()
-│   └── validate_configuration()            (internal, unexported)
-├── default_config()             [no internal calls]
-├── merge_configurations()                  [no internal calls; self-contained recursive helper]
-├── validate_parameters()                   [no internal calls]
-├── export_workflow_metadata()
-│   ├── get_package_versions()              (internal helper)
-│   ├── extract_execution_summary()         (internal helper)
-│   ├── extract_configuration_info()        (internal helper)
-│   ├── extract_quality_summary()           (internal helper)
-│   └── extract_data_summary()              (internal helper)
-│
-├── safe_correlation()                      [no internal calls]
-├── compute_confidence_intervals()        [no internal calls]
-├── normalize_values()                      [no internal calls]
-├── detect_outliers()
-│   └── detect_outliers_iqr() / detect_outliers_zscore() / detect_outliers_modified_zscore()  (internal helpers)
-│
-├── setup_logging()                         [calls log_message() only]
-├── log_message()
-│   └── rotate_log_file()                   (internal helper; only if log file exceeds max_log_size)
-├── handle_workflow_error()                 [calls log_message() only]
-├── track_progress()                        [calls log_message() only]
-│
-├── validate_properties()
-│   └── available_properties()
-│       ├── predefined_properties()
-│       │   └── build_ssurgo_property_lookup()   *** defined in R/adapter-ssurgo-acquire.R, NOT utils.R ***
-│       └── extract_properties_from_dataframe()
-├── validate_properties_with_synonyms()     [own hard-coded synonym table; does NOT call validate_properties()
-│                                             or available_properties()]
-├── default_property_synonyms()                  [no internal calls; separate synonym table from the one above]
-├── create_property_lookup()                [closure dispatches to validate_properties() or
-│                                             validate_properties_with_synonyms() at call time]
-│
-├── validate_wkt_geometry()                 [inlines all parsing/bbox/area/bounds logic itself;
-│                                             does NOT call any of the granular functions below]
-├── validate_wkt_string()                   [no internal calls; unused elsewhere]
-├── parse_wkt_geometry()                    [no internal calls other than log_message(); unused elsewhere]
-├── validate_geometry_validity()            [no internal calls; unused elsewhere]
-├── validate_geometry_area()                [no internal calls; unused elsewhere]
-├── validate_geometry_complexity()
-│   └── compute_complexity_score()        (the only cross-call within this granular geometry family)
-├── validate_coordinate_bounds()            [no internal calls; unused elsewhere]
-├── default_diagnostics_config()               [no internal calls; unused elsewhere]
-├── validate_geographic_context()           [no internal calls; unused elsewhere]
-└── validate_projected_context()            [no internal calls; unused elsewhere]
+verbose arg ── set_verbose_logging() ──► options(soil_workflow_log_config) ◄── setup_logging()
+                                                    │
+                                          log_message()  (called from every file)
+                                                    └── rotate_log_file()   (only when the log file exceeds max_log_size)
+handle_workflow_error()   → log_message()
+track_progress()          → set_verbose_logging(), log_message()
+run_parallel_lapply()     → log_message(), handle_workflow_error()  (future.apply, sequential fallback)
+
+default_config()
+load_configuration()  ── default_config(), merge_configurations(), validate_configuration()
+validate_parameters()                 (no internal calls)
+export_workflow_metadata() ── get_package_versions(), extract_execution_summary(), extract_configuration_info(),
+                              extract_quality_summary(), extract_data_summary()
+
+is_unsuitable() ── .is_restrictive_horizon_vec(), .is_organic_designated_vec()
+classify_horizon_material() ── .is_restrictive_horizon_vec(), .is_organic_designated_vec()
+is_organic_material() ── classify_horizon_material()
+validate_data_quality()               (inlines its own IQR check; does not call detect_outliers())
+check_required_columns(), validate_numeric_ranges()   (no internal calls)
+
+standardize_property_names() ── get_default_property_mapping() ── .ssurgo_property_synonyms()
+handle_missing_values() ── handle_missing_values_vector()
+detect_outliers() ── detect_outliers_iqr() / detect_outliers_zscore() / detect_outliers_modified_zscore()
+
+read_soil_data()  ── read_csv_robust() / read_excel_robust() / read_tsv_robust(), validate_data_quality()
+write_soil_data() ── create_backup_filename(), write_excel_with_metadata()
+backup_data()     ── create_backup_filename(), cleanup_old_backups()
+
+new_soilSIM_*() ── .new_soilSIM()     predict.soilSIM_gp_models() ── predict_gp_depth_trends()
+
+validate_wkt_geometry() ── validate_wkt_string(), validate_geometry_validity(), validate_geometry_complexity()
+                           (── compute_complexity_score()), validate_geographic_context() | validate_projected_context()
+validate_properties() ── available_properties() ── predefined_properties() ── build_ssurgo_property_lookup() [adapter-ssurgo-acquire.R]
+                                                └─ extract_properties_from_dataframe()
+validate_properties_with_synonyms() ── .ssurgo_property_synonyms()
+create_property_lookup() ── validate_properties() | validate_properties_with_synonyms()
 ```
 
 ## Dependencies
 
 ### External packages
-- `dplyr` - `group_by()`/`mutate()`/`ungroup()` (grouped missing-value handling in `handle_missing_values()`); `across()`/`all_of()`.
-- `tidyr` - imported per `DESCRIPTION`; not directly called inside `utils.R` itself (its use lives in other package files).
-- `readr` - `read_csv()`, `read_tsv()`, `write_csv()` (with base-R `read.csv()`/`read.delim()` fallbacks on error).
-- `jsonlite` - `fromJSON()` (config loading), `write_json()` (metadata export).
-- `tools` - `file_ext()`, `file_path_sans_ext()` (file-type/backup-filename detection throughout File I/O).
-- `terra` - `vect()`, `is.valid()`, `crds()`, `expanse()`, `geomtype()`, `ext()`, `nrow()`, `geom()`, `is.lonlat()`, `makeValid()`, `crs()` - used only inside the WKT/geometry-validation family; `requireNamespace("terra", ...)`-guarded in `validate_wkt_geometry()`.
-- `readxl` (Suggests) - guarded with `requireNamespace()` inside `read_excel_robust()`; reading Excel files errors with a clear message if absent.
-- `openxlsx` (Suggests) - guarded with `requireNamespace()` inside `write_excel_with_metadata()`.
-- Base R - `stats::sd/var/cor/quantile/qnorm/qt/median/mad/rank`, `installed.packages()`, file/dir functions (`file.exists`, `file.copy`, `file.remove`, `dir.create`, `file.info`, `file.size`, `file.rename`), `Sys.time()`, `options()`/`getOption()`.
+- `dplyr` (grouped `handle_missing_values()`; `summarise_all` in an unused helper), `tidyr` (`pivot_longer` in an unused helper), `rlang` (`.data`, `:=`).
+- `readr`, `jsonlite`, `tools`, and base R file functions for I/O and configuration; `readxl` and `openxlsx` (Suggests, guarded with `requireNamespace()`).
+- `future`, `future.apply`, `parallel` (`detectCores()`) for `run_parallel_lapply()`.
+- `ggplot2` (Suggests; the `plot()` methods for `soilSIM_simulation` and `soilSIM_gp_models`) and `terra` (`plot.soilSIM_fusion`, and the geometry validators, guarded by `requireNamespace()`).
+- Base `stats` (`cor`, `quantile`, `qnorm`, `qt`, `sd`, `var`, `mad`, `approx`, ...).
 
 ### soilSIM-internal dependencies
-`utils.R` sources nothing else in the package and is intended as a pure leaf module - with one verified exception: `predefined_properties("ssurgo")` calls `build_ssurgo_property_lookup()`, which is defined in `R/adapter-ssurgo-acquire.R`. This call is defensively wrapped in `tryCatch()` (degrading to a `WARN` + empty vector if unavailable), so it does not create a hard circular *load-order* dependency, but it does mean `utils.R` is not a fully self-contained leaf at the call-graph level. See Known Limitations.
+The support layer does not call the core, simulation or fusion code, with two exceptions: `predict.soilSIM_gp_models()` calls `predict_gp_depth_trends()` (`core-gp.R`), and `predefined_properties("ssurgo")` in `property-names.R` calls `build_ssurgo_property_lookup()` (`adapter-ssurgo-acquire.R`).
 
-### Consumers (functions from this file used elsewhere, per source grep)
-- **`is_unsuitable()`** - the single most widely reused function: `R/adapter-ssurgo-acquire.R`, `R/adapter-ssurgo-process.R`, `R/adapter-ssurgo-infill.R` (three call sites), `R/core-gp.R`, `R/core-montecarlo.R`.
-- **`validate_data_quality()`** - `R/adapter-ssurgo-acquire.R`, `R/adapter-ssurgo-process.R`, `R/core-gp.R`, `R/core-gp.R`, `R/statistics.R`, `R/diagnostics.R` (multiple call sites).
-- **`validate_properties_with_synonyms()`** - `R/adapter-ssurgo-acquire.R`, `R/core-montecarlo.R`, `R/statistics.R`, `R/adapter-ssurgo-infill.R`.
-- **`validate_wkt_geometry()`** - `R/adapter-ssurgo-acquire.R`.
-- **`validate_properties()`** (the non-synonym variant) - `R/core-gp.R`, `R/diagnostics.R` (all current call sites pass `"laboratory"` as the lookup).
-- **`validate_numeric_ranges()`** - `R/adapter-ssurgo-process.R`, `R/diagnostics.R`.
-- **`standardize_property_names()`** - `R/core-gp.R`, `R/adapter-ssurgo-process.R` (two call sites).
-- **`safe_coalesce()`** - `R/core-gp.R`.
-- **`handle_missing_values()`** - `R/statistics.R`.
-- **`detect_outliers()`** - `R/core-montecarlo.R` (two call sites), `R/statistics.R` (two call sites), `R/adapter-ssurgo-process.R`, `R/diagnostics.R` (three call sites).
-- **`safe_correlation()`** - `R/statistics.R` (multiple call sites), `R/diagnostics.R` (three call sites).
-- **`compute_confidence_intervals()`** - `R/statistics.R`.
-- **`default_config()`** - `R/core-gp.R`, `R/core-gp.R` (multiple call sites), `R/adapter-ssurgo-acquire.R` (two call sites), `R/statistics.R`, `R/diagnostics.R` (multiple call sites), `R/core-montecarlo.R`.
-- **`merge_configurations()`** - `R/core-montecarlo.R` (two call sites, one inside its own roxygen-documented helper), `R/statistics.R` (two call sites), `R/adapter-ssurgo-process.R`.
-- **`load_configuration()`** - `R/adapter-ssurgo-acquire.R`.
-- **`setup_logging()`** - `R/core-montecarlo.R`, `R/statistics.R`, `R/adapter-ssurgo-acquire.R`.
-- **`handle_workflow_error()`** - used pervasively as the `error =` handler inside `tryCatch()` throughout `R/core-gp.R`, `R/core-gp.R`, `R/core-montecarlo.R`, `R/adapter-ssurgo-acquire.R`, `R/diagnostics.R`.
-- **`track_progress()`** - `R/core-gp.R` (two call sites), `R/core-montecarlo.R`, `R/diagnostics.R` (multiple call sites).
+### Consumers
+- `is_unsuitable()`: `adapter-ssurgo-acquire.R` (2), `adapter-ssurgo-process.R` (2), `adapter-ssurgo-infill.R` (5, all `exclude_organic = TRUE`), `core-gp.R`, `core-montecarlo.R`.
+- `validate_data_quality()`, `validate_parameters()`, `default_config()`, `merge_configurations()`: the SSURGO adapters, `core-gp.R`, `core-montecarlo.R`, `statistics.R`, `diagnostics.R` (see the lists above).
+- `log_message()`, `set_verbose_logging()`, `handle_workflow_error()`, `track_progress()`: essentially every file.
+- `validate_wkt_geometry()`: `adapter-ssurgo-acquire.R` (2). `validate_properties_with_synonyms()`: SSURGO, Monte Carlo and statistics code; `validate_properties()`: `core-gp.R`, `diagnostics.R`.
+- `standardize_property_names()`: `adapter-ssurgo-process.R`, `core-gp.R`. `safe_coalesce()`: `core-gp.R`. `handle_missing_values()`, `compute_confidence_intervals()`: `statistics.R`. `safe_correlation()`, `detect_outliers()`: `statistics.R`, `diagnostics.R`, `diagnostics-checks.R` (and others as listed above).
+- `run_parallel_lapply()`: four call sites (listed above). `new_soilSIM_*()`: `core-montecarlo.R`, `statistics.R`, `core-gp.R`, `core-fusion.R`, `diagnostics.R`, `adapter-ssurgo-infill.R`.
+- `load_configuration()`, `setup_logging()`: `adapter-ssurgo-acquire.R` (and `core-montecarlo.R` for `setup_logging()`).
 
-Functions defined in this file but **not currently called from any other file in the package** (confirmed by source grep): `check_required_columns()`, `convert_depth_units()`, `export_workflow_metadata()`, `validate_wkt_string()`, `parse_wkt_geometry()`, `validate_geometry_validity()`, `validate_geometry_area()`, `validate_geometry_complexity()`, `validate_coordinate_bounds()`, `default_diagnostics_config()`, `validate_geographic_context()`, `validate_projected_context()`, `default_property_synonyms()`, `available_properties()`/`predefined_properties()`/`extract_properties_from_dataframe()`/`create_property_lookup()` (these four are called only from within `utils.R` itself, via `validate_properties()`).
+Functions with no call sites in the package: the geometry helpers `parse_wkt_geometry()`, `validate_geometry_area()`, `validate_coordinate_bounds()`, `default_diagnostics_config()`, `default_property_synonyms()`, `create_property_lookup()`, plus `check_required_columns()`, `convert_depth_units()`, `normalize_values()`, `export_workflow_metadata()`, `backup_data()`, `read_soil_data()`, `write_soil_data()`, and the five unused assessment helpers. `classify_horizon_material()` is not called directly inside the package (`is_organic_material()` wraps it) but is exported for users.
 
 ## Data Flow In/Out
 
-`utils.R` has no SSURGO- or workflow-specific data shape of its own; its functions take generic inputs - data frames, character vectors, WKT strings, numeric vectors, and configuration lists - and return one of a few generic output shapes depending on which function is called:
-- **Validation-result lists** with a consistent `valid`/`errors`/`warnings` shape (`validate_data_quality()`, `validate_properties()`, `validate_properties_with_synonyms()`, `validate_wkt_geometry()`, `validate_wkt_string()`, `validate_parameters()`, `check_required_columns()`, `validate_numeric_ranges()`, and the granular geometry validators), often with an additional `*_stats`/`property_stats` sub-list of diagnostic numbers.
-- **Logical vectors** (`is_unsuitable()`, `detect_outliers()` when `return_indices = FALSE`) or **integer index vectors** (`detect_outliers()` when `return_indices = TRUE`).
-- **Cleaned/transformed data frames** (`handle_missing_values()`, `standardize_property_names()`, `validate_numeric_ranges()$corrected_data`).
-- **Numeric vectors/matrices** (`normalize_values()`, `convert_depth_units()`, `safe_coalesce()`, `safe_correlation()`).
-- **Small structured lists** for statistics (`compute_confidence_intervals()`) and configuration (`default_config()`, `load_configuration()`, `merge_configurations()`).
-- **Side effects only** (`setup_logging()`, `log_message()`, `track_progress()` write to console/file/`options()` and return `invisible()` or the config list itself; `write_soil_data()`/`backup_data()`/`export_workflow_metadata()` write to disk and return a path or a success boolean).
+The functions take generic inputs - data frames, character vectors, numeric vectors, configuration lists - and return one of a few shapes:
+- **Logical vectors**: `is_unsuitable()`, `detect_outliers()` (or `which()` indices), `is_organic_material()`; a **character vector**: `classify_horizon_material()`.
+- **Validation lists**: `validate_data_quality()`, `validate_parameters()`, `validate_numeric_ranges()`, `check_required_columns()`, `validate_configuration()`.
+- **Data frames**: `standardize_property_names()`, `handle_missing_values()`, the file readers.
+- **Numbers/matrices**: `safe_correlation()`, `normalize_values()`, `convert_depth_units()`, `safe_coalesce()`, `compute_confidence_intervals()` (a small list).
+- **Configuration lists**: `default_config()`, `merge_configurations()`, `load_configuration()`.
+- **Side effects**: `setup_logging()`, `log_message()`, `track_progress()` (console, log file, options); `write_soil_data()`, `backup_data()`, `export_workflow_metadata()` (disk).
+- **Classed results**: `new_soilSIM_*()` add S3 classes to the engines' lists.
+
+Options read or written: `soil_workflow_log_config`, `ssurgo.verbose` (default of the `verbose` arguments), `progress_start_time`; the environment variable `PROJ_LIB` (unset by `.onLoad()`). No function here sets a seed; `compute_confidence_intervals(method = "bootstrap")` uses the ambient RNG and `run_parallel_lapply()` forwards `future_seed`.
 
 ## Known Limitations
 
-- **`predefined_properties("ssurgo")` breaks the leaf-module property**: it calls `build_ssurgo_property_lookup()`, which is defined in `R/adapter-ssurgo-acquire.R`, not `utils.R`. The call is `tryCatch`-guarded (degrades to `WARN` + `character(0)` if unavailable), so it is not a hard failure, but it means `utils.R` is not a fully self-contained leaf at the call-graph level despite otherwise sourcing nothing else in the package.
-- **Two independent, non-communicating WKT validation code paths**: `validate_wkt_geometry()` (the one actually wired into `R/adapter-ssurgo-acquire.R`) inlines all of its own parsing/bbox/area/bounds logic and does not call `parse_wkt_geometry()`, `validate_geometry_validity()`, `validate_geometry_area()`, `validate_geometry_complexity()`, `validate_coordinate_bounds()`, `default_diagnostics_config()`, `validate_geographic_context()`, or `validate_projected_context()` - all nine of which are exported but otherwise dead code (unused anywhere in the package). `validate_wkt_string()` is a third, simpler string-only checker, also unused elsewhere.
-- **Two independent SSURGO synonym tables that can drift**: `validate_properties_with_synonyms()` hard-codes its own ~13-entry SSURGO synonym table inline, structurally unrelated to (and not sharing data with) `default_property_synonyms("ssurgo")`'s separate table or `get_default_property_mapping("ssurgo")`'s (used by `standardize_property_names()`). All three tables encode overlapping but independently-maintained SSURGO name/synonym knowledge.
-- **Duplicated backup-filename logic**: `write_soil_data()` uses the internal helper `create_backup_filename()`, while `backup_data()` builds an equivalent timestamped filename inline with its own independent code rather than calling that helper.
-- **`validate_data_quality()`'s duplicate-source-of-truth for the pass/fail threshold**: the function reads `quality_thresholds$min_completeness` for the final `validation_passed` check, but falls back to a literal `0.7` if unset, whereas the auto-generated default `quality_thresholds$min_completeness` (when the caller passes no thresholds at all) is `0.8` - the two default values are inconsistent with each other.
-- **`compute_confidence_intervals()`'s missing-value log message always reports zero removed**: the "removed N missing values" count is computed from `data` *after* it has already had its `NA`s stripped, so the logged count is always `0` regardless of how many values were actually dropped.
-- **`export_workflow_metadata()` and `check_required_columns()` are unused elsewhere** in the current package (confirmed by source grep) - both are fully implemented and exported but have no call sites outside their own definitions.
-- No `@section Known limitation:` roxygen blocks are present anywhere in `utils.R` itself; the items above were identified by reading the source rather than from author-flagged doc comments (one exception is the `create_property_lookup()` synonym-argument handling noted above).
+- **`Cr`/`Cd`/`Cx` and trailing-`m` horizons are not matched by the restrictive-layer rule.** `.is_restrictive_horizon_vec()` upper-cases the name and then applies the case-sensitive patterns `Cr|Cd|Cx` and `m$`, which never match uppercase text. Only bedrock (`R`, `2R`, `desgnmaster == "R"`) and the descriptor words are effective; other codes are caught only if a strict-mode pattern (`^C[0-9]`, `BC`, `CB`, ...) also matches.
+- **Quality thresholds have two unit systems**: `validate_data_quality()` takes fractions (0.2), `get_default_quality_thresholds()` percents (20). `max_outlier_percentage` and `min_numeric_columns` in `validate_data_quality()` are not read, and outliers do not affect the score.
+- **`validate_data_quality()` error fallbacks**: if the numeric-summary or outlier step throws, the handler's replacement summary is assigned to a local copy and lost, so the returned list keeps the empty initial summary.
+- **`default_config()` returns the full configuration for any unknown `config_type`** (callers pass `"monte_carlo"`, `"correlation"`, ...), and `"validation"` returns the un-nested section.
+- **`set_verbose_logging()` assigns rather than raises**: `verbose = TRUE` sets the level to `raised_level`, lowering an explicit `"DEBUG"` configuration to `"INFO"` for that call.
+- **`setup_logging()` is persistent**: it overwrites `soil_workflow_log_config` until the next call; only the `verbose` idiom restores the previous value.
+- **`track_progress()`** needs a `current == 1` call that passes the throttle to set its clock; otherwise the time estimate is meaningless.
+- **`handle_missing_values(strategy = "remove")`** cannot be assigned back into a data-frame column; `"forward_fill"` on a one-element vector misbehaves. Only the default `"interpolate"` is used inside the package.
+- **`handle_workflow_error("warn")` warns and returns a value**; it never retries for `"retry"`.
+- **`run_parallel_lapply()`** relies on `soilSIM` being installed and attached for worker globals, and needs `future_seed = TRUE` (or an integer) for any RNG-using `FUN`.
+- **Unused code**: see the lists above. It is implemented but nothing in the package calls it.
+- **`predefined_properties("ssurgo")`** couples the support layer to an adapter function (guarded by `tryCatch()`).
+- **WKT area is approximate**: `validate_wkt_geometry()` converts `terra::expanse()` square metres to square degrees with a fixed 111,000 m/degree factor, and labels `area_units` `"degrees^2"` even though `area_value` is in m^2. A parse error yields `valid = FALSE` together with fictitious default `geometry_stats`.
+- **`validate_properties_with_synonyms()` ignores `property_lookup` and `strict_mode`** and only validates; a synonym such as `"clay"` passes validation but is not translated for the SSURGO query.
+- **`default_diagnostics_config()`** returns geometry-validation defaults (its `crs` argument is unused).
 
 ## Usage Example
 
 ```r
-# Validate a set of user-supplied property names against SSURGO synonyms,
-# then run a composite data-quality check before doing anything expensive with it.
+library(soilSIM)
 
-property_check <- validate_properties_with_synonyms(
-  properties = c("clay", "sandtotal_r", "pH", "bogus_property"),
-  property_lookup = "ssurgo",
-  strict_mode = TRUE
-)
+# ssurgo_data is a horizon-level data frame with `hzname` (and optionally `desgnmaster`, `om_r`)
 
-if (!property_check$valid) {
-  stop("Property validation failed: ", paste(property_check$errors, collapse = "; "))
-}
+# Exported: flag horizons unsuitable for modeling; keep organic horizons the way the
+# SSURGO infill pipeline does.
+ssurgo_data$unsuitable_horizon <- is_unsuitable(ssurgo_data, hzname_col = "hzname",
+                                                exclude_organic = TRUE)
 
-# ssurgo_data is a horizon-level data frame with an `hzname` column
-ssurgo_data$unsuitable_horizon <- is_unsuitable(ssurgo_data, hzname_col = "hzname")
+# Exported: organic / mineral / restrictive classification (structural OR om_r >= 20 %)
+ssurgo_data$material <- classify_horizon_material(ssurgo_data)
 
+# Exported: composite quality check (thresholds are fractions)
 quality <- validate_data_quality(
   data = ssurgo_data[!ssurgo_data$unsuitable_horizon, ],
   required_columns = c("cokey", "hzdept_r", "hzdepb_r"),
-  numeric_columns = c("claytotal_r", "sandtotal_r", "silttotal_r")
+  numeric_columns = c("claytotal_r", "sandtotal_r", "silttotal_r"),
+  quality_thresholds = list(max_missing_percentage = 0.3)
 )
+quality$overall_quality$grade
 
-log_message("INFO", paste("Data quality grade:", quality$overall_quality$grade), category = "Example")
+# Exported: default configuration section
+cfg <- default_config("validation")
+
+# Logging is quiet (WARN) by default; pass verbose = TRUE to see the INFO-level summary for
+# one call, or set options(ssurgo.verbose = TRUE) to change the default of every verbose argument.
+invisible(is_unsuitable(ssurgo_data, verbose = TRUE))
+
+# Internal helpers are reached with `:::`.
+soilSIM:::detect_outliers(ssurgo_data$claytotal_r, method = "iqr")
 ```

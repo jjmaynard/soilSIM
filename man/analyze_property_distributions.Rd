@@ -7,17 +7,23 @@
 analyze_property_distributions(data, properties, config)
 }
 \arguments{
-\item{data}{Input data}
+\item{data}{Input data frame.}
 
-\item{properties}{Properties to analyze}
+\item{properties}{Character vector of properties to analyze.}
 
-\item{config}{Configuration}
+\item{config}{Analysis configuration, flat or nested; reads \code{minimum_observations} (10) and
+\code{distribution_methods} (see \code{\link[=distributions_for_properties]{distributions_for_properties()}}).}
 }
 \value{
-distribution analysis results
+\code{list(fitted_distributions, distribution_tests, summary)}. \code{fitted_distributions[[prop]]} is the
+best-AIC-first list returned by \code{\link[=fit_property_distributions]{fit_property_distributions()}}; \code{distribution_tests[[prop]]} is
+\code{list(fits, gof)}; \code{summary} is \code{list(total_properties, avg_distributions_per_property)}.
 }
 \description{
-Analyze Property Distributions
+Enhanced distribution step: for each property with at least \code{minimum_observations} finite values it fits
+the candidate families (\code{\link[=fit_property_distributions]{fit_property_distributions()}}) and runs goodness-of-fit tests
+(\code{perform_distribution_tests()}, which refits every candidate), then summarizes. Requires the
+\code{fitdistrplus} package.
 }
 \seealso{
 Other statistics: 

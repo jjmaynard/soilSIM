@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_gp_performance}
 \alias{diagnose_gp_performance}
-\title{Validate GP Model Performance}
+\title{Diagnose GP Model Performance}
 \usage{
 diagnose_gp_performance(
   gp_models,
@@ -12,18 +12,19 @@ diagnose_gp_performance(
 )
 }
 \arguments{
-\item{gp_models}{GP models}
+\item{gp_models}{GP models.}
 
-\item{training_data}{Training data}
+\item{training_data}{Training data (unused).}
 
-\item{criteria}{Performance criteria}
+\item{criteria}{Performance criteria; default \code{max_training_rmse = 0.5}, \code{min_r_squared = 0.6},
+\code{max_condition_number = 1e12} (unused).}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-GP model performance assessment
+List with \code{individual_model_performance} (property -> group) and \code{overall_performance}.
 }
 \description{
-Validate GP Model Performance
+Training RMSE and derived R-squared for each property/group GP model, plus overall means.
 }
 \keyword{internal}

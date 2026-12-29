@@ -18,3 +18,4 @@ generate_markdown_report(report_content, output_file)
 Writes \code{report_content} to \code{output_file} as a plain markdown file
 (dependency-free).
 }
+\keyword{internal}

@@ -2,7 +2,7 @@
 % Please edit documentation in R/adapter-ssurgo-acquire.R
 \name{execute_ssurgo_query_working}
 \alias{execute_ssurgo_query_working}
-\title{Execute SSURGO Query (Working Version)}
+\title{Execute SSURGO Query}
 \usage{
 execute_ssurgo_query_working(
   mukey_list,
@@ -24,8 +24,14 @@ execute_ssurgo_query_working(
 \item{verbose}{Logical; provide progress messages}
 }
 \value{
-Data frame with SSURGO data
+Data frame of raw query rows (one per horizon x fragment class x restriction x
+texture row), or an empty data frame when nothing is returned.
 }
 \description{
-Executes SSURGO database query exactly as in working code
+Builds and submits the SDA SQL query: \code{mapunit} INNER JOIN \code{component} INNER JOIN \code{chorizon},
+LEFT JOIN \code{chfrags} (always selecting \code{chf.fragsize_r}, plus the \verb{fragvol_*} values when \code{rfv}
+is requested) and, when \code{include_restrictions = TRUE}, LEFT JOIN \code{corestrictions} and
+\code{chtexture}. Components without any \code{chorizon} row are dropped by the INNER JOIN (see
+\code{fetch_ssurgo_all_components_working()}). \code{properties} are matched exactly against
+\code{ssurgo_lookup$Property}.
 }

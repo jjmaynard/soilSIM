@@ -10,17 +10,41 @@ NULL
 # 1. MASTER VALIDATION FUNCTIONS
 # ============================================================================
 
-#' Validate Complete Workflow
+#' Diagnose a Complete Simulation Workflow
 #'
-#' Assesses the entire soil simulation workflow end to end.
+#' End-to-end quality assurance for a simulation workflow. Extracts the recognised components from
+#' `workflow_results`, runs four diagnostics (Monte Carlo output, correlation structure, GP depth models,
+#' soil-science plausibility), then computes workflow performance metrics, an overall quality
+#' score/grade/status, optional diagnostic plots and recommendations. Every step is wrapped in `tryCatch`:
+#' a missing component is recorded as `validation_skipped`, a failing step as `validation_failed`, and the
+#' call itself does not stop.
 #'
-#' @param workflow_results Complete workflow results including all intermediate steps
-#' @param original_data Original SSURGO/NRCS data for comparison
-#' @param validation_config Configuration for validation parameters (uses package defaults)
-#' @param generate_plots Whether to generate diagnostic plots (default = TRUE)
-#' @param output_dir Directory for saving validation outputs
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Comprehensive validation results, as a `soilSIM_diagnostics` object
+#' The diagnostics expect a long-format simulation data frame (`cokey`, `simulation_number`, `hzdept_r`,
+#' `hzdepb_r` and numeric property columns), `metadata$distribution_parameters[[prop]]` (`family`, `fit`)
+#' for the distribution-fidelity checks, and `correlation_matrices$global_correlation_matrix` for the
+#' preservation checks. Recognised `workflow_results` elements: `simulation_data` (with optional
+#' `metadata`, `correlation_structure`), `integrated_data` (with `original_simulation_data`,
+#' `original_metadata`; required for the soil-science step), `gp_models`, `correlation_matrices`,
+#' `training_data`. Because the weights in the default configuration are a list, the component scores are
+#' combined with an unweighted mean, and component scores that cannot be computed are `NA` and dropped.
+#'
+#' @param workflow_results List of workflow outputs (see Details for the recognised elements).
+#' @param original_data Original SSURGO/NRCS data for comparison (coverage and depth-trend checks).
+#' @param validation_config Configuration list; `NULL` uses `default_config("validation")`, a flat list
+#'  without per-diagnostic sub-configs, so each diagnostic falls back to its built-in criteria.
+#'  Top-level keys read: `quality_weights`, `minimum_acceptable_score` (default 0.7), and the optional
+#'  sub-configs `monte_carlo`, `correlation`, `gp_models`, `soil_science`.
+#' @param generate_plots Whether to generate diagnostic plots (default `TRUE`; needs `ggplot2`/`corrplot`, which
+#'  are in Suggests, and degrades to empty lists without them).
+#' @param output_dir Directory in which to save plot files (created if needed); `NULL` returns plot objects
+#'  without writing.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return A `soilSIM_diagnostics` object (classed list) with elements `workflow_summary` (empty),
+#'  `monte_carlo_validation`, `correlation_validation`, `gp_model_validation` (empty scaffold slot),
+#'  `gp_models_validation`, `soil_science_validation`, `performance_metrics`, `overall_assessment`
+#'  (`quality_score`, `quality_grade`, `component_scores`, `critical_issues`, `workflow_status`,
+#'  `confidence_level`, `assessment_metadata`), `diagnostic_plots`, `recommendations` and
+#'  `validation_metadata`.
 #' @family statistics
 #' @export
 diagnose_workflow <- function(workflow_results,
@@ -65,13 +89,18 @@ diagnose_workflow <- function(workflow_results,
 
 #' Generate Validation Report
 #'
+#' Renders the result of [diagnose_workflow()] as an HTML, PDF or markdown report. HTML/PDF use
+#' `rmarkdown` (and `tinytex` for PDF) when available and otherwise fall back to a dependency-free
+#' rendering. Returns `FALSE` (with a logged error) instead of throwing when the format is invalid or
+#' rendering fails.
 #'
-#' @param validation_results Results from diagnose_workflow()
-#' @param output_format Format for report: "html", "pdf", or "markdown"
-#' @param output_file Output file path
-#' @param include_plots Whether to include diagnostic plots
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Success status
+#' @param validation_results Results from [diagnose_workflow()].
+#' @param output_format Format for report: "html", "pdf", or "markdown".
+#' @param output_file Output file path; `NULL` writes `soil_simulation_validation_<timestamp>.<output_format>`
+#'  to the working directory (the extension is the format string, e.g. `.markdown`).
+#' @param include_plots Whether to include diagnostic plots.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return `TRUE` if the report was written, `FALSE` otherwise.
 #' @keywords internal
 generate_validation_report <- function(validation_results,
                                        output_format = "html",
@@ -151,11 +180,15 @@ generate_validation_report <- function(validation_results,
 
 #' Assess Workflow Quality
 #'
+#' Combines the per-component quality scores (Monte Carlo, correlation, GP models, soil science) into an
+#' overall score with a weighted mean (falling back to an unweighted mean when the weights are a list, as
+#' the defaults are), a grade, critical issues and a PASSED/FAILED status.
 #'
-#' @param validation_results Complete validation results
-#' @param validation_config Validation configuration
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Overall quality assessment
+#' @param validation_results Complete validation results (the accumulating result list of [diagnose_workflow()]).
+#' @param validation_config Validation configuration; reads `quality_weights` and `minimum_acceptable_score`.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `quality_score`, `quality_grade`, `component_scores`, `critical_issues`,
+#'  `workflow_status`, `confidence_level`, `assessment_metadata`.
 #' @keywords internal
 assess_workflow_quality <- function(validation_results, validation_config, verbose = getOption("ssurgo.verbose", FALSE)) {
 
@@ -191,14 +224,24 @@ assess_workflow_quality <- function(validation_results, validation_config, verbo
 # ============================================================================
 # 2. MONTE CARLO VALIDATION FUNCTIONS# ============================================================================
 
-#' Validate Monte Carlo Quality
+#' Diagnose Monte Carlo Simulation Quality
 #'
+#' Runs four guarded assessments on Monte Carlo output: batch-mean convergence, coverage of the original
+#' data, distribution fidelity against the fitted distributions, and `generate_simulation_diagnostics()`.
+#' Step results are stored as `convergence_assessment`, `coverage_assessment`, `distribution_assessment`
+#' and `diagnostics_assessment`; a failing step becomes `list(validation_failed = TRUE, error = <msg>)`.
 #'
-#' @param monte_carlo_results Results from monte_carlo module
-#' @param original_data Original SSURGO data for comparison
-#' @param config Monte Carlo validation configuration
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Monte Carlo validation results
+#' @param monte_carlo_results List with `simulation_data` (long data frame with `cokey`,
+#'  `simulation_number`), `metadata` (`properties`, `distribution_parameters`) and `correlation_structure`.
+#' @param original_data Original SSURGO data for comparison.
+#' @param config Monte Carlo validation configuration; `NULL` uses `default_config("monte_carlo")`
+#'  (the full default configuration; its keys do not define the criteria below, so built-in defaults
+#'  apply). Optional keys: `data_quality_thresholds`, `convergence_criteria`, `coverage_criteria`,
+#'  `distribution_criteria`.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `convergence_assessment`, `coverage_assessment`, `distribution_assessment`,
+#'  `diagnostics_assessment`, `data_quality` (and the empty scaffold slots `distribution_fidelity` and
+#'  `simulation_diagnostics`).
 #' @keywords internal
 diagnose_simulation <- function(monte_carlo_results,
                                          original_data = NULL,
@@ -273,14 +316,17 @@ diagnose_simulation <- function(monte_carlo_results,
   return(validation)
 }
 
-#' Assess Simulation Coverage
+#' Diagnose Simulation Coverage
 #'
+#' Checks, per numeric property, how well the simulated values cover the original data's range and
+#' whether their own spread and outlier share are adequate, plus how many rows each `cokey` group has.
 #'
-#' @param simulation_data Simulation results
-#' @param original_data Original data for comparison
-#' @param criteria Coverage assessment criteria
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Coverage assessment results
+#' @param simulation_data Simulation results (long data frame).
+#' @param original_data Original data for comparison (may be `NULL`).
+#' @param criteria Coverage criteria; default `min_coverage_percentile = 0.95` (unused),
+#'  `max_extrapolation_factor = 1.2`, `min_samples_per_group = 10`.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `parameter_space_coverage`, `distributional_coverage`, `group_representation`.
 #' @keywords internal
 diagnose_simulation_coverage <- function(simulation_data,
                                                 original_data,
@@ -359,14 +405,19 @@ diagnose_simulation_coverage <- function(simulation_data,
   return(coverage_results)
 }
 
-#' Validate Distribution Fidelity
+#' Diagnose Distribution Fidelity
 #'
+#' For each property in `simulation_metadata$distribution_parameters`, compares the simulated values with
+#' the fitted distribution (two-sample KS test, mean/variance and 10/50/90th percentile differences) and
+#' reports the IQR outlier share.
 #'
-#' @param simulation_data Simulation results
-#' @param simulation_metadata Metadata from Monte Carlo generation
-#' @param criteria Distribution validation criteria
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Distribution fidelity assessment
+#' @param simulation_data Simulation results (long data frame).
+#' @param simulation_metadata Metadata with `distribution_parameters[[prop]]` = `list(family, fit)`.
+#' @param criteria Distribution criteria; default `ks_test_alpha = 0.05`, `moment_tolerance = 0.1`,
+#'  `quantile_tolerance = 0.05` (optional `outlier_threshold`, default 0.05).
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `distribution_tests`, `moment_comparisons`, `quantile_comparisons`,
+#'  `outlier_assessment` (all empty when no `distribution_parameters` are supplied).
 #' @keywords internal
 diagnose_distribution_fidelity <- function(simulation_data,
                                                     simulation_metadata,
@@ -452,14 +503,22 @@ diagnose_distribution_fidelity <- function(simulation_data,
 # 3. CORRELATION STRUCTURE VALIDATION
 # ============================================================================
 
-#' Validate Correlation Structures
+#' Diagnose Correlation Structures
 #'
+#' Runs four guarded checks: matrix quality, preservation of the correlation structure in the simulated
+#' data, within-depth-bin correlations, and Cholesky decomposability. Step results are stored under
+#' `matrix_quality`, `preservation`, `depth_specific` and `cholesky`.
 #'
-#' @param correlation_matrices Correlation matrices from correlation_structure module
-#' @param simulation_data Final simulation data
-#' @param config Correlation validation configuration
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Correlation validation results
+#' @param correlation_matrices List of correlation matrices; a `global_correlation_matrix` entry enables the
+#'  preservation check, every matrix entry is checked for quality and Cholesky decomposition.
+#' @param simulation_data Final simulation data (long data frame with `cokey`, `simulation_number`,
+#'  `hzdept_r`).
+#' @param config Correlation configuration; `NULL` uses `default_config("correlation")` (the full default
+#'  configuration). Optional keys: `matrix_criteria`, `preservation_criteria`, `depth_criteria`,
+#'  `cholesky_criteria`.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `matrix_quality`, `preservation`, `depth_specific`, `cholesky`, `data_quality` (and the
+#'  empty scaffold slots `preservation_assessment`, `depth_specific_validation`, `cholesky_validation`).
 #' @keywords internal
 diagnose_correlation_structures <- function(correlation_matrices,
                                             simulation_data,
@@ -517,14 +576,20 @@ diagnose_correlation_structures <- function(correlation_matrices,
   return(validation)
 }
 
-#' Validate Correlation Preservation
+#' Diagnose Correlation Preservation
 #'
+#' Compares the simulated data's Pearson correlation matrix with the original global correlation matrix
+#' on the shared properties, then repeats the comparison within up to five distinct `hzdept_r` depths
+#' (first five in order of appearance, each with at least `min_samples_for_validation` rows), always
+#' against the global original matrix.
 #'
-#' @param original_correlations Original correlation matrices
-#' @param simulation_data Final simulation data
-#' @param criteria Preservation criteria
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Correlation preservation assessment
+#' @param original_correlations List with a `global_correlation_matrix` entry.
+#' @param simulation_data Final simulation data.
+#' @param criteria Preservation criteria; default `max_correlation_difference = 0.1` (unused),
+#'  `correlation_rmse_threshold = 0.05` (unused), `min_samples_for_validation = 30`.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `overall_preservation` (max/mean difference and RMSE), `depth_specific_preservation`
+#'  (keyed by depth) and `property_specific_preservation` (never populated).
 #' @keywords internal
 diagnose_correlation_preservation <- function(original_correlations,
                                                simulation_data,
@@ -613,13 +678,18 @@ diagnose_correlation_preservation <- function(original_correlations,
   return(preservation_results)
 }
 
-#' Validate Within Depth Correlations
+#' Diagnose Within-Depth Correlations
 #'
+#' Bins `hzdept_r`, computes a Pearson correlation matrix per bin with enough rows, and measures how stable
+#' the pairwise correlations are across bins.
 #'
-#' @param simulation_data Simulation data
-#' @param criteria Depth validation criteria
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Within-depth correlation validation
+#' @param simulation_data Simulation data with `hzdept_r`.
+#' @param criteria Depth criteria; default `depth_bins = c(0, 15, 30, 60, 100, 200)`,
+#'  `min_samples_per_bin = 20`.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `depth_bin_correlations` (per bin: matrix, `n_observations`,
+#'  `mean_absolute_correlation`, `correlation_quality`), `correlation_stability` and
+#'  `depth_trend_correlations` (never populated).
 #' @keywords internal
 diagnose_within_depth_correlations <- function(simulation_data, criteria = NULL, verbose = getOption("ssurgo.verbose", FALSE)) {
 
@@ -691,13 +761,17 @@ diagnose_within_depth_correlations <- function(simulation_data, criteria = NULL,
   return(depth_validation)
 }
 
-#' Assess Cholesky Decomposition
+#' Diagnose Cholesky Decomposition
 #'
+#' Attempts a Cholesky decomposition of every matrix in `correlation_matrices` and measures the
+#' reconstruction error.
 #'
-#' @param correlation_matrices Correlation matrices and decompositions
-#' @param criteria Cholesky validation criteria
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Cholesky decomposition assessment
+#' @param correlation_matrices Named list; non-matrix entries are skipped.
+#' @param criteria Cholesky criteria; default `reconstruction_tolerance = 1e-10` (used),
+#'  `condition_number_threshold = 1e12` and `eigenvalue_threshold = 1e-8` (unused).
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `decomposition_quality` (per matrix), and the never-populated `numerical_stability` and
+#'  `reconstruction_accuracy`.
 #' @keywords internal
 diagnose_cholesky <- function(correlation_matrices, criteria = NULL, verbose = getOption("ssurgo.verbose", FALSE)) {
 
@@ -743,14 +817,20 @@ diagnose_cholesky <- function(correlation_matrices, criteria = NULL, verbose = g
 # 4. GP MODEL VALIDATION
 # ============================================================================
 
-#' Validate GP Model Workflow
+#' Diagnose GP Model Workflow
 #'
+#' Runs four guarded checks on a fitted GP depth-model set: training performance, prediction smoothness,
+#' depth-trend realism and k-fold cross-validation. Only properties whose model `type` is
+#' `"stratified_grouped"` are assessed.
 #'
-#' @param gp_models GP models from gp_modeling module
-#' @param training_data Original training data
-#' @param config GP validation configuration
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return GP model validation results
+#' @param gp_models GP models from [fit_depth_gp_models()].
+#' @param training_data Original training data (`cokey`, `hzdept_r` and one column per property); may be `NULL`.
+#' @param config GP validation configuration; `NULL` uses `default_config("gp_models")` (the full default
+#'  configuration). Optional keys: `data_quality_thresholds`, `performance_criteria`, `prediction_criteria`,
+#'  `realism_criteria`, `cv_criteria`.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `model_performance`, `prediction_quality`, `depth_trend_realism`, `cross_validation`,
+#'  `training_data_quality`.
 #' @keywords internal
 diagnose_gp_models <- function(gp_models, training_data, config = NULL, verbose = getOption("ssurgo.verbose", FALSE)) {
 
@@ -809,14 +889,16 @@ diagnose_gp_models <- function(gp_models, training_data, config = NULL, verbose 
   return(validation)
 }
 
-#' Validate GP Model Performance
+#' Diagnose GP Model Performance
 #'
+#' Training RMSE and derived R-squared for each property/group GP model, plus overall means.
 #'
-#' @param gp_models GP models
-#' @param training_data Training data
-#' @param criteria Performance criteria
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return GP model performance assessment
+#' @param gp_models GP models.
+#' @param training_data Training data (unused).
+#' @param criteria Performance criteria; default `max_training_rmse = 0.5`, `min_r_squared = 0.6`,
+#'  `max_condition_number = 1e12` (unused).
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `individual_model_performance` (property -> group) and `overall_performance`.
 #' @keywords internal
 diagnose_gp_performance <- function(gp_models, training_data, criteria = NULL, verbose = getOption("ssurgo.verbose", FALSE)) {
 
@@ -871,13 +953,17 @@ diagnose_gp_performance <- function(gp_models, training_data, criteria = NULL, v
   return(performance_results)
 }
 
-#' Assess Depth Trend Realism
+#' Diagnose Depth Trend Realism
 #'
+#' Predicts each GP model's depth trend and checks monotonicity and plausible value ranges.
 #'
-#' @param gp_models GP models
-#' @param criteria Realism criteria
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Depth trend realism assessment
+#' @param gp_models GP models.
+#' @param criteria Realism criteria; default `test_depths = seq(0, 200, by = 5)`,
+#'  `realistic_ranges = get_realistic_property_ranges()`, `monotonicity_tolerance` and `gradient_limits`
+#'  (both unused).
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `trend_predictions` (per property/group assessment; the raw predictions are not kept),
+#'  `realism_assessment` (never populated) and `constraint_violations`.
 #' @keywords internal
 diagnose_depth_trend_realism <- function(gp_models, criteria = NULL, verbose = getOption("ssurgo.verbose", FALSE)) {
 
@@ -942,13 +1028,17 @@ diagnose_depth_trend_realism <- function(gp_models, criteria = NULL, verbose = g
   return(realism_results)
 }
 
-#' Validate GP Predictions
+#' Diagnose GP Predictions
 #'
+#' Measures the smoothness of each GP model's predicted depth curve (one minus the normalized mean absolute
+#' second difference).
 #'
-#' @param gp_models GP models
-#' @param criteria Prediction criteria
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return GP prediction validation
+#' @param gp_models GP models.
+#' @param criteria Prediction criteria; default `test_depths = seq(0, 150, by = 10)`,
+#'  `uncertainty_threshold = 0.5` (unused), `smoothness_criteria = 0.1`.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `prediction_smoothness` (property -> group), and the never-populated
+#'  `uncertainty_assessment` and `extrapolation_behavior`.
 #' @keywords internal
 diagnose_gp_predictions <- function(gp_models, criteria = NULL, verbose = getOption("ssurgo.verbose", FALSE)) {
 
@@ -1003,14 +1093,20 @@ diagnose_gp_predictions <- function(gp_models, criteria = NULL, verbose = getOpt
 # 5. SOIL SCIENCE VALIDATION
 # ============================================================================
 
-#' Validate Soil Science Realism
+#' Diagnose Soil Science Realism
 #'
+#' Runs four guarded checks on the final simulated data: property range/cross-property constraints,
+#' surface vs. subsurface horizon characteristics, pedological relationships and depth trends versus the
+#' original data.
 #'
-#' @param simulation_data Final simulation data
-#' @param original_data Original SSURGO data for comparison
-#' @param config Soil science validation configuration
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Soil science validation results
+#' @param simulation_data Final simulation data.
+#' @param original_data Original SSURGO data for comparison (depth-trend check).
+#' @param config Soil science configuration; `NULL` uses `default_config("soil_science")` (the full default
+#'  configuration). Optional keys: `data_quality_thresholds`, `constraint_criteria`, `horizon_criteria`,
+#'  `relationship_criteria`, `depth_trend_criteria`.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `property_constraints`, `horizon_characteristics`, `pedological_relationships`,
+#'  `depth_trend_realism`, `data_quality`.
 #' @keywords internal
 diagnose_soil_science_realism <- function(simulation_data, original_data = NULL, config = NULL, verbose = getOption("ssurgo.verbose", FALSE)) {
 
@@ -1065,13 +1161,19 @@ diagnose_soil_science_realism <- function(simulation_data, original_data = NULL,
   return(validation)
 }
 
-#' Assess Property Constraints
+#' Diagnose Property Constraints
 #'
+#' Range violations for the properties named in `criteria$property_ranges` (matched by exact column name),
+#' texture sum-to-100 and rule-based cross-property checks, and IQR-outlier anomalies.
 #'
-#' @param simulation_data Simulation data
-#' @param criteria Property constraint criteria
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Property constraint assessment
+#' @param simulation_data Simulation data.
+#' @param criteria Property constraint criteria; `NULL` uses `get_default_property_constraints()`. The default
+#'  range table uses non-SSURGO names (`clay_total`, `ph`, `bulk_density`, ...), so on `_r`-named data no
+#'  range check matches.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level progress messages print for the duration of this call (default `FALSE` - quiet). See `set_verbose_logging()`.
+#' @return List with `range_violations` (per property: `n_violations`, `pct_violations`, `min_value`,
+#'  `max_value`, `expected_range`, `module8_validation`), `cross_property_violations`,
+#'  `distribution_anomalies`.
 #' @keywords internal
 diagnose_property_constraints <- function(simulation_data, criteria = NULL, verbose = getOption("ssurgo.verbose", FALSE)) {
 

@@ -2,7 +2,7 @@
 % Please edit documentation in R/diagnostics.R
 \name{diagnose_property_constraints}
 \alias{diagnose_property_constraints}
-\title{Assess Property Constraints}
+\title{Diagnose Property Constraints}
 \usage{
 diagnose_property_constraints(
   simulation_data,
@@ -11,16 +11,21 @@ diagnose_property_constraints(
 )
 }
 \arguments{
-\item{simulation_data}{Simulation data}
+\item{simulation_data}{Simulation data.}
 
-\item{criteria}{Property constraint criteria}
+\item{criteria}{Property constraint criteria; \code{NULL} uses \code{get_default_property_constraints()}. The default
+range table uses non-SSURGO names (\code{clay_total}, \code{ph}, \code{bulk_density}, ...), so on \verb{_r}-named data no
+range check matches.}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Property constraint assessment
+List with \code{range_violations} (per property: \code{n_violations}, \code{pct_violations}, \code{min_value},
+\code{max_value}, \code{expected_range}, \code{module8_validation}), \code{cross_property_violations},
+\code{distribution_anomalies}.
 }
 \description{
-Assess Property Constraints
+Range violations for the properties named in \code{criteria$property_ranges} (matched by exact column name),
+texture sum-to-100 and rule-based cross-property checks, and IQR-outlier anomalies.
 }
 \keyword{internal}

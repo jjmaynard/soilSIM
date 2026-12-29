@@ -43,7 +43,7 @@
   `chfrags` table, never the actual `fragvol_l`/`fragvol_r`/`fragvol_h` value columns - so
   `download_ssurgo_tabular()`'s (and therefore `simulate_ssurgo_mapunit_draws()`'s and the
   newly-exported `fetch_ssurgo_percentiles()`'s) output never had rock-fragment data to work
-  with, regardless of the zero-`chfrags`-rows fix above. `"rfv"` was also missing from
+  with, regardless of the zero-`chfrags`-rows fix below. `"rfv"` was also missing from
   `download_ssurgo_tabular()`'s default `properties` list entirely. Both fixed:
   `build_ssurgo_property_lookup()` gained an `"rfv"` row aliasing `chfrags`' real column names to
   soilSIM's internal `rfv_l`/`rfv_r`/`rfv_h`, and `"rfv"` was added to the default properties
@@ -75,9 +75,6 @@
   change - these already backed the SSURGO half of the raster fusion pipeline; external consumers
   can now call `fetch_ssurgo_percentiles()`'s real per-cokey Monte Carlo simulation directly
   instead of re-implementing a fixed-percentile approximation of their own.
-* `solus_depth_window_weights()` (`R/adapter-solus.R`) was exported in the prior entry above but
-  missed in `planning-docs/export-tiers.csv` - corrected to `public` to match `NAMESPACE`; no
-  code change.
 
 ## Newly exported SOLUS100 depth-harmonization functions
 
@@ -263,7 +260,7 @@ generic-core + data-source-adapter layout. **Every renamed function keeps workin
   release will differ from earlier releases; the change should be read as a bug fix, not a
   regression. No change was needed to the KSSL reference correlation matrix (correlation is
   invariant under a linear rescale of one variable).
-* New `fetch_solus_low_pred_high_multi()` / `fetch_solus_percentiles_multi()`: fetch every needed
+* New `fetch_solus_low_pred_high_multiproperty()` / `fetch_solus_percentiles_multiproperty()`: fetch every needed
   SOLUS100 variable's low/prediction/high rasters for one depth window in a **single**
   `soilDB::fetchSOLUS()` call (`variables`, `depth_slices`, and `output_type` are all requested as
   vectors at once), instead of one call per `(variable, output_type)`. `run_fusion_multiproperty()`
@@ -274,7 +271,7 @@ generic-core + data-source-adapter layout. **Every renamed function keeps workin
   `run_fusion()`) are unchanged.
 * SSURGO chemistry-property coverage extended to 5 new properties: `caco3`, `ec`, `ecec`,
   `gypsum`, `sar` (SSURGO chorizon column names live-confirmed against a real gSSURGO query).
-  `download_ssurgo_tabular()`'s default `properties`, `create_ssurgo_property_lookup_working()`,
+  `download_ssurgo_tabular()`'s default `properties`, `build_ssurgo_property_lookup()`,
   `simulate_cokey_generalized()`'s `param_order`, `property_to_sim_column()`,
   `normalize_requested_properties()`, `SSURGO_SIM_PROPERTY_COLUMNS`, and `infill_ssurgo_data()` all
   now recognize them, so they can be fetched via `fetch_ssurgo_percentiles()` and fused via
@@ -290,7 +287,7 @@ generic-core + data-source-adapter layout. **Every renamed function keeps workin
   SSURGO coverage for these 5 properties is real but sparser than the original 9 in spot-checks
   (e.g. `ecec` was populated in only ~25% of sampled horizons for one AOI) - expect more `NA` in
   their fused output.
-* New optional `restriction_depth` argument on `remarginalized_awc()`: bedrock/restriction-depth-
+* New optional `restriction_depth` argument on `remarginalize_awc()`: bedrock/restriction-depth-
   aware AWC truncation. SOLUS100 predicts every property at every depth even for shallow soils, so
   without this, a pixel with bedrock at 40 cm was credited with water storage in depth windows
   entirely or partially below bedrock - a real, physically-wrong AWC inflation for shallow soils.

@@ -8,25 +8,29 @@ Per-cell Bayesian fusion of a prior belief distribution
 (e.g. an SSURGO-derived percentile raster set) with a likelihood (e.g.
 an independent percentile raster set from another source), across a
 whole \code{terra::SpatRaster} AOI at once. This is the raster-native
-counterpart of \code{R/core-fusion.R}.
+counterpart of the scalar toolkit at the top of this file (\code{?bayesian_updating}).
 
-Uses \code{core-fusion.R}'s scalar/vector fusion functions
-directly - \code{fuse_normal_normal()},
-\code{fuse_beta()}, \code{fuse_gamma()}, \code{convert_moments_to_gamma()}/\code{convert_moments_to_beta()}/
-\code{convert_beta_to_moments()}/\code{convert_gamma_to_moments()}, \code{convert_normal_to_lognormal()}/
-\code{convert_lognormal_to_normal()}, \code{update_prior()}, and
-\code{R/core-distributions.R}'s \code{estimate_ilr_moments_mc()}/\code{ilr_inverse()}, plus
-\code{fuse_bivariate_normal()} - are all pure elementwise arithmetic, so they
-work unchanged on \code{SpatRaster} inputs.
+The scalar/vector fusion functions - \code{fuse_normal_normal()}, \code{fuse_beta()},
+\code{fuse_gamma()}, \code{convert_moments_to_gamma()}/\code{convert_moments_to_beta()}/
+\code{convert_beta_to_moments()}/\code{convert_gamma_to_moments()},
+\code{convert_normal_to_lognormal()}/\code{convert_lognormal_to_normal()} - are pure
+elementwise arithmetic, so the closed-form routes apply them unchanged to
+\code{SpatRaster} inputs. \code{update_prior()} (the grid-KDE update) is called once per cell by the
+general route, and the texture group route reuses
+\code{R/core-distributions.R}'s \code{ilr_forward()}/\code{ilr_inverse()} with a vectorized 2x2 version of
+\code{fuse_bivariate_normal()}.
 }
 \section{Entry points}{
 
-\code{run_fusion()}/\code{run_fusion_group()} are the top-level
+\code{run_fusion()}/\code{run_fusion_group()}/\code{run_fusion_multiproperty()} are the top-level
 orchestrators, wiring the fetch-and-cache layer (\code{R/cache.R},
-\code{R/adapter-ssurgo-simulate.R}, \code{R/adapter-solus.R}) to the fusion core.
-\code{fuse_property_adaptive()} is the lower-level entry point for callers
+\code{R/adapter-ssurgo-simulate.R}, \code{R/adapter-solus.R}) to the fusion core. They are internal
+(\verb{@keywords internal}, not exported): call them as \code{soilSIM:::run_fusion()} etc.
+\code{fuse_property_adaptive()} (also internal) is the lower-level entry point for callers
 who already have their own pre-fetched \code{prior_value_rasters}/
-\code{lik_value_rasters} and want to skip the fetch-and-cache wrapper.
+\code{lik_value_rasters} and want to skip the fetch-and-cache wrapper; the exported route to it is
+\code{fuse_property()} on a \code{\link[=new_percentile_rasters]{new_percentile_rasters()}} list. \code{fuse_adaptive()} (exported) fuses one
+normal/beta/gamma family directly.
 }
 
 \section{Configuration}{

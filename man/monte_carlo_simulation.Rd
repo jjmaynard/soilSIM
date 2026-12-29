@@ -4,7 +4,11 @@
 \alias{monte_carlo_simulation}
 \title{Monte Carlo Simulation Engine}
 \description{
-Advanced Monte Carlo simulation for correlated soil property generation,
-including flexible per-property distribution families (via \code{core-distributions.R}'s
-percentile-triplet fitting) and compositional (ILR-based) texture handling.
+Correlated Monte Carlo simulation of soil properties per horizon: each
+property's \verb{_l/_r/_h} triplet is fitted to a distribution family (via
+\code{core-distributions.R}'s \code{fit_percentile_triplet()}), properties are joined by a
+Gaussian (Cholesky) copula, and the sand/silt/clay texture composition is handled
+through an ILR reparameterization. Exported entry points: \code{simulate_monte_carlo()}
+and \code{default_monte_carlo_config()}; every other function in this file is an internal
+step of that pipeline.
 }

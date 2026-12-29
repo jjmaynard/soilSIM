@@ -51,10 +51,12 @@ prior/likelihood alignment - \code{"down"} (default) matches all prior behavior;
 preserves SSURGO's native grid instead. See \code{\link[=align_prior_likelihood]{align_prior_likelihood()}}'s docs.}
 }
 \value{
-A nested named list \code{result[[config_id]][["<top>-<bottom>"]]}. Each leaf is a
-\code{\link[=run_fusion]{run_fusion()}} return list (or, for group members, the \code{texture_ilr}-shaped list from
-\code{\link[=run_fusion_group]{run_fusion_group()}}), or \code{NULL} on that leaf's own failure; the whole call returns
-\code{NULL} only if the shared simulation itself fails.
+A nested named list \code{result[[config_id]][["<top>-<bottom>"]]}. Each leaf is a plain list
+(not a \code{soilSIM_fusion} object) shaped like \code{\link[=run_fusion]{run_fusion()}}'s return value (or, for group members,
+the \code{texture_ilr}-shaped member list from \code{\link[=run_fusion_group]{run_fusion_group()}}, whose \code{posterior} is
+\code{list(value, ilr_mu, ilr_Sigma, percentiles)}), or \code{NULL} on that leaf's own failure; the whole
+call returns \code{NULL} only if the shared simulation (or the mukey-raster fetch) fails. With
+\code{simplify = TRUE} each leaf is \code{list(percentiles = )}.
 }
 \description{
 The multi-property / multi-depth-window counterpart of \code{\link[=run_fusion]{run_fusion()}}: runs the

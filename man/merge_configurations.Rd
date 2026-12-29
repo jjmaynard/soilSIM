@@ -7,14 +7,16 @@
 merge_configurations(default_config, user_config, deep_merge = TRUE)
 }
 \arguments{
-\item{default_config}{Default configuration}
+\item{default_config}{Default configuration list}
 
-\item{user_config}{User-provided configuration}
+\item{user_config}{User-provided configuration list (\code{NULL} returns \code{default_config})}
 
-\item{deep_merge}{Whether to perform deep merging}
+\item{deep_merge}{If \code{TRUE} (default), nested lists present on both sides are merged
+recursively and any other user value replaces the default; if \code{FALSE}, each top-level user
+entry replaces the default entry wholesale.}
 }
 \value{
-Merged configuration
+Merged configuration list
 }
 \description{
 Merges user configuration with default configuration.

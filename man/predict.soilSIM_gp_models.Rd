@@ -24,10 +24,9 @@ Numeric vector of predicted means, one per \code{new_depths} (see
 interval).
 }
 \description{
-A convenience wrapper over \code{\link[=predict_gp_depth_trends]{predict_gp_depth_trends()}} (unchanged - this does not replace it,
-since that function's real callers throughout the package operate on one leaf model at a time,
-not the whole \code{soilSIM_gp_models} collection) that looks up the requested property/group's
-fitted model inside a \code{\link[=fit_depth_gp_models]{fit_depth_gp_models()}} result.
+A convenience wrapper over \code{\link[=predict_gp_depth_trends]{predict_gp_depth_trends()}}, which operates on one leaf model at a
+time: it looks up the requested property/group's fitted model inside a
+\code{\link[=fit_depth_gp_models]{fit_depth_gp_models()}} result and predicts with it.
 }
 \seealso{
 Other gp-modeling: 
@@ -39,10 +38,10 @@ Other gp-modeling:
 \code{\link{extract_depth_length_scale}()},
 \code{\link{fit_depth_gp_models}()},
 \code{\link{fit_individual_gp_model}()},
-\code{\link{fit_local_gp_model_single}()},
 \code{\link{predict_gp_depth_trends}()},
 \code{\link{prepare_nrcs_training_data}()},
 \code{\link{select_optimal_grouping}()},
-\code{\link{validate_gp_models}()}
+\code{\link{validate_gp_models}()},
+\code{\link{validate_joint_correlation_structure}()}
 }
 \concept{gp-modeling}

@@ -22,3 +22,4 @@ positive-definiteness (via eigenvalues) and condition number, reusing
 \code{\link[=assess_correlation_matrix_properties]{assess_correlation_matrix_properties()}} per matrix and aggregating
 across all of them.
 }
+\keyword{internal}

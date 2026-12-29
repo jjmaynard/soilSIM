@@ -27,7 +27,13 @@ select_optimal_grouping(
 Selected grouping strategy name
 }
 \description{
-Select Optimal Grouping Strategy
+Walks the grouping hierarchy \code{soil_series} (\code{compname}), \code{taxonomic_class} (\code{taxclname}),
+\code{particle_size} (\code{taxpartsize}), \code{soil_grtgroup} (\code{taxgrtgroup}), \code{soil_suborder}
+(\code{taxsuborder}), \code{soil_order} (\code{taxorder}), \code{none}, skipping strategies whose column is absent,
+and returns the first one that yields at least \code{target_groups} adequate groups. A group is
+adequate when it has at least \code{min_profiles} distinct \code{cokey}s, at least \code{min_obs} rows and a
+\code{hzdept_r} range of at least 20 cm. If no strategy reaches the target, the strategy with the
+most adequate groups is returned (a warning is logged).
 }
 \seealso{
 Other gp-modeling: 
@@ -39,10 +45,10 @@ Other gp-modeling:
 \code{\link{extract_depth_length_scale}()},
 \code{\link{fit_depth_gp_models}()},
 \code{\link{fit_individual_gp_model}()},
-\code{\link{fit_local_gp_model_single}()},
 \code{\link{predict.soilSIM_gp_models}()},
 \code{\link{predict_gp_depth_trends}()},
 \code{\link{prepare_nrcs_training_data}()},
-\code{\link{validate_gp_models}()}
+\code{\link{validate_gp_models}()},
+\code{\link{validate_joint_correlation_structure}()}
 }
 \concept{gp-modeling}

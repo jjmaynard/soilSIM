@@ -21,3 +21,4 @@ Compares the range/quantile coverage of \code{sim_values} against \code{orig_val
 what fraction of \code{orig_values}' range falls within \code{sim_values}' range, and
 whether \code{sim_values} extrapolates meaningfully beyond it.
 }
+\keyword{internal}

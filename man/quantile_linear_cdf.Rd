@@ -7,9 +7,13 @@
 quantile_linear_cdf(probs, values, q)
 }
 \arguments{
-\item{probs, values}{Matching, sorted percentile probabilities/values.}
+\item{probs, values}{Matching percentile probabilities/values (sorted internally
+by \code{probs}).}
 
 \item{q}{Vector of probabilities to evaluate at.}
+}
+\value{
+Numeric vector of interpolated values, one per element of \code{q}.
 }
 \description{
 Tails are clamped to the min/max value (\code{rule = 2}) rather than extrapolated.

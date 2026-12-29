@@ -58,6 +58,8 @@ the per-pixel bridge" for how this shapes a derived-quantity uncertainty band.
 \code{extract_mukey_joint_ensemble()}, \code{zonal_distribution_from_posterior()}, \code{remarginalize_awc()}
 
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

@@ -29,7 +29,10 @@ log level so \code{INFO}-level progress messages print for the duration
 of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-\code{list(valid=, correlation_matrix=, info=list(method=, n_obs=))}.
+\code{list(valid=, correlation_matrix=, info=list(method=, n_obs=))}; \code{valid} is
+always \code{TRUE}. \code{info$method} is one of \code{"empirical_grouped"},
+\code{"kssl_fallback_grouped"}, \code{"empirical_grouped_kssl_blended"}, \code{"empirical_pooled"},
+\code{"global_fallback"} (identity), or \code{"kssl_global_fallback"} (KSSL-pooled matrix).
 }
 \description{
 Builds one representative-value-per-horizon data frame - the per-horizon
@@ -37,7 +40,11 @@ fitted mean/mode for each property (for composition-group pseudo-properties
 like ilr1/ilr2 there's no raw \verb{_r} column, so the fitted mean IS the
 representative value) - plus \code{genhz} from \code{simulation_data} if present,
 then calls \code{core-distributions.R}'s \code{estimate_correlation_matrix_robust()}
-(\code{Hmisc::rcorr()} + PD-repair, genhz-stratified when possible).
+(\code{Hmisc::rcorr()} + PD-repair, genhz-stratified when possible; more than 5 complete
+horizons are needed per group/pooled fit). The representative value is the triangular
+mode, uniform midpoint, normal mean, \code{exp(mean)} for lognormal, the rescaled Beta mean,
+or (metalog / \code{linear_cdf}) the fitted value at probability exactly 0.5 (\code{NA} when no
+knot sits at 0.5).
 }
 \details{
 When \code{config$monte_carlo$correlation_fallback == "kssl_global"} (opt-in;

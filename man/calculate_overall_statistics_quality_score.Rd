@@ -31,8 +31,10 @@ a \code{validation_score} field.}
 Single numeric quality score in \verb{[0, 1]}, or \code{NA} if nothing was available.
 }
 \description{
-Real composite score averaging whichever of \code{data_validation}'s quality
+Composite score averaging whichever of \code{data_validation}'s quality
 score, \code{validation_results}'s validation score, and the
 \code{\link[=assess_correlation_quality]{assess_correlation_quality()}}/\code{\link[=assess_distribution_quality]{assess_distribution_quality()}}/
-\code{\link[=assess_outlier_quality]{assess_outlier_quality()}} scores are available.
+\code{\link[=assess_outlier_quality]{assess_outlier_quality()}} scores are available. Note that the whole \code{distribution_analysis} object is
+passed to \code{assess_distribution_quality()}, so that component is always 1.0.
 }
+\keyword{internal}

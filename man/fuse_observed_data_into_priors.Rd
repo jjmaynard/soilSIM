@@ -101,11 +101,12 @@ clay/sand/silt l/r/h as the prior side, the shared observed triplet as
 the likelihood side), replacing
 \code{simulation_params[[i]][["ilr1"]]}/\verb{[["ilr2"]]}.
 
-Note: this only narrows each property's MARGINAL prior spread. It does
-NOT change the cross-property correlation/dependency structure used by
-the Cholesky copula in \code{simulate_correlated_properties()} -
-\code{estimate_property_correlations()} (Step 5, when \code{auto_correlation=TRUE})
-estimates that from \code{simulation_data}'s raw representative values, which
-fusion does not touch.
+Note: fusion only replaces each property's per-horizon MARGINAL fit; it does
+not add any cross-property dependence. The Cholesky copula in
+\code{simulate_correlated_properties()} uses a correlation matrix that is a
+user-supplied matrix, the identity, or (with \code{auto_correlation = TRUE}) an
+across-horizon estimate from \code{estimate_property_correlations()}. That estimate is
+computed AFTER fusion, from each horizon's representative value read out of its
+(fused) fitted parameters.
 }
 \keyword{internal}

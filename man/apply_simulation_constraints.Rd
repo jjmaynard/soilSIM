@@ -29,9 +29,17 @@ log level so \code{INFO}-level progress messages print for the duration
 of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Constrained simulation results with quality metrics
+The constrained array, with a \code{constraint_summary} attribute (a list with any of
+\code{range_applied}, \code{sum_applied}, \code{relationship_applied}, \code{physical_applied}, each
+\code{list(adjustments = n)}).
 }
 \description{
-Apply Simulation Constraints
+Applies, in order, range clamps (sand/silt/clay 0-100, \code{dbovendry} 0.3-3.0, pH 2.5-11),
+proportional sum-to-100 rescaling for a texture subset (skipped when the texture
+composition group is active), the \code{wfifteenbar <= wthirdbar} ordering, and (only when
+\code{config$monte_carlo$apply_physical_constraints} is \code{TRUE}) the wider physical-limits
+clamps. Range, sum, and relationship constraints are always applied; the
+\code{apply_range_constraints}/\code{apply_sum_constraints}/\code{apply_relationship_constraints}
+config entries are not consulted.
 }
 \keyword{internal}

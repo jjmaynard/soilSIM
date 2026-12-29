@@ -17,29 +17,33 @@ generate_statistical_quality_report(
 )
 }
 \arguments{
-\item{original_data}{Original input data}
+\item{original_data}{Original input data.}
 
-\item{processed_data}{Processed data}
+\item{processed_data}{Processed data (used for the missing-data improvement).}
 
-\item{correlation_analysis}{Correlation results}
+\item{correlation_analysis}{Correlation results.}
 
-\item{distribution_analysis}{Distribution results}
+\item{distribution_analysis}{Distribution results.}
 
-\item{outlier_analysis}{Outlier results}
+\item{outlier_analysis}{Outlier results.}
 
-\item{property_statistics}{Property statistics}
+\item{property_statistics}{Property statistics.}
 
-\item{validation_results}{Validation results}
+\item{validation_results}{Validation results.}
 
-\item{data_validation}{Data validation results}
+\item{data_validation}{Data validation results (from \code{validate_data_quality()}).}
 
-\item{config}{Configuration}
+\item{config}{Configuration (unused).}
 }
 \value{
-quality report
+\code{list(overall_quality_score, data_quality, analysis_quality, validation_summary, recommendations)}.
+\code{data_quality} is \code{list(input_quality, missing_data_handled, property_coverage)}; \code{analysis_quality} is
+\code{list(correlation_quality, distribution_quality, outlier_quality)}.
 }
 \description{
-Generate Statistical Quality Report
+Enhanced quality report: a composite \code{overall_quality_score} (mean of the available data-validation,
+results-validation and per-component quality scores), input-data and analysis quality blocks, a
+validation summary and textual recommendations.
 }
 \seealso{
 Other statistics: 

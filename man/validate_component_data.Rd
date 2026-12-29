@@ -15,3 +15,4 @@ List with \code{valid}, \code{message}.
 \description{
 Validate Component Composition Data
 }
+\keyword{internal}

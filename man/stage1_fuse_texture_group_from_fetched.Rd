@@ -27,9 +27,8 @@ path.}
 \item{reference_grid}{The grid every \code{fetched} member's prior/likelihood was already aligned
 onto (i.e. \code{align_prior_likelihood()}'s \code{reference_grid} from aligning the first member) -
 the mukey raster is aligned onto this same grid, regardless of which side (prior or
-likelihood) it came from. Defaults to \code{fetched[[1]]$lik[[1]]} for backward compatibility
-with callers that haven't been updated to pass it explicitly (matches the original
-\code{resampling = "down"}-only behavior).}
+likelihood) it came from. Defaults to \code{fetched[[1]]$lik[[1]]}, i.e. the SOLUS grid of the
+default \code{resampling = "down"} alignment.}
 }
 \value{
 \code{fuse_texture_group()}'s return value - a named list keyed by member id.

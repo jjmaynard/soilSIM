@@ -1,11 +1,12 @@
 #' @title Van Genuchten / ROSETTA-Based Available Water Storage (AWS) Modeling
 #'
-#' @description Closed-form van Genuchten water-retention evaluation, Monte
-#'   Carlo simulation of available water holding capacity (AWHC) from
-#'   `soilDB::ROSETTA()`-derived pedotransfer parameters, and depth-sliced
-#'   available-water-storage summaries for a set of soil components. These
-#'   three functions are self-contained and depend on no other part of the
-#'   package.
+#' @description Closed-form van Genuchten water-retention evaluation
+#'   (`van_genuchten()`, exported), Monte Carlo simulation of available water
+#'   holding capacity (AWHC) from `soilDB::ROSETTA()`-derived pedotransfer
+#'   parameters (`simulate_vg_aws()`, internal), and depth-sliced
+#'   available-water-storage summaries for a set of soil components
+#'   (`compute_aws()`, internal; call as `soilSIM:::compute_aws()`). These
+#'   functions are self-contained and depend on no other part of the package.
 #' @name aws_simulation
 NULL
 
@@ -42,7 +43,7 @@ van_genuchten <- function(h, alpha, n, theta_r, theta_s) {
 #' @section Behavioral notes:
 #' - `set.seed(123)` is called **inside** the per-row loop, so every row
 #'   re-seeds and draws from an identically-seeded random stream rather than
-#'   an evolving one across rows.
+#'   an evolving one across rows. It also resets the caller's global RNG state.
 #' - Sampled `alpha`/`n` values are back-transformed via `10^(...)`: the
 #'   input `data$alpha`/`data$npar` (and their SDs) are treated as already
 #'   being in log10 space. This keeps the van Genuchten shape parameters
@@ -58,8 +59,9 @@ van_genuchten <- function(h, alpha, n, theta_r, theta_s) {
 #' @return A named list (one element per row, keyed `paste(layerID, i,
 #'   sep = "_")`), each a data frame of `n_simulations` draws with columns
 #'   `alpha`, `n`, `theta_r`, `theta_s`, `sim_num`, `theta_fc`, `theta_pwp`,
-#'   `AWHC`. Rows with any missing van Genuchten parameter are skipped
-#'   (absent from the result).
+#'   `AWHC`. Rows whose `alpha`, `npar`, `theta_r` or `theta_s` mean is missing
+#'   are skipped silently (absent from the result, so the list can be shorter
+#'   than `nrow(data)`; the `i` in each name is the original row index).
 #'
 #' @keywords internal
 simulate_vg_aws <- function(data, n_simulations = 100) {
@@ -163,13 +165,16 @@ simulate_vg_aws <- function(data, n_simulations = 100) {
 #'   `hzdept_r`, `hzdepb_r`, `cokey`.
 #'
 #' @return A long-format data frame with one row per `cokey` per depth slab
-#'   actually spanned by that component's horizons (slab boundaries per
-#'   `slab.structure = c(0, 5, 15, 30, 60, 100)`), with columns `cokey`,
-#'   `top`, `bottom`, `AWHC` (mean available water holding capacity over that
-#'   slab). The `tidyr::pivot_wider()` step widens on `variable` (always
-#'   `"AWHC"` here, since only one property is slabbed), so it does not
-#'   collapse depth slabs into columns - it exists to match `aqp::slab()`'s
-#'   long output shape to a plain `value`-column contract.
+#'   (slab boundaries per `slab.structure = c(0, 5, 15, 30, 60, 100)`, i.e. five
+#'   slabs per `cokey`), with columns `cokey`, `top`, `bottom`, `AWHC` (mean
+#'   available water holding capacity over that slab, averaged across all
+#'   simulated draws of the component's overlapping horizons; `NA` for a slab
+#'   the component's horizons do not reach). The number of draws per horizon is
+#'   fixed at `simulate_vg_aws()`'s default (100). The `tidyr::pivot_wider()`
+#'   step widens on `variable` (always `"AWHC"` here, since only one property
+#'   is slabbed), so it does not collapse depth slabs into columns - it exists
+#'   to match `aqp::slab()`'s long output shape to a plain `value`-column
+#'   contract. The global RNG is reseeded as described in `simulate_vg_aws()`.
 #'
 #' @keywords internal
 compute_aws <- function(sim_data_df) {

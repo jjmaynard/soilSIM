@@ -10,7 +10,7 @@ align_prior_likelihood(prior_values, lik_values, resampling = c("down", "up"))
 \item{prior_values, lik_values}{Named lists of percentile \code{SpatRaster}s (a \code{prior$values} /
 \code{likelihood$values}-shaped list, as \code{run_fusion()} etc. hold them).}
 
-\item{resampling}{\code{"down"} (default, matches all prior behavior exactly) resamples the prior
+\item{resampling}{\code{"down"} (default) resamples the prior
 DOWN onto the likelihood's grid via bilinear interpolation - the fused output sits at the
 likelihood's own resolution, which for the SSURGO/SOLUS100 pipeline means SSURGO's finer
 native grid (~30 m) is blurred/averaged into SOLUS100's coarser 100 m cells.

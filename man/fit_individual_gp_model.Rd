@@ -31,10 +31,18 @@ refit), or by the direct \code{GP_fit()} call when \code{optimize_hyperparameter
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-List containing GP model and diagnostics
+\code{NULL}, or \code{list(model, diagnostics)} where \code{model} is \code{list(gp_model, depth_scaling = list(min, max, range), training_data, n_training_points, property)} (\code{training_data} has
+\code{hzdept_r}, \code{mean_value}, \code{n_profiles}, \code{sd_value}) and \code{diagnostics} comes from
+\code{calculate_model_diagnostics()}.
 }
 \description{
-Fit Individual GP Model
+Fits a one-dimensional Gaussian process of a property against depth for one soil group.
+Values are averaged to one mean per \code{cokey}/depth and then one mean per depth, depths are
+rescaled to \verb{[0, 1]} (the scaling is stored so later predictions can rescale new depths),
+and the model is fitted with \code{GPfit::GP_fit()} either directly or via
+\code{optimize_gp_hyperparameters()} (cross-validated correlation-family selection). Returns
+\code{NULL} when fewer than 3 depth points remain, the values have no variance, or there is no
+depth range.
 }
 \seealso{
 Other gp-modeling: 
@@ -45,11 +53,11 @@ Other gp-modeling:
 \code{\link{convert_to_property_matrices}()},
 \code{\link{extract_depth_length_scale}()},
 \code{\link{fit_depth_gp_models}()},
-\code{\link{fit_local_gp_model_single}()},
 \code{\link{predict.soilSIM_gp_models}()},
 \code{\link{predict_gp_depth_trends}()},
 \code{\link{prepare_nrcs_training_data}()},
 \code{\link{select_optimal_grouping}()},
-\code{\link{validate_gp_models}()}
+\code{\link{validate_gp_models}()},
+\code{\link{validate_joint_correlation_structure}()}
 }
 \concept{gp-modeling}

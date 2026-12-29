@@ -13,12 +13,14 @@ fit_gamma_mom_raster(value_rasters)
 \code{list(shape = SpatRaster, rate = SpatRaster)}.
 }
 \description{
-Thin raster wrapper around the existing scalar \code{convert_moments_to_gamma()}
-(\code{core-fusion.R}) - the mean/variance computation is the only
+Thin raster wrapper around the scalar \code{convert_moments_to_gamma()} - the
+mean/variance computation (population variance across the percentile layers) is the only
 genuinely raster-specific part (combining a \emph{list} of rasters via \code{Reduce()}).
 }
 \seealso{
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

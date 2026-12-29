@@ -12,10 +12,12 @@ extract_component_parameters(component_row, config)
 \item{config}{Unused (kept for interface compatibility).}
 }
 \value{
-\code{list(min=, mode=, max=)}.
+\code{list(min=, mode=, max=)}. A row with no finite \code{comppct_r} yields
+\code{list(min = 0, mode = 10, max = 20)}.
 }
 \description{
 Extracts \code{min}/\code{mode}/\code{max} for one component row from its
 \code{comppct_l}/\code{comppct_r}/\code{comppct_h} triplet, filling missing
 \code{comppct_l}/\code{comppct_h} from \verb{comppct_r -/+ 2}.
 }
+\keyword{internal}

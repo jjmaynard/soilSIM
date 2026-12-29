@@ -2,6 +2,16 @@
 
 
 # initialization patterns
+#' Initialize the workflow-validation result scaffold
+#'
+#' @param start_time `Sys.time()` at the start of the run.
+#' @param validation_config Validation configuration (stored in the metadata).
+#' @param output_dir Output directory (stored in the metadata).
+#' @return Named list of empty slots (`workflow_summary`, `monte_carlo_validation`, `correlation_validation`,
+#'  `gp_model_validation`, `soil_science_validation`, `performance_metrics`, `overall_assessment`,
+#'  `diagnostic_plots`, `recommendations`) plus `validation_metadata` (timestamp, config, output_dir,
+#'  R version, package versions).
+#' @keywords internal
 initialize_validation_structure <- function(start_time, validation_config, output_dir) {
   list(
     workflow_summary = list(),
@@ -24,6 +34,17 @@ initialize_validation_structure <- function(start_time, validation_config, outpu
 }
 
 # component extraction
+#' Extract workflow components for validation
+#'
+#' Picks the recognised elements out of `workflow_results`: `simulation_data` (also stores the whole list as
+#' `monte_carlo_results`), `integrated_data` (stored as `final_data`; replaces `monte_carlo_results` by
+#' `list(simulation_data = original_simulation_data, metadata = original_metadata)`), `gp_models`,
+#' `correlation_matrices` and `training_data`. Data-frame components get a shallow `validate_data_quality()`
+#' check (a warning if it fails). Errors are caught and warned.
+#'
+#' @param workflow_results List of workflow outputs.
+#' @return Named list of the components found.
+#' @keywords internal
 extract_and_validate_components <- function(workflow_results) {
 
   components <- list()
@@ -86,6 +107,25 @@ extract_and_validate_components <- function(workflow_results) {
 }
 
 # validation pipeline execution
+#' Execute the workflow validation pipeline
+#'
+#' Runs, each `tryCatch`-guarded: `diagnose_simulation()`, `diagnose_correlation_structures()`,
+#' `diagnose_gp_models()` and `diagnose_soil_science_realism()` (the last only when `final_data` exists);
+#' a missing component gives `list(validation_skipped = TRUE)` and a failing step
+#' `list(validation_failed = TRUE, error = <msg>)`. Results are stored as `monte_carlo_validation`,
+#' `correlation_validation`, `gp_models_validation` and `soil_science_validation`. Then
+#' computes `performance_metrics`, `overall_assessment` ([assess_workflow_quality()]), optional
+#' `diagnostic_plots` and `recommendations`.
+#'
+#' @param validation_results Result scaffold from `initialize_validation_structure()`.
+#' @param components Components from `extract_and_validate_components()`.
+#' @param original_data Original data for comparison.
+#' @param validation_config Validation configuration (sub-configs `monte_carlo`, `correlation`, `gp_models`,
+#'  `soil_science`).
+#' @param generate_plots Whether to build diagnostic plots.
+#' @param output_dir Directory for plot files, or `NULL`.
+#' @return The updated `validation_results` list.
+#' @keywords internal
 execute_validation_pipeline <- function(validation_results, components, original_data,
                                         validation_config, generate_plots, output_dir) {
 
@@ -193,6 +233,14 @@ execute_validation_pipeline <- function(validation_results, components, original
 }
 
 # finalization
+#' Finalize validation results
+#'
+#' Adds `completion_time` and `validation_duration` (seconds, a `difftime`) to `validation_metadata`.
+#'
+#' @param validation_results Result list.
+#' @param start_time `Sys.time()` at the start of the run.
+#' @return The updated list.
+#' @keywords internal
 finalize_validation_results <- function(validation_results, start_time) {
   end_time <- Sys.time()
   validation_time <- difftime(end_time, start_time, units = "secs")
@@ -206,6 +254,16 @@ finalize_validation_results <- function(validation_results, start_time) {
 }
 
 # quality scoring safe operations
+#' Per-component quality scores
+#'
+#' Builds `monte_carlo`, `correlation`, `gp_models` and `soil_science` scores from the
+#' `monte_carlo_validation`, `correlation_validation`, `gp_model_validation` and `soil_science_validation`
+#' slots that are non-`NULL` and not `validation_failed`. Note that it reads the scaffold slot
+#' `gp_model_validation`, whereas the GP diagnostic result is stored in `gp_models_validation`.
+#'
+#' @param validation_results Accumulated validation results.
+#' @return Named list of numeric scores (possibly `NA`).
+#' @keywords internal
 calculate_component_quality_scores <- function(validation_results) {
   quality_scores <- list()
 
@@ -237,6 +295,17 @@ calculate_component_quality_scores <- function(validation_results) {
 }
 
 # weighted scoring safe operations
+#' Weighted overall quality score
+#'
+#' `weighted.mean()` of the component scores with `weights[names(quality_scores)]` (missing weights become
+#' `1 / n`); a neutral 0.5 when there are no scores. If `weights` is a list (as
+#' `get_default_quality_weights()` returns), `weighted.mean()` fails and the function falls back to the
+#' unweighted mean, logging a warning.
+#'
+#' @param quality_scores Named list of component scores.
+#' @param weights Named numeric vector (or list) of weights.
+#' @return Numeric overall score.
+#' @keywords internal
 calculate_weighted_quality_score <- function(quality_scores, weights) {
   if (length(quality_scores) == 0) {
     log_message("WARN", "No quality scores available for weighting", category = "Validation")
@@ -259,6 +328,13 @@ calculate_weighted_quality_score <- function(quality_scores, weights) {
 }
 
 # quality grading patterns
+#' Quality grade from an overall score
+#'
+#' "Excellent" (>= 0.9), "Good" (>= 0.8), "Acceptable" (>= 0.7), "Needs Improvement" (>= 0.6), otherwise "Poor".
+#'
+#' @param overall_score Numeric score in `[0, 1]`.
+#' @return Character grade.
+#' @keywords internal
 determine_quality_grade <- function(overall_score) {
   if (overall_score >= 0.9) {
     "Excellent"
@@ -274,6 +350,15 @@ determine_quality_grade <- function(overall_score) {
 }
 
 # critical issue identification validation
+#' Identify critical issues
+#'
+#' Flags `validation_failed` in the four `*_validation` slots, an existing `overall_assessment$quality_score`
+#' below 0.6 (empty at the time the pipeline calls it), and any slot whose `data_quality` did not pass.
+#'
+#' @param validation_results Accumulated validation results.
+#' @param validation_config Validation configuration (unused).
+#' @return Character vector of issue descriptions.
+#' @keywords internal
 identify_critical_issues <- function(validation_results, validation_config) {
   critical_issues <- character(0)
 
@@ -305,6 +390,16 @@ identify_critical_issues <- function(validation_results, validation_config) {
 }
 
 # assessment creation metadata patterns
+#' Assemble the overall quality assessment
+#'
+#' @param overall_score Overall numeric score.
+#' @param quality_grade Grade from `determine_quality_grade()`.
+#' @param quality_scores Named list of component scores.
+#' @param critical_issues Character vector of critical issues.
+#' @param validation_config Configuration; `minimum_acceptable_score` (default 0.7) decides PASSED/FAILED.
+#' @return List with `quality_score`, `quality_grade`, `component_scores`, `critical_issues`, `workflow_status`
+#'  ("PASSED"/"FAILED"), `confidence_level` and `assessment_metadata`.
+#' @keywords internal
 create_quality_assessment <- function(overall_score, quality_grade, quality_scores,
                                       critical_issues, validation_config) {
   list(
@@ -327,6 +422,13 @@ create_quality_assessment <- function(overall_score, quality_grade, quality_scor
 }
 
 # confidence calculation
+#' Confidence in the overall score
+#'
+#' `mean * (1 - min(variance, 0.2))` of the component scores, clamped to `[0, 1]`; 0.5 when there are no scores.
+#'
+#' @param quality_scores Named list of component scores.
+#' @return Numeric confidence in `[0, 1]`.
+#' @keywords internal
 calculate_confidence_level <- function(quality_scores) {
   if (length(quality_scores) == 0) return(0.5)
 
@@ -356,6 +458,7 @@ calculate_confidence_level <- function(quality_scores) {
 #'   `n_batches` (default 5).
 #' @return List with `converged`, `convergence_metric` (max relative change
 #'   across assessed properties), `assessment_method`.
+#' @keywords internal
 assess_simulation_convergence <- function(simulation_data, criteria) {
   tolerance <- criteria$tolerance %||% 0.05
   n_batches <- criteria$n_batches %||% 5
@@ -405,6 +508,7 @@ assess_simulation_convergence <- function(simulation_data, criteria) {
 #' @param orig_values Original/reference values.
 #' @param criteria List, optionally with `max_extrapolation_factor` (default 1.2).
 #' @return List with `coverage_percentage`, `extrapolation_detected`, `coverage_quality`.
+#' @keywords internal
 assess_property_coverage <- function(sim_values, orig_values, criteria) {
   sim_values <- sim_values[is.finite(sim_values)]
   orig_values <- orig_values[is.finite(orig_values)]
@@ -444,6 +548,7 @@ assess_property_coverage <- function(sim_values, orig_values, criteria) {
 #' @param values Values to assess.
 #' @param criteria List, optionally with `max_outlier_percentage` (default 10).
 #' @return List with `distribution_coverage`, `outlier_percentage`, `coverage_adequate`.
+#' @keywords internal
 assess_distributional_coverage <- function(values, criteria) {
   values <- values[is.finite(values)]
   max_outlier_pct <- criteria$max_outlier_percentage %||% 10
@@ -476,6 +581,7 @@ assess_distributional_coverage <- function(values, criteria) {
 #' @param criteria List, optionally with `min_samples_per_group` (default 10).
 #' @return List with `groups_well_represented` (fraction), `underrepresented_groups`,
 #'   `representation_adequate`.
+#' @keywords internal
 assess_group_representation <- function(simulation_data, criteria) {
   min_samples <- criteria$min_samples_per_group %||% 10
 
@@ -505,6 +611,7 @@ assess_group_representation <- function(simulation_data, criteria) {
 #' @param param_info Fitted distribution parameters, with `family` and `fit`.
 #' @param criteria List, optionally with `ks_test_alpha` (default 0.05).
 #' @return List with `ks_test_p_value`, `distribution_match`, `test_method`.
+#' @keywords internal
 test_distribution_fidelity <- function(simulated_values, param_info, criteria) {
   simulated_values <- simulated_values[is.finite(simulated_values)]
   alpha <- criteria$ks_test_alpha %||% 0.05
@@ -541,6 +648,7 @@ test_distribution_fidelity <- function(simulated_values, param_info, criteria) {
 #' @param criteria List, optionally with `moment_tolerance` (default 0.1).
 #' @return List with `mean_difference`, `variance_difference` (relative),
 #'   `moment_match_quality`.
+#' @keywords internal
 compare_distribution_moments <- function(simulated_values, param_info, criteria) {
   simulated_values <- simulated_values[is.finite(simulated_values)]
   tolerance <- criteria$moment_tolerance %||% 0.1
@@ -577,6 +685,7 @@ compare_distribution_moments <- function(simulated_values, param_info, criteria)
 #' @param criteria List, optionally with `quantile_tolerance` (default 0.05).
 #' @return List with `quantile_differences` (relative, length 3),
 #'   `quantile_match_quality`.
+#' @keywords internal
 compare_distribution_quantiles <- function(simulated_values, param_info, criteria) {
   simulated_values <- simulated_values[is.finite(simulated_values)]
   tolerance <- criteria$quantile_tolerance %||% 0.05
@@ -609,6 +718,7 @@ compare_distribution_quantiles <- function(simulated_values, param_info, criteri
 #'   (default 1e12).
 #' @return List with `positive_definite` (TRUE only if all matrices are),
 #'   `condition_number` (max across matrices), `matrix_quality`.
+#' @keywords internal
 validate_correlation_matrix_quality <- function(correlation_matrices, criteria) {
   threshold <- criteria$condition_number_threshold %||% 1e12
 
@@ -630,14 +740,13 @@ validate_correlation_matrix_quality <- function(correlation_matrices, criteria) 
 
 #' Assess Correlation Differences
 #'
-#' Unlike most of its neighbors in this section, this one performs real
-#' computation: element-wise absolute difference between two correlation
-#' matrices, summarized as max/mean/RMSE.
+#' Element-wise absolute difference between two correlation matrices, summarized as max, mean and RMSE.
 #'
 #' @param orig_cor Original correlation matrix.
 #' @param sim_cor Simulated correlation matrix (same dimensions as `orig_cor`).
 #' @param criteria Unused.
-#' @return List with `max_difference`, `mean_difference`, `correlation_rmse`.
+#' @return List with `max_difference`, `mean_difference`, `correlation_rmse` and `assessment_quality` (fixed label).
+#' @keywords internal
 assess_correlation_differences <- function(orig_cor, sim_cor, criteria) {
   cor_diff <- abs(orig_cor - sim_cor)
   list(
@@ -662,6 +771,7 @@ assess_correlation_differences <- function(orig_cor, sim_cor, criteria) {
 #' @return List with `preservation_quality` (1 - mean difference, clamped to
 #'   `[0, 1]`), `correlation_differences` (mean absolute difference),
 #'   `depth_specific_assessment`.
+#' @keywords internal
 assess_depth_correlation_preservation <- function(depth_cor, original_correlations, depth, criteria) {
   original_cor <- original_correlations$global_correlation_matrix
 
@@ -695,6 +805,7 @@ assess_depth_correlation_preservation <- function(depth_cor, original_correlatio
 #' @param cor_matrix Correlation matrix.
 #' @return List with `is_positive_definite`, `condition_number`,
 #'   `eigenvalue_range`, `matrix_stability`.
+#' @keywords internal
 assess_correlation_matrix_properties <- function(cor_matrix) {
   if (is.null(cor_matrix) || !is.matrix(cor_matrix) || nrow(cor_matrix) != ncol(cor_matrix)) {
     return(list(is_positive_definite = NA, condition_number = NA_real_,
@@ -736,6 +847,7 @@ assess_correlation_matrix_properties <- function(cor_matrix) {
 #' @param numeric_properties Character vector of property columns to correlate.
 #' @param criteria List, optionally with `depth_bins` (default 5 quantile bins).
 #' @return List with `stability_score`, `unstable_depths`, `stability_assessment`.
+#' @keywords internal
 assess_correlation_stability_across_depths <- function(simulation_data, numeric_properties, criteria) {
   if (is.null(simulation_data) || !("hzdept_r" %in% names(simulation_data)) ||
       length(numeric_properties) < 2) {
@@ -782,13 +894,14 @@ assess_correlation_stability_across_depths <- function(simulation_data, numeric_
 
 #' Assess a Single Cholesky Decomposition
 #'
-#' Actually attempts a Cholesky decomposition of `matrix_data` and measures
+#' Attempts a Cholesky decomposition of `matrix_data` and measures the
 #' reconstruction error (`||L'L - matrix_data||` in Frobenius norm).
 #'
 #' @param matrix_data Matrix to decompose.
 #' @param criteria List, optionally with `reconstruction_tolerance` (default 1e-10).
 #' @return List with `decomposition_successful`, `reconstruction_error`,
-#'   `numerical_stability`.
+#'  `numerical_stability` ("excellent" within the tolerance, "good" up to 1e-6, otherwise "poor").
+#' @keywords internal
 assess_single_cholesky_decomposition <- function(matrix_data, criteria) {
   tolerance <- criteria$reconstruction_tolerance %||% 1e-10
 
@@ -812,16 +925,17 @@ assess_single_cholesky_decomposition <- function(matrix_data, criteria) {
 
 #' Assess a Single GP Model's Performance
 #'
-#' Delegates to the already-real `calculate_model_diagnostics()`
-#' (`core-gp.R`) for training RMSE, and derives an R-squared from that
-#' RMSE against the training data's own variance.
+#' Training RMSE from `calculate_model_diagnostics()`
+#' (`core-gp.R`), and an R-squared derived from that
+#' RMSE against the training data's own variance (`mean_value` column).
 #'
 #' @param group_model Fitted GP model (as produced by
-#'   `fit_individual_gp_model()`: `gp_model`, `training_data`, `property`).
+#'  `fit_individual_gp_model()`: `gp_model`, `training_data`, `property`).
 #' @param criteria List, optionally with `max_training_rmse` (default `Inf`)
-#'   and `min_r_squared` (default 0).
+#'  and `min_r_squared` (default 0).
 #' @return List with `training_rmse`, `r_squared`, `model_quality`,
-#'   `performance_assessment`.
+#'  `performance_assessment`.
+#' @keywords internal
 assess_single_gp_performance <- function(group_model, criteria) {
   max_rmse <- criteria$max_training_rmse %||% Inf
   min_r2 <- criteria$min_r_squared %||% 0
@@ -863,6 +977,7 @@ assess_single_gp_performance <- function(group_model, criteria) {
 #'   result (as returned by [assess_single_gp_performance()]).
 #' @return List with `mean_r_squared`, `mean_rmse`, `overall_quality`,
 #'   `performance_summary`.
+#' @keywords internal
 calculate_overall_gp_performance <- function(individual_performance) {
   all_r2 <- c()
   all_rmse <- c()
@@ -888,19 +1003,19 @@ calculate_overall_gp_performance <- function(individual_performance) {
 
 #' Assess Depth-Trend Realism
 #'
-#' Reuses the already-real `assess_trend_monotonicity()` and
-#' `assess_realistic_values()` (`core-gp.R`) to judge whether a
-#' predicted depth trend is realistic, and counts constraint violations
-#' against `criteria$realistic_ranges` when supplied.
+#' Uses `assess_trend_monotonicity()` and `assess_realistic_values()` (`core-gp.R`) to judge whether a
+#' predicted depth trend is realistic, and counts values outside `criteria$realistic_ranges[[prop]]`
+#' when that entry exists (otherwise counts non-finite predictions).
 #'
 #' @param predictions GP predictions at `test_depths`.
 #' @param test_depths Depths predictions were made at.
 #' @param prop Property name (matched against `criteria$realistic_ranges`
-#'   and `assess_realistic_values()`'s built-in ranges).
+#'  and `assess_realistic_values()`'s built-in ranges).
 #' @param criteria List, optionally with `realistic_ranges` (named list of
-#'   `list(min=, max=)`).
+#'  `list(min=, max=)`).
 #' @return List with `realistic_trend`, `constraint_violations`,
-#'   `trend_quality`, `realism_assessment`.
+#'  `trend_quality`, `realism_assessment`.
+#' @keywords internal
 assess_trend_realism <- function(predictions, test_depths, prop, criteria) {
   monotonic <- assess_trend_monotonicity(predictions)
   values_realistic <- assess_realistic_values(predictions, prop)
@@ -932,6 +1047,7 @@ assess_trend_realism <- function(predictions, test_depths, prop, criteria) {
 #'   assessment (as returned by [assess_trend_realism()]).
 #' @return List with `total_violations`, `violation_types` (properties with
 #'   at least one non-realistic trend), `overall_compliance`.
+#' @keywords internal
 summarize_constraint_violations <- function(trend_predictions) {
   total_violations <- 0
   violation_types <- character(0)
@@ -971,6 +1087,7 @@ summarize_constraint_violations <- function(trend_predictions) {
 #'   `seq(0, 150, by = 10)`) and `smoothness_criteria` (default 0.1).
 #' @return List with `prediction_smoothness`, `uncertainty_reasonable`,
 #'   `prediction_quality`.
+#' @keywords internal
 validate_single_gp_predictions <- function(group_model, criteria) {
   test_depths <- criteria$test_depths %||% seq(0, 150, by = 10)
   smoothness_threshold <- criteria$smoothness_criteria %||% 0.1
@@ -997,6 +1114,13 @@ validate_single_gp_predictions <- function(group_model, criteria) {
 }
 
 # soil science functions
+#' Default property constraints
+#'
+#' Used by `diagnose_property_constraints()` when `criteria` is `NULL`.
+#'
+#' @return List with `property_ranges` (from `get_realistic_property_ranges()`) and `enhanced_checks`
+#'  (currently unused flags).
+#' @keywords internal
 get_default_property_constraints <- function() {
   # Builds constraints$property_ranges from get_realistic_property_ranges(), which returns the
   # list(propname = list(min=, max=), ...) shape this function's caller expects. Used by
@@ -1014,15 +1138,16 @@ get_default_property_constraints <- function() {
 
 #' Assess Cross-Property Constraints
 #'
-#' Checks the texture sum-to-100 constraint (when `sandtotal`/`claytotal`/
-#' `silttotal` are present) and any explicit `cross_property_rules` (in the
-#' same shape as [create_validation_config()]'s `relationship_rules` -
+#' Checks the texture sum-to-100 constraint (tolerance 5) when the columns `sandtotal`, `claytotal` and
+#' `silttotal` (no `_r` suffix) are all present, and any explicit `cross_property_rules` of type `"sum"` (in the
+#' shape of [create_validation_config()]'s `relationship_rules`:
 #' `list(properties=, type=, expected_sum=, tolerance=)`).
 #'
 #' @param simulation_data Simulation data.
 #' @param cross_property_rules List of relationship rules, or `NULL`.
 #' @return List with `texture_sum_violations`, `relationship_violations`,
-#'   `overall_compliance`.
+#'  `overall_compliance` (one minus violations per row, floored at 0).
+#' @keywords internal
 assess_cross_property_constraints <- function(simulation_data, cross_property_rules) {
   texture_cols <- intersect(c("sandtotal", "claytotal", "silttotal"), names(simulation_data))
   texture_sum_violations <- 0
@@ -1055,14 +1180,14 @@ assess_cross_property_constraints <- function(simulation_data, cross_property_ru
 
 #' Detect Distribution Anomalies
 #'
-#' Runs IQR-based outlier detection (reusing the already-real
-#' [detect_outliers()]) across `simulation_data`'s numeric property columns.
+#' Runs IQR-based outlier detection ([detect_outliers()]) across `simulation_data`'s numeric property
+#' columns (excluding `simulation_number`, `hzdept_r`, `hzdepb_r`).
 #'
 #' @param simulation_data Simulation data.
-#' @param distribution_checks Unused (no per-check configuration is
-#'   currently defined upstream - reserved for future per-property checks).
+#' @param distribution_checks Unused (reserved for per-property checks).
 #' @return List with `anomalies_detected` (count), `anomaly_types`,
-#'   `anomaly_severity`.
+#'  `anomaly_severity` ("none", "minor" below 5% of rows, "major").
+#' @keywords internal
 detect_distribution_anomalies <- function(simulation_data, distribution_checks) {
   numeric_cols <- names(simulation_data)[vapply(simulation_data, is.numeric, logical(1))]
   numeric_cols <- setdiff(numeric_cols, c("simulation_number", "hzdept_r", "hzdepb_r"))
@@ -1102,6 +1227,7 @@ detect_distribution_anomalies <- function(simulation_data, distribution_checks) 
 #' @return List with `surface_horizon_quality`, `subsurface_quality`,
 #'   `transition_quality` (each a fraction/score in `[0, 1]`, or `NA` when
 #'   not computable).
+#' @keywords internal
 validate_horizon_characteristics <- function(simulation_data, criteria) {
   ranges <- criteria$realistic_ranges %||% get_realistic_property_ranges()
   numeric_cols <- intersect(names(ranges), names(simulation_data))
@@ -1146,19 +1272,19 @@ validate_horizon_characteristics <- function(simulation_data, criteria) {
 
 #' Assess Pedological Relationships
 #'
-#' Checks a small set of cheap, well-established pedological relationship
-#' directions when the relevant properties are present: clay content
-#' positively associated with CEC, and organic matter negatively associated
-#' with depth.
+#' Checks the direction of two well-established relationships when the columns are present: clay content
+#' positively associated with CEC (`claytotal`, `cec7`) and organic matter negatively associated with depth
+#' (`om`, `hzdept_r`), plus the texture sum (`sandtotal`, `claytotal`, `silttotal`). Column names have no `_r`
+#' suffix (except `hzdept_r`), so SSURGO `_r`-named data yields `NA`.
 #'
 #' @param simulation_data Simulation data.
-#' @param criteria Unused (no per-relationship configuration currently
-#'   defined upstream).
+#' @param criteria Unused.
 #' @return List with `texture_relationship_quality` (fraction of rows with
-#'   sand+clay+silt within 5 of 100), `chemical_relationship_quality`
-#'   (rescaled clay-CEC correlation), `physical_relationship_quality`
-#'   (rescaled OM-depth correlation) - each `NA` when the needed properties
-#'   are absent.
+#'  sand+clay+silt within 5 of 100), `chemical_relationship_quality`
+#'  (rescaled clay-CEC correlation), `physical_relationship_quality`
+#'  (rescaled OM-depth correlation) - each `NA` when the needed properties
+#'  are absent.
+#' @keywords internal
 assess_pedological_relationships <- function(simulation_data, criteria) {
   safe_cor <- function(x, y) {
     ok <- is.finite(x) & is.finite(y)
@@ -1204,6 +1330,7 @@ assess_pedological_relationships <- function(simulation_data, criteria) {
 #' @return List with `depth_trend_realism` (mean rescaled correlation across
 #'   properties), `trend_violations` (count of properties with correlation
 #'   below 0.5), `overall_trend_quality`.
+#' @keywords internal
 validate_simulation_depth_trends <- function(simulation_data, original_data, criteria) {
   if (is.null(original_data) || !("hzdept_r" %in% names(simulation_data)) ||
       !("hzdept_r" %in% names(original_data))) {
@@ -1251,17 +1378,17 @@ validate_simulation_depth_trends <- function(simulation_data, original_data, cri
 
 #' Calculate Workflow Performance
 #'
-#' Derives real performance metrics from `components` (fraction of expected
-#' components that were successfully extracted, i.e. non-`NULL`) and
-#' `validation_results` (fraction of `*_validation` steps that neither were
-#' skipped nor failed).
+#' Performance metrics from `components` (fraction of the extracted components that are non-`NULL`) and
+#' `validation_results` (fraction of `*_validation` slots that neither were skipped nor failed; the empty
+#' scaffold slot `gp_model_validation` counts as covered).
 #'
 #' @param components Extracted workflow components (named list, possibly
-#'   with `NULL` entries for components that could not be extracted).
+#'  with `NULL` entries for components that could not be extracted).
 #' @param validation_results Accumulated validation results, with one
-#'   `<step>_validation` entry per pipeline step.
+#'  `<step>_validation` entry per pipeline step.
 #' @return List with `processing_efficiency`, `validation_coverage`,
-#'   `overall_performance`.
+#'  `overall_performance` ("good" when the mean is at least 0.7, "poor", or "unknown").
+#' @keywords internal
 calculate_workflow_performance <- function(components, validation_results) {
   n_components <- sum(!vapply(components, is.null, logical(1)))
   expected_components <- length(components)
@@ -1287,6 +1414,15 @@ calculate_workflow_performance <- function(components, validation_results) {
   )
 }
 
+#' Monte Carlo component score
+#'
+#' Mean of 1.0/0.5 (convergence flag true/other) and, when present, `coverage_assessment$overall_coverage / 100`
+#' and `distribution_fidelity$overall_fidelity`. The latter two keys are not produced by the current
+#' diagnostics, so the score is normally 1.0 or 0.5.
+#'
+#' @param mc_validation Result of `diagnose_simulation()`.
+#' @return Numeric score.
+#' @noRd
 calculate_monte_carlo_score <- function(mc_validation) {
   # Monte Carlo scoring safe operations
   scores <- c()
@@ -1308,6 +1444,15 @@ calculate_monte_carlo_score <- function(mc_validation) {
   return(mean(scores, na.rm = TRUE))
 }
 
+#' Correlation component score
+#'
+#' Mean of `1 - 10 * correlation_rmse` (floored at 0) from `preservation_assessment$overall_preservation` and
+#' `matrix_quality$overall_quality`, where present. Neither location is populated by the current
+#' diagnostics (the preservation result is stored at `$preservation`), so the score is `NA`.
+#'
+#' @param corr_validation Result of `diagnose_correlation_structures()`.
+#' @return Numeric score (`NA` when nothing is available).
+#' @noRd
 calculate_correlation_score <- function(corr_validation) {
   scores <- c()
 
@@ -1323,6 +1468,14 @@ calculate_correlation_score <- function(corr_validation) {
   return(mean(scores, na.rm = TRUE))
 }
 
+#' GP model component score
+#'
+#' Mean of `model_performance$overall_performance$mean_r_squared` and
+#' `depth_trend_realism$overall_realism_score` where present (the latter is not produced).
+#'
+#' @param gp_validation Result of `diagnose_gp_models()`.
+#' @return Numeric score (`NA` when nothing is available).
+#' @noRd
 calculate_gp_model_score <- function(gp_validation) {
   scores <- c()
 
@@ -1337,6 +1490,14 @@ calculate_gp_model_score <- function(gp_validation) {
   return(mean(scores, na.rm = TRUE))
 }
 
+#' Soil science component score
+#'
+#' Mean of `property_constraints$overall_compliance` and `pedological_relationships$overall_adherence` where
+#' present; neither key is produced by the current diagnostics, so the score is `NA`.
+#'
+#' @param soil_validation Result of `diagnose_soil_science_realism()`.
+#' @return Numeric score (`NA` when nothing is available).
+#' @noRd
 calculate_soil_science_score <- function(soil_validation) {
   scores <- c()
 
@@ -1352,6 +1513,12 @@ calculate_soil_science_score <- function(soil_validation) {
 }
 
 # reporting functions
+#' Assemble report content
+#'
+#' @param validation_results Result of [diagnose_workflow()].
+#' @param include_plots Whether to include `diagnostic_plots`.
+#' @return List with `executive_summary`, `detailed_results`, `plots`, `recommendations`, `metadata`.
+#' @keywords internal
 create_report_content <- function(validation_results, include_plots) {
   list(
     executive_summary = create_executive_summary(validation_results),
@@ -1371,6 +1538,7 @@ create_report_content <- function(validation_results, include_plots) {
 #'
 #' @param report_content Nested list report content.
 #' @return Character vector of markdown lines.
+#' @keywords internal
 render_report_as_markdown_lines <- function(report_content) {
   lines <- c("# Soil Simulation Validation Report", "")
   for (nm in names(report_content)) {
@@ -1393,6 +1561,7 @@ render_report_as_markdown_lines <- function(report_content) {
 #' @param x Value to render.
 #' @param indent Current indentation depth.
 #' @return Character vector of markdown lines.
+#' @keywords internal
 render_value_as_lines <- function(x, indent = 0) {
   prefix <- strrep("  ", indent)
 
@@ -1427,6 +1596,7 @@ render_value_as_lines <- function(x, indent = 0) {
 #'
 #' @param x Character vector.
 #' @return Character vector with `&`, `<`, `>` escaped.
+#' @keywords internal
 escape_html_text <- function(x) {
   x <- gsub("&", "&amp;", x, fixed = TRUE)
   x <- gsub("<", "&lt;", x, fixed = TRUE)
@@ -1445,6 +1615,7 @@ escape_html_text <- function(x) {
 #' @param report_content Report content from `create_report_content()`.
 #' @param output_file Output file path (`.html`).
 #' @return `TRUE` on success, `FALSE` on failure (logged as a warning).
+#' @keywords internal
 generate_html_report <- function(report_content, output_file) {
   tryCatch({
     md_lines <- render_report_as_markdown_lines(report_content)
@@ -1476,6 +1647,7 @@ generate_html_report <- function(report_content, output_file) {
 #' @param report_content Report content from `create_report_content()`.
 #' @param output_file Output file path (`.md`).
 #' @return `TRUE` on success, `FALSE` on failure (logged as a warning).
+#' @keywords internal
 generate_markdown_report <- function(report_content, output_file) {
   tryCatch({
     writeLines(render_report_as_markdown_lines(report_content), output_file)
@@ -1498,6 +1670,7 @@ generate_markdown_report <- function(report_content, output_file) {
 #' @param report_content Report content from `create_report_content()`.
 #' @param output_file Output file path (`.pdf`).
 #' @return `TRUE` on success, `FALSE` on failure (logged as a warning).
+#' @keywords internal
 generate_pdf_report <- function(report_content, output_file) {
   tryCatch({
     md_lines <- render_report_as_markdown_lines(report_content)
@@ -1536,7 +1709,11 @@ generate_pdf_report <- function(report_content, output_file) {
 
 #' Shared minimal ggplot theme for diagnostic plots
 #'
-#' A single minimal theme applied to every diagnostic plot in this file.
+#' A single minimal theme (`ggplot2::theme_minimal()` with a bold title, no minor grid and a bottom legend)
+#' applied to every diagnostic plot in this file. Needs `ggplot2` (Suggests).
+#'
+#' @return A ggplot2 theme object.
+#' @keywords internal
 theme_soil_diagnostics <- function() {
   ggplot2::theme_minimal(base_size = 11) +
     ggplot2::theme(
@@ -1547,11 +1724,13 @@ theme_soil_diagnostics <- function() {
 }
 
 #' Save a ggplot object to output_dir if one was provided
+#'
 #' @param plot_obj A ggplot object to save.
 #' @param filename File name (not path) to save the plot under.
 #' @param output_dir Directory to save into, or `NULL` to skip saving.
 #' @return The ggplot object itself (output_dir NULL or save failed) or the
-#'   saved file path (output_dir provided and save succeeded).
+#'  saved file path (output_dir provided and save succeeded).
+#' @keywords internal
 save_diagnostic_plot <- function(plot_obj, filename, output_dir) {
   if (is.null(output_dir)) {
     return(plot_obj)
@@ -1571,23 +1750,22 @@ save_diagnostic_plot <- function(plot_obj, filename, output_dir) {
 #'
 #' Builds plots from `components` (the upstream workflow outputs) and
 #' `validation_results` (this file's assessments). Each of the 5 categories is
-#' independently tryCatch-wrapped, so a missing or malformed component degrades that
-#' one category to an empty list rather than failing the whole call.
+#' independently `tryCatch`-wrapped, so a missing or malformed component (or a missing Suggests package)
+#' degrades that one category to an empty list rather than failing the whole call.
 #'
 #' @param components From extract_and_validate_components(): may contain
-#'   simulation_data, monte_carlo_results, final_data, gp_models,
-#'   correlation_matrices, training_data.
+#'  simulation_data, monte_carlo_results, final_data, gp_models,
+#'  correlation_matrices, training_data.
 #' @param validation_results The accumulating validation_results list built
-#'   by execute_validation_pipeline() (soil_science_validation,
-#'   overall_assessment, etc.).
-#' @param output_dir If non-NULL, each plot is additionally saved there
-#'   (nothing downstream currently consumes these plot objects otherwise -
-#'   generate_html_report()/generate_markdown_report()/generate_pdf_report()
-#'   are themselves still-unimplemented stubs).
+#'  by execute_validation_pipeline() (soil_science_validation,
+#'  overall_assessment, etc.).
+#' @param output_dir If non-NULL, each ggplot is additionally saved there as a PNG (the correlation
+#'  plot is always written to a PNG, in `output_dir` or `tempdir()`); if `NULL` the plot objects are returned.
 #' @return List with monte_carlo_plots, correlation_plots, gp_model_plots,
-#'   soil_science_plots, summary_plots (each a named list of plot objects or
-#'   file paths, empty if that category's data wasn't available), and
-#'   plot_generation_status.
+#'  soil_science_plots, summary_plots (each a named list of plot objects or
+#'  file paths, empty if that category's data wasn't available), and
+#'  plot_generation_status.
+#' @keywords internal
 generate_comprehensive_diagnostics <- function(components, validation_results, output_dir) {
 
   # ggplot2 is Suggests-only (not a hard package dependency): every plot
@@ -1787,6 +1965,14 @@ generate_comprehensive_diagnostics <- function(components, validation_results, o
   )
 }
 
+#' Workflow recommendations
+#'
+#' Adds "Consider improving overall workflow quality" when the overall score is below 0.8 and "Address critical
+#' issues identified in validation" when critical issues exist.
+#'
+#' @param validation_results Accumulated validation results.
+#' @return Character vector of recommendations (possibly empty).
+#' @keywords internal
 generate_workflow_recommendations <- function(validation_results) {
   recommendations <- character(0)
 
@@ -1804,6 +1990,10 @@ generate_workflow_recommendations <- function(validation_results) {
 }
 
 # utility functions
+#' Default component quality weights
+#'
+#' @return List `monte_carlo`, `correlation`, `gp_models`, `soil_science`, each 0.25 (a list, not a numeric vector).
+#' @keywords internal
 get_default_quality_weights <- function() {
   list(
     monte_carlo = 0.25,
@@ -1813,6 +2003,14 @@ get_default_quality_weights <- function() {
   )
 }
 
+#' Realistic property ranges
+#'
+#' Static table used by the range and horizon checks. Its names (`clay_total`, `sand_total`, `silt_total`, `ph`,
+#' `bulk_density`, `water_retention_third_bar`, `water_retention_15_bar`, `om`, `cec`, `rfv`) are not the SSURGO
+#' `_r` column names, so a check only matches data whose columns use these exact names.
+#'
+#' @return Named list of `list(min =, max =)`.
+#' @keywords internal
 get_realistic_property_ranges <- function() {
   list(
     clay_total = list(min = 0, max = 100),
@@ -1828,6 +2026,12 @@ get_realistic_property_ranges <- function() {
   )
 }
 
+#' Realistic depth gradients
+#'
+#' Static table passed in the default depth-trend criteria; no check currently consumes it.
+#'
+#' @return Named list of `list(max_gradient =)` for `clay_total`, `sand_total`, `ph`, `bulk_density`.
+#' @keywords internal
 get_realistic_gradients <- function() {
   list(
     clay_total = list(max_gradient = 5),
@@ -1837,6 +2041,11 @@ get_realistic_gradients <- function() {
   )
 }
 
+#' Executive summary block of the report
+#'
+#' @param validation_results Result of [diagnose_workflow()].
+#' @return List with `overall_score`, `workflow_status`, `key_findings` (fixed text) and `critical_issues`.
+#' @keywords internal
 create_executive_summary <- function(validation_results) {
   list(
     overall_score = validation_results$overall_assessment$quality_score,
@@ -1846,6 +2055,11 @@ create_executive_summary <- function(validation_results) {
   )
 }
 
+#' Detailed-results block of the report
+#'
+#' @param validation_results Result of [diagnose_workflow()].
+#' @return List with `component_scores` and fixed-text `validation_details` and `methodology`.
+#' @keywords internal
 create_detailed_results <- function(validation_results) {
   list(
     component_scores = validation_results$overall_assessment$component_scores,
@@ -1856,16 +2070,18 @@ create_detailed_results <- function(validation_results) {
 
 #' Perform GP Cross-Validation
 #'
-#' Runs real k-fold cross-validation (reusing the shared [k_fold_gp_cv()]
-#' helper from `core-gp.R`) for each property in `gp_models` against the
-#' matching column of `training_data`, aggregating mean CV RMSE and an
-#' R-squared derived from it.
+#' Runs k-fold cross-validation (with the shared `k_fold_gp_cv()` helper from `core-gp.R`) for each property
+#' of `gp_models` that is also a column of `training_data`, using depths rescaled to `[0, 1]` and a fixed
+#' exponential kernel; aggregates the mean CV RMSE and an R-squared derived from it. This re-fits models on
+#' `training_data` rather than validating the fitted `gp_models`, and fold assignment uses the random number
+#' generator (no seed is set).
 #'
 #' @param gp_models GP models from `fit_depth_gp_models()`.
 #' @param training_data Original training data with `hzdept_r` and one
-#'   column per property in `gp_models`.
+#'  column per property in `gp_models`.
 #' @param criteria List, optionally with `n_folds` (default 5).
 #' @return List with `cv_rmse`, `cv_r_squared`, `cv_quality`, `cv_method`.
+#' @keywords internal
 perform_gp_cross_validation <- function(gp_models, training_data, criteria) {
   n_folds <- criteria$n_folds %||% 5
   properties <- names(gp_models)[names(gp_models) != "model_summary"]

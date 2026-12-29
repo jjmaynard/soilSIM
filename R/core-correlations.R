@@ -6,7 +6,10 @@
 #'   optionally fall back to this reference data (via
 #'   `config$monte_carlo$correlation_fallback = "kssl_global"`) instead of a
 #'   plain identity matrix when there isn't enough SSURGO data to estimate
-#'   correlations empirically. The underlying matrices are stored internally
+#'   correlations empirically, and supply the per-genhz matrices that
+#'   `simulate_ssurgo_mapunit_draws()` uses for its per-cokey correlated draws.
+#'   `classify_genhz()` (exported) maps SSURGO horizon names to the genhz keys.
+#'   The underlying matrices are stored internally
 #'   as package sysdata (see `data-raw/build_kssl_reference_correlations.R`)
 #'   - not exported/documented as a public dataset, since they're
 #'   implementation detail of this fallback feature, not a general-purpose
@@ -23,12 +26,14 @@ NULL
 
 #' KSSL texture (sand/silt/clay) correlation matrices (internal accessor)
 #'
-#' Unused by `build_kssl_fallback_matrix()` in this version - `ilr1`/`ilr2`
-#' are sourced from `.kssl_property_matrices()`'s bundled columns instead,
-#' since that matrix has solid eigenvalues (0.08-0.22) across every genhz
-#' group, unlike this standalone 3x3 matrix (exactly singular for `E`/`Cr`/`R`,
-#' marginally positive-definite for the rest). Kept available for any future
-#' use.
+#' Not used by `build_kssl_fallback_matrix()`: `ilr1`/`ilr2` are sourced from
+#' `.kssl_property_matrices()`'s bundled columns instead, since that matrix has solid
+#' eigenvalues (0.08-0.22) across every genhz group, unlike this standalone 3x3 matrix
+#' (exactly singular for `E`/`Cr`/`R`, marginally positive-definite for the rest). It is
+#' used by `simulate_ssurgo_mapunit_draws()` (`adapter-ssurgo-simulate.R`), which hands
+#' it to `simulate_cokey_generalized()` (`core-simulation.R`) as its per-genhz texture
+#' correlation matrices (made positive definite there via
+#' `ensure_positive_definite_matrix()`).
 #' @return Named list, one 3x3 correlation matrix per genhz key (`O`,`A`,`E`,`B`,`C`,`Cr`,`R`).
 #' @keywords internal
 .kssl_texture_matrices <- function() {
@@ -56,7 +61,7 @@ NULL
 #'
 #' `caco3`/`ec`/`ecec`/`gypsum`/`sar` -> themselves: these 5 chemistry
 #' properties have **no** entry in
-#' `.kssl_property_matrices()` - the identity passthrough exists so
+#' `.kssl_property_matrices()` - the identity entries exist so
 #' `build_kssl_fallback_matrix()` recognizes them as "mapped" property names, but its own
 #' `mapped_kssl_names %in% rownames(kssl_source)` check (see that function's implementation)
 #' then finds no matching row in the actual KSSL matrix and silently excludes them - they get
@@ -121,7 +126,7 @@ classify_genhz <- function(hzname) {
 #' Starts from an identity matrix dimnamed by `properties`, then overlays the
 #' *entire* principal submatrix of the matched KSSL property matrix at the
 #' positions of whichever `properties` have a mapping in
-#' `.kssl_property_name_map()`. Properties without a mapping stay at their
+#' `.kssl_property_name_map`. Properties without a mapping stay at their
 #' identity values (1 on the diagonal, 0 cross-correlation with everything,
 #' including other mapped properties) - a deliberate, documented partial
 #' degrade rather than an all-or-nothing failure.
@@ -131,8 +136,8 @@ classify_genhz <- function(hzname) {
 #' matrix (KSSL block + identity block, zero cross-terms) with
 #' positive-definite blocks is itself positive-definite. It is still passed
 #' through [ensure_positive_definite_matrix()] defensively (cheap, and
-#' `configure_correlation_structure()` already does this again on the final
-#' matrix regardless).
+#' `configure_correlation_structure()` and `simulate_correlated_properties()`
+#' apply it again to the matrix they use regardless).
 #'
 #' @param properties Character vector of property names to build a matrix
 #'   for (in the order the returned matrix should be dimnamed).

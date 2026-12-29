@@ -35,8 +35,8 @@ fuse_general_kde(
 \code{fuse_adaptive()}) resolves to \link{FUSE_GENERAL_KDE_DEFAULT_GRID_RESOLUTION}, not
 \code{update_prior()}'s own standalone default of \code{0.01} - see that constant's docs for why.}
 
-\item{mukey_raster, mukey_draws}{Optional - opts into \code{prior_fusion_method = "raw_draws"} (see
-). \code{mukey_raster} must already be
+\item{mukey_raster, mukey_draws}{Optional - opts into \code{prior_fusion_method = "raw_draws"}
+(see \code{run_fusion()}'s "Fusion fidelity" section). \code{mukey_raster} must already be
 aligned to the same grid as \code{prior_value_rasters}/\code{lik_value_rasters} (nearest-neighbor
 resampled, since it's categorical - bilinear would fabricate nonsensical mukey codes).
 \code{mukey_draws} is a \code{lookup_mukey_draws()} result. When both are supplied, the PRIOR side's
@@ -45,17 +45,25 @@ once per unique mukey, not once per cell) instead of \code{sim_linear_cdf_batch(
 percentile-reconstructed approximation - a genuine fidelity improvement, not just a speed one,
 since the real draws carry information the 5-percentile summary lost. The LIKELIHOOD (SOLUS)
 side is unaffected either way, since it has no raw-draws equivalent (see that function's own
-docs). \code{NULL} (default) for either parameter preserves the original percentile-reconstruction
-behavior for the prior side exactly - bit-identical output to before this parameter existed.}
+docs). \code{NULL} (default) for either parameter uses the percentile-reconstruction route for the
+prior side.}
 
 \item{posterior_probs}{Numeric vector of probabilities (0-1) at which to report posterior
 percentiles, computed via \code{update_prior()}'s grid-based exact percentile machinery (see
 that function's docs). \code{NULL} (default) resolves to \link{FUSE_POSTERIOR_DEFAULT_PROBS} - unlike
-\code{update_prior()}'s own \code{NULL} default (which means "no percentiles, preserve the original
-plain-vector return"), this is an internal orchestration parameter with no external
+\code{update_prior()}'s own \code{NULL} default (which means "no percentiles, return a plain
+sample vector"), this is an internal orchestration parameter with no external
 plain-vector consumers, so its \code{NULL} means "use the standard rich default" instead. Also used
-to compute \code{mu}/\code{sigma} (via the exact grid-based mean/var, not \code{mean()}/\code{var()} on a resampled
-vector - a strictly more accurate replacement for the previous computation, at no extra cost).}
+to compute \code{mu}/\code{sigma} (from the exact grid-based mean/var, not \code{mean()}/\code{var()} on a
+resampled vector).}
+}
+\value{
+\code{list(posterior = , route_detail = NULL, n_fallback_cells = 0)}. \code{posterior} holds the
+requested family's parameter rasters (\code{mu}/\code{sigma}; \code{alpha}/\code{beta} on the bounds-scaled
+\verb{[0, 1]} space; \code{shape}/\code{rate}), moment-matched from the grid-exact posterior mean/variance,
+plus \code{percentiles} (named list of \code{SpatRaster}s, \code{"P<pct>"} per \code{posterior_probs} entry).
+Cells that fail (too many NA percentile values, or an \code{update_prior()} error) are \code{NA}
+rather than aborting the raster.
 }
 \description{
 Fully general fusion path for \code{fuse_adaptive()}: per cell, draw samples

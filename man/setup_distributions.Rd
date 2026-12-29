@@ -23,9 +23,13 @@ log level so \code{INFO}-level progress messages print for the duration
 of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-distribution configuration
+\code{list(distributions, summary_stats, validation_results, configuration)}
 }
 \description{
-Setup Distributions
+Validates each horizon/property fit (\code{validate_distribution_parameters()}), wraps valid
+ones with \code{create_distribution_config()}, and substitutes a \code{create_fallback_distribution()}
+entry for invalid ones, then summarizes counts by family. The result is reported as
+\verb{$distribution_setup} of \code{simulate_monte_carlo()}; the draws themselves are generated
+from \code{simulation_params}, not from this object.
 }
 \keyword{internal}

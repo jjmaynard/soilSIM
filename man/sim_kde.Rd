@@ -8,8 +8,15 @@ resamples from their kernel density estimate}
 sim_kde(probs, values, n, sample_size = 10000)
 }
 \arguments{
+\item{probs, values}{Matching sorted percentile probabilities (0-1) and values.}
+
+\item{n}{Number of draws.}
+
 \item{sample_size}{Number of truncated-normal draws used to build the KDE
 (higher = smoother density estimate, at more compute cost).}
+}
+\value{
+Numeric vector of \code{n} draws. Requires the \code{truncnorm} package.
 }
 \description{
 KDE sampler: seeds truncated-normal draws around each percentile, then

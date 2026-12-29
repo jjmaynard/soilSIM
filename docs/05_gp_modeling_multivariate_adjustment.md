@@ -2,38 +2,73 @@
 
 ## Overview
 
-This functional area covers two tightly coupled files. `core-gp.R` prepares NRCS/SSURGO
-component-horizon data and fits Gaussian Process (GP) models of how each soil property trends
-with depth, stratified by soil group (series, taxonomic class, particle-size class, etc., with
-hierarchical fallback to coarser groupings when a stratum is too sparse). `core-gp.R`
-takes the output of Monte Carlo simulation (see the Monte Carlo simulation engine module) across an
-entire dataset and integrates it with these fitted GP depth trends, adding realistic vertical
-(depth-to-depth) correlation on top of the GP mean trend while preserving the *within-depth*
-correlation structure between properties (e.g. clay vs. bulk density vs. pH). The result is a
-GP-depth-adjusted, correlation-preserving set of property realizations per component (cokey),
-ready for downstream statistical summarization and validation.
+This functional area lives in one file, `R/core-gp.R` (two help-topic anchors, `gp_modeling` and
+`multivariate_adjustment`). The first half prepares NRCS/SSURGO component-horizon data and fits
+Gaussian Process (GP) models of how each soil property trends with depth, stratified by soil group
+(series, taxonomic class, particle-size class, etc., with hierarchical fallback to coarser groupings
+when a stratum is too sparse). The second half takes Monte Carlo simulation output (see the Monte
+Carlo simulation engine module), fits or looks up GP depth trends per component (cokey), and adds
+realistic vertical (depth-to-depth) correlation on top of the GP mean trend while preserving the
+*within-depth* correlation structure between properties (e.g. clay vs. bulk density vs. pH). The
+result is a GP-depth-adjusted, correlation-preserving set of property realizations per cokey, ready
+for downstream statistical summarization and validation.
+
+In the SSURGO simulation pipeline the entry point is the per-cokey local GP step
+(`apply_local_gp_adjustments()`, called through `maybe_adjust_soil_data_depth_trend()` in
+`adapter-ssurgo-simulate.R`). The regional NRCS GP models (`fit_depth_gp_models()`) and the
+whole-dataset integrator (`apply_depth_gp_to_simulation()`) are user-driven and have no caller
+elsewhere in the package.
 
 Two vertical-correlation methods are available, selected via
-`config$monte_carlo$vertical_correlation_method`:
+`config$monte_carlo$vertical_correlation_method` (read by `apply_gp_depth_trends()`; the config must
+be nested as `list(monte_carlo = list(...))`, and a missing config or key means `"joint_copula"`):
 
-- **`"joint_copula"`** (the default) - draws
-  depth correlation and property correlation *simultaneously* from a single Kronecker-separable
-  joint distribution (`sample_joint_depth_property_copula()`, `apply_copula_to_marginals()`,
+- **`"joint_copula"`** (the default) - draws depth correlation and property correlation
+  *simultaneously* from a single Kronecker-separable joint distribution
+  (`sample_joint_depth_property_copula()`, `apply_copula_to_marginals()`,
   `preserve_correlation_structure_joint()`), so both are satisfied by construction. The depth
   kernel's length-scale is reused from the already-fitted GP model
   (`extract_depth_length_scale()`, `build_depth_correlation_kernel()`), and can optionally be
   gated against genuine horizon discontinuities via OSD-derived boundary distinctness
   (`config$monte_carlo$vertical_correlation_gating = TRUE`, off by default pending calibration -
-  see `attach_osd_boundary_distinctness()` in the Data Acquisition & Processing module).
-- **`"gp_quantile_retrofit"`** (an explicit opt-out) - nudges each realization at each depth toward the GP-predicted trend using a single
-  reference-quantile ("rank-preserving") transform fixed at the surface depth. Real-AOI validation
-  found this induces spurious near-perfect (`>0.99`) correlation across the entire depth profile
-  regardless of physical distance, independent of the GP model's own fitted smoothness - the
-  motivation for the `"joint_copula"` replacement.
+  see `attach_osd_boundary_distinctness()` in the profile/component simulation module).
+- **`"gp_quantile_retrofit"`** (an explicit opt-out; any value other than exactly `"joint_copula"`
+  selects it inside `apply_gp_depth_trends()`) - scales each realization at each depth by the GP
+  mean ratio to the previous depth and rank-remaps the result onto that depth's own distribution
+  (`preserve_correlation_structure()`), so every realization keeps its surface rank at every depth.
+  Real-AOI validation found this induces spurious near-perfect (`>0.99`) correlation across the
+  entire depth profile regardless of physical distance, independent of the GP model's own fitted
+  smoothness - the motivation for the `"joint_copula"` default.
+
+Organic (O) horizons: nothing in this file is organic-specific. The organic-horizon simulation
+redesign keeps O horizons in the simulated data at their true depths, so the local depth-trend
+adjustment treats their `hzdept_r` values like any other depths. Training-data preparation still
+removes unsuitable horizons with `is_unsuitable(processed_data, strict_mode = TRUE)`
+(its `exclude_organic` argument keeps its default `FALSE`).
+
+### Exported vs. internal
+
+Exported (13): `prepare_nrcs_training_data()`, `select_optimal_grouping()`, `fit_depth_gp_models()`,
+`fit_individual_gp_model()`, `predict_gp_depth_trends()`, `validate_gp_models()`,
+`adjust_simulation_depthwise()`, `validate_joint_correlation_structure()`,
+`extract_depth_length_scale()`, `apply_gp_depth_trends()`, `apply_nrcs_trend_adjustments()`,
+`apply_local_gp_adjustments()`, `convert_to_property_matrices()`.
+
+Everything else in `core-gp.R` is internal (reach it with `soilSIM:::`): notably
+`apply_depth_gp_to_simulation()`, `match_soils_to_gp_models()`, `simulate_soil_properties()`,
+`preserve_correlation_structure()`, `preserve_correlation_structure_joint()`,
+`sample_joint_depth_property_copula()`, `apply_copula_to_marginals()`,
+`build_depth_correlation_kernel()`, `fit_local_gp_models()`, `optimize_gp_hyperparameters()`,
+`export_gp_models()`, `load_gp_models()`.
+
+The S3 class of the fitted model set is defined in `R/classes.R`: `fit_depth_gp_models()` returns an
+object of class `soilSIM_gp_models` (constructor `new_soilSIM_gp_models()`), with `print()`,
+`predict()` (`predict(models, new_depths, property, group = NULL)`, a wrapper over
+`predict_gp_depth_trends()`) and `plot()` methods.
 
 ## Core Functions
 
-### core-gp.R
+### Training-data preparation
 
 #### `prepare_nrcs_training_data()`
 
@@ -45,7 +80,8 @@ prepare_nrcs_training_data(
   min_observations_per_group = 15,
   target_min_groups = 3,
   max_depth = 250,
-  validation_config = NULL
+  validation_config = NULL,
+  verbose = getOption("ssurgo.verbose", FALSE)
 )
 ```
 
@@ -62,60 +98,76 @@ ready for `fit_depth_gp_models()`.
   a group must have to be considered adequate.
 - `target_min_groups` - minimum number of adequate groups the auto-selector wants to find before
   accepting a strategy.
-- `max_depth` - horizons with `hzdepb_r` beyond this (cm) are dropped.
-- `validation_config` - quality-threshold config; defaults to `default_config("validation")`.
-  **Returns**: A data frame with standardized property columns (`clay_pct`, `sand_pct`, `silt_pct`,
-  `pH`, `organic_matter`, `bulk_density`, `cec`, `awc`), a `soil_group` column, `depth_midpoint`, and
-  only rows belonging to groups meeting `min_observations_per_group`.
-  **Algorithm**: Runs `validate_data_quality()`, standardizes property names via
-  `standardize_property_names()`, computes `unsuitable_horizon` with `is_unsuitable(processed_data, strict_mode = TRUE)`
-  and filters those horizons out (the `unsuitable_horizon` flag is precomputed rather than
-  computed inside a `mutate()` call - see the inline code comment), auto-selects a grouping
-  strategy if requested, reconciles
-  `hzdept_r`/`hzdepb_r` from whichever depth columns are populated, coalesces synonym columns into the
-  eight standard property names via `safe_coalesce()`, assigns `soil_group` via `create_soil_groups()`,
-  drops inadequate groups, and logs a processing summary.
+- `max_depth` - default `DEFAULT_MAX_DEPTH_CM` (250); horizons with `hzdepb_r` beyond this (cm) are
+  dropped.
+- `validation_config` - quality-threshold config passed to `validate_data_quality()`; defaults to
+  `default_config("validation")`.
+- `verbose` - temporarily raises the log level to INFO for the call.
+
+**Returns**: A data frame (arranged by `cokey`, `hzdept_r`) with the input columns plus standardized
+property columns (`clay_pct`, `sand_pct`, `silt_pct`, `pH`, `organic_matter`, `bulk_density`, `cec`,
+`awc`), `unsuitable_horizon`, `depth_midpoint`, and `soil_group`; only rows belonging to groups with
+at least `min_observations_per_group` rows remain.
+**Algorithm**: Runs `validate_data_quality()` (a failed check only logs a warning), standardizes
+property names via `standardize_property_names(target_standard = "ssurgo")`, computes the
+`unsuitable_horizon` flag with `is_unsuitable(processed_data, strict_mode = TRUE)` (precomputed
+because the function needs the data frame as a named argument) and filters those horizons out,
+auto-selects a grouping strategy if requested, reconciles `hzdept_r`/`hzdepb_r` (a missing
+`hzdept_r` comes from `_l`/`_h` midpoints, a missing `hzdepb_r` is `hzdept_r + 10`; rows with
+`hzdept_r >= 0` and `hzdepb_r <= max_depth` remain), coalesces synonym columns into the eight
+standard property names via `safe_coalesce()` (e.g. `claytotal_r`/`clay_r`/`clay` -> `clay_pct`,
+`ph1to1h2o_r`/`pH_r`/`pH`/`ph_r` -> `pH`, `om_r` -> `organic_matter`, `dbovendry_r`/`dbthirdbar_r`
+-> `bulk_density`, `cec7_r` -> `cec`), assigns `soil_group` via `create_soil_groups()`, drops
+unknown/NA groups and groups below `min_observations_per_group`, and logs a processing summary
+(`generate_gp_processing_summary()`).
 
 #### `select_optimal_grouping()`
 
 ```r
-select_optimal_grouping(data, min_profiles, min_obs, target_groups)
+select_optimal_grouping(data, min_profiles, min_obs, target_groups,
+                        verbose = getOption("ssurgo.verbose", FALSE))
 ```
 
 **Purpose**: Pick the finest available soil-grouping strategy (series before taxonomic class before
 particle size, etc.) that yields at least `target_groups` adequate groups.
 **Parameters**: `data` - input NRCS data; `min_profiles`/`min_obs` - per-group thresholds;
 `target_groups` - minimum adequate-group count sought.
-**Returns**: The selected strategy name (character), or the best-available strategy if none meets
-the target.
-**Algorithm**: Iterates the hierarchy `soil_series -> taxonomic_class -> particle_size -> soil_grtgroup -> soil_suborder -> soil_order -> none`, skipping strategies whose required column is
-absent, builds a test grouping via `create_test_grouping()`, computes per-group profile/observation/
-depth-range statistics, and returns the first strategy meeting `n_adequate_groups >= target_groups`;
-falls back to whichever strategy produced the most adequate groups.
+**Returns**: The selected strategy name (character), or the strategy with the most adequate groups
+(with a warning) if none meets the target.
+**Algorithm**: Iterates the hierarchy `soil_series (compname) -> taxonomic_class (taxclname) ->
+particle_size (taxpartsize) -> soil_grtgroup (taxgrtgroup) -> soil_suborder (taxsuborder) ->
+soil_order (taxorder) -> none`, skipping strategies whose required column is absent, builds a test
+grouping via `create_test_grouping()`, computes per-group profile/observation/depth-range statistics
+(a group is adequate with `>= min_profiles` cokeys, `>= min_obs` rows and `>= 20` cm of `hzdept_r`
+range), and returns the first strategy meeting `n_adequate_groups >= target_groups`.
 
-#### `validate_training_groups()`
+#### `validate_training_groups()` (internal)
 
 ```r
 validate_training_groups(
   processed_data,
   properties = c("clay_pct", "sand_pct", "pH", "organic_matter"),
   min_profiles = 3,
-  min_observations = 15
+  min_observations = 15,
+  verbose = getOption("ssurgo.verbose", FALSE)
 )
 ```
 
 **Purpose**: Assess whether the grouped training data is adequate for reliable GP model fitting.
 **Parameters**: `processed_data` - output of `prepare_nrcs_training_data()`; `properties` - which
 columns to check coverage for; `min_profiles`/`min_observations` - per-group adequacy thresholds.
-**Returns**: A list with `overall_adequacy` (logical), `group_validation` (per-group adequacy data
-frame), `property_coverage` (per-property, per-group coverage data frames), and `recommendations`
-(character vector of warnings, e.g. "Insufficient adequate groups" or low-coverage notices).
+**Returns**: A list with `overall_adequacy` (logical; `FALSE` when fewer than two groups are
+adequate), `group_validation` (per-group adequacy data frame), `property_coverage` (per-property,
+per-group coverage data frames), and `recommendations` (character vector of warnings, e.g.
+"Insufficient adequate groups" or low-coverage notices).
 **Algorithm**: Summarizes `n_profiles`, `n_observations`, and `depth_range` per `soil_group`, flags
 groups meeting all three adequacy criteria, and for each requested property computes per-group
 non-NA coverage rate among adequate groups, emitting a recommendation when overall coverage falls
 below 30%.
 
-#### `fit_depth_gp_models()` - Master Function
+### GP model fitting
+
+#### `fit_depth_gp_models()` - Master Fitting Function
 
 ```r
 fit_depth_gp_models(
@@ -123,71 +175,148 @@ fit_depth_gp_models(
   properties = c("clay_pct", "sand_pct", "pH", "organic_matter"),
   min_profiles_per_group = 3,
   min_observations_per_group = 15,
-  optimize_hyperparameters = TRUE
+  optimize_hyperparameters = TRUE,
+  verbose = getOption("ssurgo.verbose", FALSE)
 )
 ```
 
 **Purpose**: Build one GP depth-trend model per (property, soil-group) combination, with automatic
 hierarchical fallback for undersized groups.
 **Parameters**: `processed_nrcs_data` - output of `prepare_nrcs_training_data()`; `properties` -
-properties to model; `min_profiles_per_group`/`min_observations_per_group` - adequacy thresholds
-used by the fallback grouping; `optimize_hyperparameters` - whether to run cross-validated
-correlation-family selection (`optimize_gp_hyperparameters()`) or fit a single default GP.
-**Returns**: A named list keyed by property, each element `list(type = "stratified_grouped", models = <list of per-group model objects>, grouping_summary, model_diagnostics, property, n_groups, total_training_points)`, plus a `model_summary` element from `create_model_summary()`.
+properties to model (a property missing from the data is skipped with a warning);
+`min_profiles_per_group`/`min_observations_per_group` - adequacy thresholds used by the fallback
+grouping; `optimize_hyperparameters` - whether to run cross-validated correlation-family selection
+(`optimize_gp_hyperparameters()`) or fit a single default GP.
+**Returns**: An object of class `soilSIM_gp_models` (a named list keyed by property), each element
+`list(type = "stratified_grouped", models = <list of per-group model objects>, grouping_summary,
+model_diagnostics, property, n_groups, total_training_points)`, plus a `model_summary` element from
+`create_model_summary()` (`properties_modeled`, `total_models`, `timestamp`, `training_data_summary`).
 **Algorithm**: For each property, calls `apply_hierarchical_grouping()` to assign every row a
-`final_group` (falling back through particle size -> great group -> suborder -> order ->
-`fallback_general`/`general_pool` when the original `soil_group` is too small), summarizes each
-final group, and calls `fit_individual_gp_model()` per group inside a `tryCatch` (failures are
-logged via `handle_workflow_error()` and skipped rather than aborting the whole property).
+`final_group`: a group that is inadequate for that property is relabeled through the row's own
+taxonomy (`fallback_particle_<taxpartsize>` -> `fallback_grtgroup_<taxgrtgroup>` ->
+`fallback_suborder_<taxsuborder>` -> `fallback_order_<taxorder>`), rows with no usable taxonomy get
+`fallback_general`, and any final group that is still too small (including `fallback_general`) is
+merged into `general_pool`. It then summarizes each final group and calls
+`fit_individual_gp_model()` per group inside a `tryCatch` (failures are logged via
+`handle_workflow_error()` and skipped rather than aborting the whole property).
 
 #### `fit_individual_gp_model()`
 
 ```r
-fit_individual_gp_model(data, property, optimize_hyperparameters = TRUE)
+fit_individual_gp_model(data, property, optimize_hyperparameters = TRUE,
+                        gp_control = c(20, 10, 2),
+                        verbose = getOption("ssurgo.verbose", FALSE))
 ```
 
 **Purpose**: Fit a single 1-D GP regression of a property against depth for one soil group.
 **Parameters**: `data` - rows for one group; `property` - column name to model;
 `optimize_hyperparameters` - use `optimize_gp_hyperparameters()` (CV-selected correlation family) if
-`TRUE`, else a plain `GPfit::GP_fit()`.
+`TRUE`, else a plain `GPfit::GP_fit()`; `gp_control` - the `control` argument of `GPfit::GP_fit()`
+(population and iteration counts of its genetic-algorithm hyperparameter search). The default
+`c(20, 10, 2)` is far below GPfit's own default `c(200*d, 80*d, 2*d)`; for this 1-D, few-point fit it
+converges to the same optimum (roughly 5x faster per call).
 **Returns**: `NULL` if fitting is not possible (fewer than 3 aggregated depth points, no variance in
-values, or no depth range), otherwise `list(model = list(gp_model, depth_scaling = list(min, max, range), training_data, n_training_points, property), diagnostics)`.
+values, or no depth range, or an error), otherwise `list(model = list(gp_model, depth_scaling =
+list(min, max, range), training_data, n_training_points, property), diagnostics)`.
 **Algorithm**: Aggregates to one mean value per `cokey`/depth then per depth (`mean_value`,
 `n_profiles`, `sd_value`), filters degenerate rows, min-max scales depths to `[0,1]` (`depth_scaling`
 is stored so predictions can rescale new depths later), fits the GP via `GPfit::GP_fit()`
-(optionally via the CV wrapper), and computes diagnostics with `calculate_model_diagnostics()`.
+(optionally via the CV wrapper), and computes diagnostics with `calculate_model_diagnostics()`
+(`property`, `n_training_points`, `depth_range`, `value_range`, `training_rmse`, `log_likelihood`).
+
+#### `predict_gp_depth_trends()`
+
+```r
+predict_gp_depth_trends(gp_model_info, new_depths,
+                        verbose = getOption("ssurgo.verbose", FALSE))
+```
+
+**Purpose**: Predict a fitted GP model's property values at arbitrary new depths.
+**Parameters**: `gp_model_info` - a leaf model (the `model` element produced by
+`fit_individual_gp_model()`, or one entry of `fit_depth_gp_models()$<property>$models`; contains
+`gp_model` and `depth_scaling`); `new_depths` - numeric vector of depths to predict at.
+**Returns**: Numeric vector of fitted means (`Y_hat`, no uncertainty), same length as `new_depths`;
+`NA`-filled if the model info is invalid or prediction errors.
+**Algorithm**: Rescales `new_depths` into the `[0,1]` range the model was trained on using the
+stored `depth_scaling$min`/`range`, clamps to `[0,1]` (depths outside the training range therefore
+extrapolate flat), and calls `GPfit::predict.GP()`.
+
+#### `validate_gp_models()`
+
+```r
+validate_gp_models(gp_models, nrcs_data, validation_depths = seq(0, 200, by = 10),
+                   verbose = getOption("ssurgo.verbose", FALSE))
+```
+
+**Purpose**: Diagnostic pass over an entire fitted GP model set, checking predictability, trend
+monotonicity, and realistic value ranges.
+**Parameters**: `gp_models` - output of `fit_depth_gp_models()`; `nrcs_data` - original
+training data (currently unused); `validation_depths` - depths at which to test predictions.
+**Returns**: A list with `model_validation` (per-property, per-group `depths`, `predictions`,
+`model_valid`, `prediction_range`, `trend_monotonicity`, `realistic_values`), `prediction_validation`
+(reserved, empty), `overall_assessment` (`total_models`, `valid_models`, `success_rate`,
+`validation_passed` = success rate >= 0.8), and `recommendations`.
+**Algorithm**: For every property/group model, predicts at `validation_depths` via
+`predict_gp_depth_trends()`, then checks `assess_trend_monotonicity()` (>=70% of depth-to-depth
+diffs share the same sign) and `assess_realistic_values()` (predictions inside a property-specific
+range table: clay/sand/silt `[0,100]`, pH `[2.5,11]`, organic matter `[0,50]`, bulk density
+`[0.3,3.0]`, CEC `[0,200]`, AWC `[0,0.5]`; other properties must be in `[0,1000)`), logging
+recommendations when models fail or produce unrealistic values.
+
+#### `optimize_gp_hyperparameters()` and `k_fold_gp_cv()` (internal)
+
+```r
+optimize_gp_hyperparameters(X, Y, n_folds = 5, gp_control = c(20, 10, 2))
+k_fold_gp_cv(X, Y, n_folds, corr_candidates, gp_control = c(20, 10, 2))
+```
+
+**Purpose**: Choose the GP correlation family by k-fold cross-validation and refit on all data.
+**Algorithm**: `optimize_gp_hyperparameters()` compares three `GPfit` correlation specs -
+exponential with power 1.95, Matern nu = 3/2 and Matern nu = 5/2 - through `k_fold_gp_cv()` (random
+folds drawn with `sample()` from the global RNG; held-out RMSE per fold), picks the lowest mean RMSE,
+and refits on the full data (default correlation if that refit errors). Cross-validation runs only
+when `n >= 2 * n_folds`; otherwise a single default-correlation model is fitted. The result carries a
+`cv_results` attribute (`folds`, `corr_candidates`, `best_candidate`, `mean_rmse_by_candidate`;
+`best_candidate` is `NA` when CV was skipped). With five folds this is about 16 `GP_fit()` calls per
+fit. `k_fold_gp_cv()` is shared with `perform_gp_cross_validation()` in `diagnostics-checks.R`.
+
+### Matrix-form adjustment and correlation diagnostics
 
 #### `adjust_simulation_depthwise()`
 
 ```r
-adjust_simulation_depthwise(simulated_list, gp_models, depths, primary_property = NULL)
+adjust_simulation_depthwise(simulated_list, gp_models, depths, primary_property = NULL,
+                            verbose = getOption("ssurgo.verbose", FALSE))
 ```
 
-**Purpose**: A multivariate correlation-preserving adjustment routine operating directly on
+**Purpose**: A correlation-preserving adjustment operating directly on `[depth x simulation]`
 matrices rather than long-format simulation data frames.
 **Parameters**: `simulated_list` - named list of `[depths x simulations]` matrices, one per
-property; `gp_models` - named list of fitted GP models (or nested `list(gp_model = ...)` structures)
-per property; `depths` - depth vector matching matrix rows; `primary_property` - reference property
-whose surface-depth quantile ordering is applied to every other property (defaults to the first
-property in `simulated_list`).
+property; `gp_models` - named list of fitted GP models per property (leaf models with `gp_model` /
+`depth_scaling`, or raw `GPfit` objects that are predicted on the unscaled `depths`); `depths` -
+depth vector matching matrix rows (at least two); `primary_property` - reference property whose
+surface-depth values define the reference quantiles (defaults to the first property).
 **Returns**: A named list of adjusted matrices, same shape as `simulated_list`.
 **Algorithm**: Validates that all matrices share dimensions and that every property has a
 corresponding GP model, predicts GP means at each depth (via `predict_gp_depth_trends()` for nested
-models or `GPfit::predict.GP()` directly, falling back to `rowMeans()` on prediction failure),
-computes an ECDF of the primary property's surface-depth values to fix a per-simulation reference
-quantile, then depth-by-depth (from depth 2 onward) computes a GP ratio between consecutive depth
-means, nudges each simulation toward `previous_value * gp_ratio` at the *same reference quantile* in
-the current property's own distribution, and re-maps the nudged values back onto the current
-property's original ECDF to keep its marginal distribution shape intact. Logs a post-hoc check of
-maximum correlation-matrix difference (original vs. adjusted) at the first five depths, warning if
-it exceeds 0.1. This is the array-based sibling of `core-gp.R`'s
-`preserve_correlation_structure()`, which operates on the same algorithm but is invoked from the
-long-format integration pipeline.
+models or `GPfit::predict.GP()` directly, falling back to `rowMeans()` on prediction failure), then
+depth-by-depth (from depth 2 onward) computes the GP ratio between consecutive depth means (`1` if
+either mean is `NA` or the previous mean is 0; not clamped here), forms the target
+`prev_adjusted * gp_ratio`, and rank-remaps it onto the current depth's own original values
+(`quantile(curr_values, probs = ecdf(adjusted)(adjusted))`; a depth with zero variance keeps its
+original values). The reference-quantile term built from `primary_property`'s surface values cancels
+algebraically in the arithmetic, so `primary_property` has no numeric effect; the net effect is that
+each realization keeps its surface rank at every depth, which carries the surface cross-property
+correlation through. Logs a check of the maximum correlation-matrix difference (original vs.
+adjusted) at the first five depths, warning if it exceeds 0.1. This is the matrix-based sibling of
+`preserve_correlation_structure()`, which follows the same rank-carry-over idea inside the
+long-format pipeline (with a `[0.1, 10]` ratio clamp).
 
-#### `validate_correlation_preservation()`
+#### `validate_correlation_preservation()` (internal)
 
 ```r
-validate_correlation_preservation(original_list, adjusted_list, depths)
+validate_correlation_preservation(original_list, adjusted_list, depths,
+                                  verbose = getOption("ssurgo.verbose", FALSE))
 ```
 
 **Purpose**: Quantify how much the depth-wise correlation matrix between properties changed between
@@ -206,15 +335,16 @@ wrapped in per-depth `tryCatch` so one bad depth does not abort the whole valida
 validate_joint_correlation_structure(
   simulated_list,
   target_property_corr = NULL,
-  target_depth_corr = NULL
+  target_depth_corr = NULL,
+  verbose = getOption("ssurgo.verbose", FALSE)
 )
 ```
 
 **Purpose**: A diagnostic helper for the joint depth x property correlation structure. Unlike
 `validate_correlation_preservation()`, which only checks cross-property correlation and only at
-the first five depths, this checks BOTH halves of the joint structure - cross-property correlation
-at *every* depth, and depth-lag (across-depth, within-property) correlation for *every*
-property - against optional known target matrices.
+the first five depths (via `adjust_simulation_depthwise()`), this checks BOTH halves of the joint
+structure - cross-property correlation at *every* depth, and depth-lag (across-depth,
+within-property) correlation for *every* property - against optional known target matrices.
 **Parameters**: `simulated_list` - named list of `[depths x simulations]` matrices; `target_property_corr`
 - optional `k x k` target property-correlation matrix; `target_depth_corr` - optional
 `n_depths x n_depths` target depth-correlation matrix.
@@ -225,7 +355,9 @@ property), `depth_correlation_max_diff` (per property), and `overall_property_ma
 supplied.
 **Algorithm**: Loops over every depth computing `cor()` across properties, and over every property
 computing `cor()` across depths (via `cor(t(matrix))`), comparing each against the corresponding
-target when supplied.
+target when supplied (maximum absolute difference).
+
+### Depth-correlation kernel (joint copula)
 
 #### `extract_depth_length_scale()`
 
@@ -241,15 +373,15 @@ than introducing a new estimation step.
 only needed when `gp_model_list` is a raw `GP` object without its own; `target_corr` - the
 correlation value defining "range" (default `exp(-1) ~= 0.368`).
 **Returns**: A single numeric length-scale in real depth units (or scaled `[0,1]` units if no
-`depth_scaling` is available), or `NA_real_` on a `NULL`/malformed model (mirroring
-`fit_local_gp_model_single()`'s own `NULL`-on-failure contract).
+`depth_scaling` is available), or `NA_real_` on a `NULL`/malformed model or a failed root search
+(mirroring `fit_local_gp_model_single()`'s own `NULL`-on-failure contract).
 **Algorithm**: Evaluates the fitted model's own correlation function numerically via
-`GPfit::corr_matrix()` (GPfit's own exported correlation-evaluation function) and solves via
-`stats::uniroot()` for the scaled-`[0,1]`-units distance at which it crosses `target_corr`, then
+`GPfit::corr_matrix()` and solves via `stats::uniroot()` for the scaled-`[0,1]`-units distance at
+which it crosses `target_corr` (bracketing by doubling the upper bound up to ten times), then
 rescales by `depth_scaling$range`. Works generically across GPfit's correlation families
 (exponential, Matern) without hand-deriving a closed-form inverse per family.
 
-#### `build_depth_correlation_kernel()`
+#### `build_depth_correlation_kernel()` (internal)
 
 ```r
 build_depth_correlation_kernel(
@@ -268,23 +400,424 @@ joint-copula method, from real Euclidean depth *distances* (handles uneven horiz
 optional discontinuity gating against genuine horizon boundaries.
 **Parameters**: `depths` - numeric depth values (need not be sorted); `length_scale` - a positive
 length-scale (typically from `extract_depth_length_scale()`) - non-finite/non-positive degrades to
-the identity matrix (no depth correlation); `kernel` - `"exponential"` or `"matern"`;
-`boundary_distinctness` - optional per-depth OSD `bound_sd` vector (see
-`attach_osd_boundary_distinctness()`), interpreted as the distinctness of the boundary immediately
-above each depth in sorted order; `distinctness_range`/`min_gate_weight` - map `bound_sd` to a
-gating strength (defaults span `aqp::hzDistinctnessCodeToOffset()`'s actual abrupt-to-diffuse
-range).
-**Returns**: A symmetric, unit-diagonal, positive-(semi-)definite `length(depths) x length(depths)`
-correlation matrix, repaired via `ensure_positive_definite_matrix()`.
+the identity matrix (no depth correlation); `kernel` - `"exponential"` or `"matern"` (smoothness
+`nu`); `boundary_distinctness` - optional per-depth OSD `bound_sd` vector (same length as `depths`;
+see `attach_osd_boundary_distinctness()`), interpreted as the distinctness of the boundary
+immediately above each depth in sorted order; `distinctness_range`/`min_gate_weight` - map `bound_sd`
+to a gating strength (defaults span `aqp::hzDistinctnessCodeToOffset()`'s abrupt-to-diffuse range;
+the weight floor keeps a small residual correlation).
+**Returns**: A symmetric, unit-diagonal, positive-definite `length(depths) x length(depths)`
+correlation matrix, repaired via `ensure_positive_definite_matrix()` (`core-distributions.R`).
 **Algorithm**: Builds the plain distance-decay kernel (`exp(-dist/length_scale)` for exponential,
-a standard Matern-nu form for matern), then - when `boundary_distinctness` is supplied - compounds
-per-boundary gate weights across every boundary strictly between two depths via cumulative
+a Matern-nu form via `besselK` for matern), then - when `boundary_distinctness` is supplied -
+compounds per-boundary gate weights across every boundary strictly between two depths via cumulative
 log-sums (`exp(-|log_cum[i] - log_cum[j]|)`), so a sharp boundary anywhere along the path
 suppresses correlation between the depths on either side of it, not just adjacent pairs. Missing
 `bound_sd` for a given boundary degrades to no gating for that boundary only; `NULL`/all-`NA`
 `boundary_distinctness` skips gating entirely, reproducing the plain kernel exactly.
 
-#### `simulate_soil_properties()`
+#### `sample_joint_depth_property_copula()` (internal)
+
+```r
+sample_joint_depth_property_copula(R_depth, R_prop, n_sims, seed = NULL)
+```
+
+**Purpose**: Draw the standard-normal joint field underlying the `"joint_copula"` method - rows
+(depths) correlated per `R_depth`, columns (properties) correlated per `R_prop`, simultaneously.
+**Parameters**: `R_depth` - `n_depths x n_depths` correlation matrix (e.g. from
+`build_depth_correlation_kernel()`); `R_prop` - `k x k` property-correlation matrix; `n_sims` -
+number of realizations; `seed` - optional integer passed to `set.seed()` (modifies the global RNG;
+`preserve_correlation_structure_joint()` never passes it).
+**Returns**: A `c(n_depths, k, n_sims)` standard-normal array.
+**Algorithm**: The separable/Kronecker-MVN sampling identity `Z = L_depth %*% Eps %*% t(L_prop)`
+(`L_depth <- t(chol(R_depth))`, `L_prop <- t(chol(R_prop))`), which achieves
+`Cov(vec(Z)) = R_prop (x) R_depth` without ever materializing the full Kronecker product. Vectorized
+across all `n_sims` via array-reshape + single-matrix-multiply passes (no per-realization loop).
+Errors if `n_sims < 1` or a matrix is not positive definite.
+
+#### `apply_copula_to_marginals()` (internal)
+
+```r
+apply_copula_to_marginals(Z, property_matrices, gp_predictions = NULL)
+```
+
+**Purpose**: Convert the standard-normal joint sample into actual property values - a Gaussian
+copula, mapping each cell onto that depth/property's own already-simulated marginal distribution.
+**Parameters**: `Z` - array from `sample_joint_depth_property_copula()`; `property_matrices` -
+named list of `[depth x simulation]` matrices in the same property order as `Z`'s second
+dimension; `gp_predictions` - optional per-property depth-trend mean vectors; when supplied (and the
+mean is finite and the depth's values have positive variance), that property's marginal is
+re-centered onto the GP-predicted mean via a pure location shift (shape/spread preserved).
+**Returns**: Named list of `n_depths x n_sims` matrices, same shape as `property_matrices`.
+**Algorithm**: `u = pnorm(Z[i, p, ])`; `quantile(target_values, probs = u)` against that depth's
+own already-simulated values (optionally recentered first). No variation at a depth/property
+(`var() == 0` or `NA`, e.g. an all-`NA` column on messy field data) falls through to the values
+unchanged rather than erroring.
+
+#### `preserve_correlation_structure_joint()` (internal)
+
+```r
+preserve_correlation_structure_joint(
+  property_matrices,
+  gp_predictions,
+  depths,
+  primary_property,
+  verbose = getOption("ssurgo.verbose", FALSE),
+  gp_models = NULL,
+  boundary_distinctness = NULL,
+  kernel = c("exponential", "matern")
+)
+```
+
+**Purpose**: The default vertical-correlation method - a drop-in for `preserve_correlation_structure()`
+(identical required-parameter shape/order) that draws depth correlation and property correlation
+*simultaneously* rather than retrofitting one after the other. `primary_property` is accepted for
+signature compatibility but unused - no single reference property is needed.
+**Parameters**: Same required parameters as `preserve_correlation_structure()`, plus `gp_models` -
+optional fitted GP models keyed by property, used to derive the depth kernel's length-scale via
+`extract_depth_length_scale()`, averaged across every property with a usable fit (falls back to a
+full-depth-range length-scale, `diff(range(depths))`, when no models are supplied); `boundary_distinctness` -
+optional per-depth `bound_sd` for discontinuity gating (passed through to
+`build_depth_correlation_kernel()`); `kernel` - `"exponential"` or `"matern"`.
+**Returns**: List of adjusted property matrices, same contract as `preserve_correlation_structure()`
+- degrades gracefully to the unadjusted matrices (with a warning) on insufficient
+dimensions (fewer than two depths) or a sampling/mapping failure.
+**Algorithm**: Estimates `R_prop` empirically from the surface (first) depth's already-drawn
+values, made positive definite with `ensure_positive_definite_matrix()` (identity on a single
+property or an estimation failure), builds `R_depth` via `build_depth_correlation_kernel()`, draws the
+joint sample via `sample_joint_depth_property_copula()` (unseeded: reproducible only through the
+caller's `set.seed()`), and maps it onto the real marginals via `apply_copula_to_marginals()`. The
+property correlation used at every depth is therefore the surface-depth correlation.
+
+### Quantile-retrofit method
+
+#### `preserve_correlation_structure()` (internal)
+
+```r
+preserve_correlation_structure(property_matrices, gp_predictions, depths, primary_property,
+                               verbose = getOption("ssurgo.verbose", FALSE))
+```
+
+**Purpose**: The `"gp_quantile_retrofit"` vertical-correlation algorithm (the long-format
+pipeline's counterpart to `adjust_simulation_depthwise()`), selected only by an explicit
+`config$monte_carlo$vertical_correlation_method = "gp_quantile_retrofit"`.
+**Parameters**: `property_matrices` - named list of `[depth x simulation]` matrices;
+`gp_predictions` - named list of per-depth GP mean vectors; `depths` - depth vector; `primary_property`
+- reference property (falls back to the first property if missing from `property_matrices`).
+**Returns**: Named list of adjusted matrices, same shape as `property_matrices` (the input is
+returned unchanged with a warning for fewer than two depths).
+**Algorithm**: Computes an ECDF of the primary property's surface-depth (`depths[1]`) values to fix
+per-simulation `reference_quantiles`; for each property with a matching, depth-length GP prediction
+vector, walks depths 2..n computing a safety-clamped GP ratio (`calculate_safe_gp_ratio()`, clamped
+to `[0.1, 10]`), forms `previous_adjusted_value * gp_ratio` (`apply_quantile_adjustment()`; the
+reference-quantile term added and subtracted inside cancels algebraically), then remaps the result
+onto the current property's original ECDF (`correct_distribution_shape()`) to preserve its marginal
+shape. Properties lacking a usable GP prediction are passed through unchanged.
+**Known limitation** (the motivation for the `"joint_copula"` default): each realization keeps the
+same percentile at every depth for the life of the profile - confirmed on real AOI data to induce
+spurious near-perfect (`>0.99`) correlation across the entire depth profile, independent of the GP
+model's own fitted smoothness.
+
+### Single-cokey and whole-dataset adjustment
+
+#### `apply_gp_depth_trends()`
+
+```r
+apply_gp_depth_trends(
+  cokey_data,
+  gp_predictions,
+  properties,
+  preserve_correlations = TRUE,
+  primary_property = NULL,
+  verbose = getOption("ssurgo.verbose", FALSE),
+  config = NULL,
+  gp_models = NULL
+)
+```
+
+**Purpose**: Core single-cokey routine that reshapes long-format simulation rows into matrices,
+applies the vertical-correlation adjustment (correlation-preserving or independent), and reshapes
+back. This is the dispatch point for which vertical-correlation method is used.
+**Parameters**: `cokey_data` - long-format rows for one cokey (`hzdept_r`, `simulation_number`,
+property columns); `gp_predictions` - named list of depth-indexed GP mean predictions per property
+(one value per sorted unique depth); `properties` - properties to adjust; `preserve_correlations` -
+dispatch to a correlation-preserving method (needs >=2 properties) vs.
+`apply_individual_adjustments()`; `primary_property` - reference property for the
+`"gp_quantile_retrofit"` method's quantile ordering (unused by `"joint_copula"`); `config` -
+optional nested Monte Carlo config whose `monte_carlo$vertical_correlation_method` selects
+`"joint_copula"` (default) or `"gp_quantile_retrofit"`, and whose
+`monte_carlo$vertical_correlation_gating` (default `FALSE`) separately controls discontinuity
+gating under `"joint_copula"`; `gp_models` - named list of fitted GP models (as
+`fit_local_gp_model_single()` returns), keyed by property, so the `"joint_copula"` depth kernel can
+reuse each property's fitted length-scale - ignored under `"gp_quantile_retrofit"`.
+**Returns**: `cokey_data` with adjusted property columns merged back in (unchanged if there are
+fewer than 2 rows, fewer than 2 valid depths or unique depths, no `simulation_number`, or no
+properties overlap with `gp_predictions`).
+**Algorithm**: Filters to valid depths, builds `[depth x simulation]` matrices via
+`convert_to_property_matrices()`, dispatches to `preserve_correlation_structure_joint()` (default)
+or `preserve_correlation_structure()` (any other method value) - or
+`apply_individual_adjustments()` when `preserve_correlations = FALSE`/fewer than 2 properties -
+converts the result back to long format via `convert_to_long_format()`, and merges the adjusted
+values into `cokey_data` via `merge_adjusted_data()` (matched on `hzdept_r` + `simulation_number`).
+Under `"joint_copula"` with gating enabled, extracts a per-unique-depth `boundary_distinctness`
+vector from `cokey_data$bound_sd` when present (first non-`NA` value at each depth; see
+`attach_osd_boundary_distinctness()`). Every stage is wrapped in `tryCatch`/`handle_workflow_error()`
+so a failure at any step degrades to returning the unmodified/partially-modified data rather than
+aborting.
+
+#### `apply_depth_gp_to_simulation()` - Master Integration Function (internal)
+
+```r
+apply_depth_gp_to_simulation(
+  simulation_results,
+  gp_models = NULL,
+  cokey_mapping = NULL,
+  integration_method = "hybrid",
+  preserve_correlations = TRUE,
+  properties = NULL,
+  parallel = FALSE,
+  n_cores = NULL,
+  config = NULL,
+  verbose = getOption("ssurgo.verbose", FALSE)
+)
+```
+
+**Purpose**: Whole-dataset entry point that applies GP depth-trend adjustment (NRCS-model-based
+and/or locally-fit) to every cokey in a simulation result, with validation and rich metadata.
+**Parameters**: `simulation_results` - a list whose `simulation_data` element is a long-format data
+frame with `cokey`, `hzdept_r`, `simulation_number` and property columns (optional `metadata`
+element); `gp_models` - fitted NRCS GP models from `fit_depth_gp_models()` (optional);
+`cokey_mapping` - output of `match_soils_to_gp_models()` (optional); `integration_method`
+- `"nrcs_gp"` (NRCS models only; adjusts nothing unless both `gp_models` and `cokey_mapping` are
+supplied), `"local_gp"` (per-cokey local GP only), or `"hybrid"` (NRCS adjustment followed by a local
+GP fitted on the already-adjusted data; local-only when no models/mapping are supplied);
+`preserve_correlations` - whether to run a correlation-preserving method; `properties` - properties
+to adjust, or `NULL` to auto-detect via `detect_simulation_properties()`; `parallel`/`n_cores` -
+parallel dispatch across cokeys; `config` - defaults to `default_config("full")`; its `validation`
+section supplies the data-quality thresholds and the whole list is passed to the per-cokey GP steps,
+so a nested `monte_carlo$vertical_correlation_method` reaches `apply_gp_depth_trends()`.
+**Returns**: A list: `integrated_data` (final adjusted long-format data frame), `original_simulation_data`,
+`integration_metadata` (method, properties processed, `use_nrcs_gp`/`use_local_gp`,
+`n_cokeys_processed`, `n_cokeys_successful`, `success_rate`, processing time, `parallel`, timestamp,
+R and package versions), `validation_results` (from `validate_integration_results()`),
+`original_metadata`; also carries `success_rate`, `processing_time`, and `validation_passed` as
+attributes.
+**Algorithm**: Validates parameters and simulation-data quality, auto-detects/validates properties,
+decides `use_nrcs_gp`/`use_local_gp` from `integration_method` and whether GP models/mapping were
+supplied, splits the data by cokey, then dispatches per-cokey work to `process_cokeys_parallel()`
+(when `parallel = TRUE` and more than one cokey) or `process_cokeys_sequential()` (each calling
+`process_single_cokey()`, which applies `apply_nrcs_trend_adjustments()` then/or
+`apply_local_gp_adjustments()` per cokey inside a `tryCatch`), combines successful per-cokey
+results with `combine_and_validate_results()` (stops if none succeeded), runs
+`validate_integration_results()`, and packages everything via `create_integration_results()`.
+Cokeys with fewer than two rows, or whose processing errors, return `NULL` and are absent from
+`integrated_data`.
+
+#### `apply_nrcs_trend_adjustments()`
+
+```r
+apply_nrcs_trend_adjustments(
+  cokey_data, gp_models, model_group, properties,
+  preserve_correlations = TRUE,
+  verbose = getOption("ssurgo.verbose", FALSE),
+  config = NULL
+)
+```
+
+**Purpose**: Adjust one cokey's simulated properties toward NRCS-model-derived depth trends for its
+matched GP model group.
+**Parameters**: `cokey_data` - simulation rows for one cokey; `gp_models` - fitted NRCS GP models;
+`model_group` - the GP model group name for this cokey (from `match_soils_to_gp_models()` /
+`match_simulations_to_nrcs_models()`); `properties` - simulation property names to adjust;
+`preserve_correlations` - passed through to `apply_gp_depth_trends()`; `config` - optional nested
+Monte Carlo config, passed through to `apply_gp_depth_trends()` so `"joint_copula"` is reachable via
+the NRCS/regional path the same way it is via the local-GP path.
+**Returns**: Adjusted `cokey_data` (unchanged if no properties map to an NRCS property name, fewer
+than 2 unique depths exist, or no predictions could be obtained).
+**Algorithm**: Maps simulation property names to NRCS model names via `get_nrcs_property_mapping()`
+(see below), obtains per-depth GP predictions for the matched group via `get_nrcs_gp_predictions()`
+(falling back to the cokey's own per-depth means when no matching NRCS model exists for a
+property/group), collects the actual fitted NRCS model objects
+(`gp_models[[nrcs_prop]]$models[[model_group]]`, re-keyed by the simulation property name) for the
+`"joint_copula"` depth kernel, then calls `apply_gp_depth_trends()`.
+
+`get_nrcs_property_mapping()` (internal) is a hard-coded proxy table: `sandtotal`/`sand_total`/
+`silttotal`/`silt_total` -> `sand_pct`; `claytotal`/`clay_total`/`bulk_density_third_bar`/`db` ->
+`clay_pct`; `ph` -> `pH`; `cec`/`soc`/`om`/`water_retention_third_bar`/`water_retention_15_bar` ->
+`organic_matter`. Only these four regional models exist by default, and properties not in the table
+(for example `dbovendry`, `wthirdbar`, `wfifteenbar`, `rfv`, `ph1to1h2o`, `cec7`) receive no NRCS
+adjustment (under `"hybrid"` they still receive the local GP step).
+
+#### `apply_local_gp_adjustments()`
+
+```r
+apply_local_gp_adjustments(
+  cokey_data,
+  properties,
+  preserve_correlations = TRUE,
+  min_depths = 3,
+  config = NULL,
+  gp_control = c(20, 10, 2),
+  verbose = getOption("ssurgo.verbose", FALSE)
+)
+```
+
+**Purpose**: Adjust one cokey's simulated properties toward depth trends fitted *locally* from that
+cokey's own data. This is the GP step of the SSURGO simulation pipeline (`min_depths = 2` there) and
+the local half of `"local_gp"`/`"hybrid"` integration.
+**Parameters**: `min_depths` - minimum unique depths required to attempt local GP fitting (default 3);
+`config` - `NULL` becomes `default_config("validation")` (no `monte_carlo` section, so the
+`"joint_copula"` default applies); a supplied nested config is passed through to
+`apply_gp_depth_trends()`; `gp_control` - as for `fit_individual_gp_model()`.
+**Returns**: Adjusted `cokey_data` (unchanged if too few unique depths, no local models fit, or no
+valid predictions generated).
+**Algorithm**: Fits per-property local GP models via `fit_local_gp_models()`, generates predictions
+at the cokey's unique depths via `generate_local_predictions()`, and applies them via
+`apply_local_depth_trends()` (which calls `apply_gp_depth_trends()` with the config and the fitted
+local models).
+
+#### `fit_local_gp_models()` (internal)
+
+```r
+fit_local_gp_models(cokey_data, properties, config = NULL, gp_control = c(20, 10, 2),
+                    verbose = getOption("ssurgo.verbose", FALSE))
+```
+
+**Purpose**: Fit a small 1-D GP per property using only the current cokey's own depth-aggregated
+data.
+**Returns**: Named list of fitted model objects (`gp_model`, `depth_scaling`, `training_data`,
+`n_training_points`, `property`), only for properties present in the data with >= 3 aggregated depth
+points and non-zero variance.
+**Algorithm**: For each property, aggregates via `aggregate_property_by_depth()` (mean by
+`hzdept_r`), checks variance, and fits via `fit_local_gp_model_single()` (min-max depth scaling +
+`GPfit::GP_fit(control = gp_control)`; `NULL` if all depths are identical).
+
+#### `apply_local_depth_trends()` (internal)
+
+```r
+apply_local_depth_trends(
+  cokey_data, local_predictions, unique_depths,
+  preserve_correlations = TRUE,
+  verbose = getOption("ssurgo.verbose", FALSE),
+  config = NULL, gp_models = NULL
+)
+```
+
+**Purpose**: Thin wrapper applying locally-fit GP predictions via the same
+`apply_gp_depth_trends()` machinery used for NRCS predictions (errors return `cokey_data`).
+**Parameters**: `config`/`gp_models` - passed straight through to `apply_gp_depth_trends()`;
+`apply_local_gp_adjustments()` already has both the fitted `local_gp_models` and its own `config`
+in scope, so this is how `"joint_copula"` reaches this call site with a real length-scale to reuse
+rather than the fallback. `unique_depths` is unused.
+
+#### Other integration helpers (internal)
+
+- `match_simulations_to_nrcs_models(cokey, cokey_mapping, fallback_group = "general_pool")` - looks
+  up a single cokey's NRCS GP model group in a precomputed mapping; returns `fallback_group` if
+  `cokey_mapping` is `NULL`, no row matches, or the match is `NA`.
+- `extract_nrcs_depth_trends(gp_models, properties, depths = seq(0, 200, by = 10))` - tidy
+  depth-trend curves for every (property, group) model of the `"stratified_grouped"` properties,
+  for reporting/plotting: a named list (by property) of data frames with columns `depth`,
+  `predicted_value`, `group`, `property`.
+- `get_nrcs_gp_predictions()` / `get_local_property_means()` - per-property prediction retrieval
+  with fallback (`approx()` interpolation when the depth count differs).
+- `generate_local_predictions()` - `predict_gp_depth_trends()` over a set of locally fitted models.
+- `detect_simulation_properties()` - intersects `predefined_properties("laboratory")` and a
+  hard-coded simulation-column-name list (`sandtotal`, `claytotal`, `silttotal`, `dbovendry`,
+  `wthirdbar`, `wfifteenbar`, `ph`, `cec`, `om`, `soc`, `rfv`, ...) with the data's columns.
+- `process_cokeys_parallel()` - calls `run_parallel_lapply()` (`R/parallel.R`;
+  `future.apply::future_lapply` on `future::multisession`, `n_cores = NULL` meaning cores - 1,
+  `future_seed = TRUE` because `GPfit`'s genetic-algorithm search uses the RNG) with a sequential
+  fallback if dispatch fails. Workers pick up `soilSIM` only when it is installed and attached
+  (`library(soilSIM)`), not when loaded with `devtools::load_all()`.
+  `process_cokeys_sequential()` loops with `track_progress()`.
+- `process_single_cokey()` - per-cokey worker (`NULL` for < 2 rows or on error; NRCS step, then local
+  step, both given `config`); `combine_and_validate_results()` / `create_integration_results()` -
+  result assembly and metadata.
+- `apply_individual_adjustments()` - the non-correlation-preserving path used by
+  `apply_gp_depth_trends()` when `preserve_correlations = FALSE` or fewer than 2 properties are
+  present: each property is scaled independently by the `[0.1, 10]`-clamped GP ratio with no
+  cross-property linkage.
+- `calculate_safe_gp_ratio()` (clamped consecutive-depth ratio), `apply_quantile_adjustment()` and
+  `correct_distribution_shape()` (the per-depth steps inside `preserve_correlation_structure()`).
+
+### Reshaping
+
+#### `convert_to_property_matrices()`
+
+```r
+convert_to_property_matrices(simulation_data, properties, unique_depths, sim_numbers,
+                             verbose = getOption("ssurgo.verbose", FALSE))
+```
+
+**Purpose**: Reshape a long-format simulation data frame into one `[depth x simulation]` matrix per
+property.
+**Returns**: Named list of matrices (only for properties present with at least one non-`NA` value).
+**Algorithm**: For each property, fills `matrix(NA, n_depths, n_sims)` with a vectorized `match()`
+of each cell's `hzdept_r`/`simulation_number` key against the data (the first matching row wins).
+
+#### `convert_to_long_format()` (internal)
+
+```r
+convert_to_long_format(adjusted_matrices, unique_depths, sim_numbers, original_data, properties,
+                       verbose = getOption("ssurgo.verbose", FALSE))
+```
+
+**Purpose**: Inverse of `convert_to_property_matrices()` - reshape adjusted matrices back into a
+long-format data frame carrying original row metadata (whichever of `cokey`, `compname`, `mukey`,
+`hzdept_r`, `hzdepb_r`, `simulation_number`, `unique_id` exist).
+**Returns**: Long-format data frame with one row per depth x simulation combination that had a
+matching original row (vectorized first-match lookup); an empty frame on failure.
+
+#### `merge_adjusted_data()` (internal)
+
+Writes adjusted values into a copy of `cokey_data`: an adjusted row updates a property only when its
+(`hzdept_r`, `simulation_number`) key matches exactly one original row and its own value is non-`NA`;
+the last of several adjusted rows sharing a key wins. Rows that match nothing (for example rows with
+an `NA` depth) keep their original values.
+
+### Post-integration validation
+
+#### `validate_integration_results()` (internal)
+
+```r
+validate_integration_results(original_data, integrated_data, properties,
+                             preserve_correlations = TRUE,
+                             verbose = getOption("ssurgo.verbose", FALSE))
+```
+
+**Purpose**: Post-hoc quality check comparing pre- and post-integration data.
+**Returns**: A list with `data_integrity` (row-count preservation, missing-value increase per
+property, from `validate_data_integrity()`), `correlation_preservation` (max/mean correlation
+differences at up to the first 3 unique depths with more than 10 rows, from
+`validate_correlation_preservation_integration()`, only computed when `preserve_correlations` and >=2
+properties), `trend_realism` (extreme-jump - a difference beyond three standard deviations of the
+differences - and out-of-range checks per property, from `validate_depth_trends()`), and
+`overall_assessment` (`integrity_score`, `correlation_score`, `trend_score`, `overall_score` = their
+mean, `validation_passed` = `overall_score >= 0.8`).
+
+#### `correct_distribution_shapes()` (internal, not called by the pipeline)
+
+```r
+correct_distribution_shapes(adjusted_data, original_data, properties, config = NULL,
+                            verbose = getOption("ssurgo.verbose", FALSE))
+```
+
+**Purpose**: Post-adjustment cleanup pass that clamps each property to a realistic range, optionally
+remaps its distribution shape back toward the original, and enforces cross-property constraints
+(texture sum-to-100).
+**Algorithm**: For each property, looks up `get_property_constraints()` (range + whether to
+preserve distribution shape), applies `apply_range_constraints()` (clamp), applies
+`correct_property_distribution()` (ECDF quantile remap back onto `original_data`) when the
+constraint calls for it, then applies `apply_cross_property_constraints()` (rescales the
+`sand_total`/`sandtotal`/`clay_total`/`claytotal`/`silt_total`/`silttotal` columns so each row's sum
+is 100 whenever it is > 0). Constraint ranges: texture `[0,100]`, bulk density (`bulk_density`,
+`dbovendry`, `db`) `[0.3,3.0]`, `ph` `[2.5,11]`, water retention (`wthirdbar`, `wfifteenbar`,
+`water_retention_*`) `[0,70]`, `rfv` `[0,95]`.
+
+### Single-cokey convenience wrapper
+
+#### `simulate_soil_properties()` (internal)
 
 ```r
 simulate_soil_properties(
@@ -296,7 +829,8 @@ simulate_soil_properties(
   txt_correlation_matrices,
   n_simulations = 100,
   use_nrcs_gp = !is.null(nrcs_gp_models),
-  preserve_correlations = TRUE
+  preserve_correlations = TRUE,
+  verbose = getOption("ssurgo.verbose", FALSE)
 )
 ```
 
@@ -318,10 +852,14 @@ if the cokey has no data).
 `txt_correlation_matrices` or to empirically-estimated correlations); calls
 `simulate_monte_carlo()` and flattens its `[horizon, property, realization]` array to
 long format via `flatten_simulation_array_to_long()`; then, if NRCS GP models and a cokey mapping are
-supplied, looks up the cokey's `gp_model_group` (falling back to `"fallback_general"`) and calls
-`apply_nrcs_gp_adjustments_with_correlations()`, otherwise calls
-`apply_local_gp_adjustments_with_correlations()`; finally runs `validate_enhanced_simulations()` and
-attaches the result as an attribute.
+supplied and `use_nrcs_gp` is `TRUE`, looks up the cokey's `gp_model_group` (falling back to
+`"fallback_general"`) and calls `apply_nrcs_gp_adjustments_with_correlations()`, otherwise calls
+`apply_local_gp_adjustments_with_correlations()` (both wrappers infer the properties with
+`infer_simulation_properties()` - the numeric, non-structural columns - and do not pass a `config`);
+finally runs `validate_enhanced_simulations()` (row-count match) and attaches the result as an
+attribute.
+
+### Grouping, matching, persistence and other helpers (internal)
 
 #### `match_soils_to_gp_models()`
 
@@ -331,500 +869,103 @@ match_soils_to_gp_models(
   nrcs_combined_data,
   gp_models,
   property = "clay_pct",
-  matching_strategy = "exact_cokey"
+  matching_strategy = "exact_cokey",
+  verbose = getOption("ssurgo.verbose", FALSE)
 )
 ```
 
 **Purpose**: Map every simulated cokey to the GP model group (from `fit_depth_gp_models()`)
 that should be used to adjust its depth trend.
 **Parameters**: `simulated_cokeys` - cokeys needing a mapping; `nrcs_combined_data` - source NRCS
-data carrying taxonomic columns; `gp_models` - fitted models keyed by property;
+data carrying taxonomic columns; `gp_models` - fitted models keyed by property (an unknown
+`property` is an error);
 `property` - which property's model groups to match against; `matching_strategy` - currently only
-`"exact_cokey"` is implemented (hierarchical taxonomic matching).
-**Returns**: A two-column data frame, `sim_cokey` and `gp_model_group` (`"pooled_model"` short-circuit
-if `gp_models[[property]]$type` is not `"stratified_grouped"`).
+`"exact_cokey"` (hierarchical taxonomic matching) performs matching.
+**Returns**: A two-column data frame, `sim_cokey` and `gp_model_group` (`"pooled_model"` for every
+cokey if `gp_models[[property]]$type` is not `"stratified_grouped"`).
 **Algorithm**: Builds a distinct lookup of taxonomic columns (`compname`, `taxclname`, `taxpartsize`,
 `taxgrtgroup`, `taxsuborder`, `taxorder`) from `nrcs_combined_data`, left-joins it onto the target
 cokeys, then calls `apply_matching_hierarchy()` to fill `gp_model_group` in priority order
 (`compname` exact match -> `taxclname` exact match -> fallback-prefixed particle size/great
 group/suborder/order matches -> `"fallback_general"` -> `"general_pool"` -> first available group as
-last resort). Logs a per-group match-count summary and warns about any still-unmatched cokeys.
+last resort). With no usable taxonomic columns every cokey gets the first available group. Logs a
+per-group match-count summary and warns about any still-unmatched cokeys.
 
-#### `predict_gp_depth_trends()`
+#### Grouping, summary and persistence helpers
 
-```r
-predict_gp_depth_trends(gp_model_info, new_depths)
-```
-
-**Purpose**: Predict a fitted GP model's property values at arbitrary new depths.
-**Parameters**: `gp_model_info` - the `model` element produced by `fit_individual_gp_model()`
-(contains `gp_model` and `depth_scaling`); `new_depths` - numeric vector of depths to predict at.
-**Returns**: Numeric vector of predictions (`Y_hat`), same length as `new_depths`; `NA`-filled if
-the model info is invalid or prediction errors.
-**Algorithm**: Rescales `new_depths` into the `[0,1]` range the model was trained on using the
-stored `depth_scaling$min`/`range`, clamps to `[0,1]`, and calls `GPfit::predict.GP()`.
-
-#### `validate_gp_models()`
-
-```r
-validate_gp_models(gp_models, nrcs_data, validation_depths = seq(0, 200, by = 10))
-```
-
-**Purpose**: Diagnostic pass over an entire fitted GP model set, checking predictability, trend
-monotonicity, and realistic value ranges.
-**Parameters**: `gp_models` - output of `fit_depth_gp_models()`; `nrcs_data` - original
-training data (currently unused beyond being passed through); `validation_depths` - depths at which
-to test predictions.
-**Returns**: A list with `model_validation` (per-property, per-group prediction/diagnostic results),
-`prediction_validation` (unused/reserved), `overall_assessment` (`total_models`, `valid_models`,
-`success_rate`, `validation_passed` = success rate >= 0.8), and `recommendations`.
-**Algorithm**: For every property/group model, predicts at `validation_depths` via
-`predict_gp_depth_trends()`, then checks `assess_trend_monotonicity()` (>=70% of depth-to-depth
-diffs share the same sign) and `assess_realistic_values()` (predictions inside a property-specific
-realistic range table, e.g. clay/sand/silt in `[0,100]`, pH in `[2.5,11]`, bulk density in
-`[0.3,3.0]`), logging recommendations when models fail or produce unrealistic values.
-
-**Minor exported/internal helpers** (not separately detailed above): `create_soil_groups()`
-(assigns `soil_group` from the chosen taxonomy column, `"unknown"` if missing),
-`create_test_grouping()`/`apply_hierarchical_grouping()`/`apply_matching_hierarchy()` (grouping and
-matching mechanics used by the functions above), `generate_gp_processing_summary()` (logging only),
-`create_model_summary()` (builds the `model_summary` metadata block), `k_fold_gp_cv()` and
-`optimize_gp_hyperparameters()` (k-fold CV across three GPfit correlation families - exponential
-power 1.95, Matern nu=3/2, Matern nu=5/2 - picking the lowest mean held-out RMSE; CV results are
-attached to the winning model as a `cv_results` attribute), `calculate_model_diagnostics()` (training
-RMSE and log-likelihood), `assess_trend_monotonicity()`/`assess_realistic_values()` (used by
-`validate_gp_models()`), `infer_simulation_properties()` (numeric, non-structural columns of a
-long-format simulation data frame), `apply_nrcs_gp_adjustments_with_correlations()` /
-`apply_local_gp_adjustments_with_correlations()` (thin wrappers that infer the `properties` argument
-and delegate to `core-gp.R`'s `apply_nrcs_trend_adjustments()` /
-`apply_local_gp_adjustments()`), `validate_enhanced_simulations()` (row-count-match check used by
-`simulate_soil_properties()`), `select_simulation_correlation_matrix()` and
-`flatten_simulation_array_to_long()` (Monte Carlo input-shaping helpers for
-`simulate_soil_properties()`), and `export_gp_models()`/`load_gp_models()` (RDS-based persistence of
-a fitted GP model set, optionally stripping training data to shrink file size).
-
-### core-gp.R
-
-#### `apply_depth_gp_to_simulation()` - Master Function
-
-```r
-apply_depth_gp_to_simulation(
-  simulation_results,
-  gp_models = NULL,
-  cokey_mapping = NULL,
-  integration_method = "hybrid",
-  preserve_correlations = TRUE,
-  properties = NULL,
-  parallel = FALSE,
-  n_cores = NULL,
-  config = NULL
-)
-```
-
-**Purpose**: Whole-dataset entry point that applies GP depth-trend adjustment (NRCS-model-based
-and/or locally-fit) to every cokey in a Monte Carlo simulation result, with validation and rich
-metadata.
-**Parameters**: `simulation_results` - output of `simulate_monte_carlo()` (must have a
-`simulation_data` element); `gp_models` - fitted NRCS GP models from `fit_depth_gp_models()`
-(optional); `cokey_mapping` - output of `match_soils_to_gp_models()` (optional); `integration_method`
-
-- `"nrcs_gp"` (NRCS models only), `"local_gp"` (per-cokey local GP only), or `"hybrid"` (NRCS
-  adjustment followed by local GP adjustment); `preserve_correlations` - whether to run the
-  correlation-preserving quantile transform; `properties` - properties to adjust, or `NULL` to
-  auto-detect via `detect_simulation_properties()`; `parallel`/`n_cores` - parallel dispatch across
-  cokeys; `config` - [Utilities](10_utilities.md)-style config, defaults to `default_config("full")`.
-  **Returns**: A list: `integrated_data` (final adjusted long-format data frame), `original_simulation_data`,
-  `integration_metadata` (method, properties processed, success rate, processing time, package
-  versions, etc.), `validation_results` (from `validate_integration_results()`), `original_metadata`;
-  also carries `success_rate`, `processing_time`, and `validation_passed` as attributes.
-  **Algorithm**: Validates parameters and simulation-data quality, auto-detects/validates properties,
-  decides `use_nrcs_gp`/`use_local_gp` from `integration_method` and whether GP models/mapping were
-  supplied, then dispatches per-cokey work to `process_cokeys_parallel()` or
-  `process_cokeys_sequential()` (each calling `process_single_cokey()`, which applies
-  `apply_nrcs_trend_adjustments()` then/or `apply_local_gp_adjustments()` per cokey inside a
-  `tryCatch`), combines successful per-cokey results with `combine_and_validate_results()`, runs
-  `validate_integration_results()`, and packages everything via `create_integration_results()`.
-
-#### `apply_gp_depth_trends()`
-
-```r
-apply_gp_depth_trends(
-  cokey_data,
-  gp_predictions,
-  properties,
-  preserve_correlations = TRUE,
-  primary_property = NULL,
-  config = NULL,
-  gp_models = NULL
-)
-```
-
-**Purpose**: Core single-cokey routine that reshapes long-format simulation rows into matrices,
-applies the vertical-correlation adjustment (correlation-preserving or independent), and reshapes
-back. This is the dispatch point for which vertical-correlation method is used.
-**Parameters**: `cokey_data` - long-format rows for one cokey; `gp_predictions` - named list of
-depth-indexed GP mean predictions per property; `properties` - properties to adjust;
-`preserve_correlations` - dispatch to a correlation-preserving method (>=2 properties) vs.
-`apply_individual_adjustments()`; `primary_property` - reference property for the
-`"gp_quantile_retrofit"` method's quantile ordering (unused by `"joint_copula"`); `config` -
-optional Monte Carlo config whose `monte_carlo$vertical_correlation_method` selects
-`"joint_copula"` (default) or `"gp_quantile_retrofit"` (explicit opt-out), and whose
-`monte_carlo$vertical_correlation_gating` (default `FALSE`) separately controls discontinuity
-gating under `"joint_copula"`; `gp_models` - named list of fitted GP models (as
-`fit_local_gp_model_single()` returns), keyed by property, so the `"joint_copula"` depth kernel can
-reuse each property's fitted length-scale - ignored under `"gp_quantile_retrofit"`.
-**Returns**: `cokey_data` with adjusted property columns merged back in (unchanged if there are
-fewer than 2 rows, fewer than 2 valid depths, or no properties overlap with `gp_predictions`).
-**Algorithm**: Filters to valid depths, builds `[depth x simulation]` matrices via
-`convert_to_property_matrices()`, dispatches to `preserve_correlation_structure_joint()` (default)
-or `preserve_correlation_structure()` (`"gp_quantile_retrofit"` opt-out) - or
-`apply_individual_adjustments()` when `preserve_correlations = FALSE`/fewer than 2 properties -
-converts the result back to long format via `convert_to_long_format()`, and merges the adjusted
-values into `cokey_data` via `merge_adjusted_data()` (matched on `hzdept_r` + `simulation_number`).
-Under `"joint_copula"` with gating enabled, extracts a per-unique-depth `boundary_distinctness`
-vector from `cokey_data$bound_sd` when present (see `attach_osd_boundary_distinctness()`). Every
-stage is wrapped in `tryCatch`/`handle_workflow_error()` so a failure at any step degrades to
-returning the unmodified/partially-modified data rather than aborting.
-
-#### `preserve_correlation_structure()`
-
-```r
-preserve_correlation_structure(property_matrices, gp_predictions, depths, primary_property)
-```
-
-**Purpose**: The original correlation-preserving depth-adjustment algorithm (long-format
-pipeline's counterpart to `core-gp.R`'s `adjust_simulation_depthwise()`), still fully
-supported as an explicit `"gp_quantile_retrofit"` opt-out from `apply_gp_depth_trends()`'s default.
-**Parameters**: `property_matrices` - named list of `[depth x simulation]` matrices;
-`gp_predictions` - named list of per-depth GP mean vectors; `depths` - depth vector; `primary_property`
-
-- reference property (falls back to the first property if missing from `property_matrices`).
-  **Returns**: Named list of adjusted matrices, same shape as `property_matrices`.
-  **Algorithm**: Computes an ECDF of the primary property's surface-depth (`depths[1]`) values to fix
-  per-simulation `reference_quantiles`; for each property with a matching, depth-length GP prediction
-  vector, walks depths 2..n computing a safety-clamped GP ratio (`calculate_safe_gp_ratio()`, clamped
-  to `[0.1, 10]`), nudges each simulation toward `previous_adjusted_value * gp_ratio` at its reference
-  quantile within the current property's own current-depth distribution
-  (`apply_quantile_adjustment()`), then remaps the nudged values back onto the current property's
-  original ECDF (`correct_distribution_shape()`) to preserve its marginal shape. Properties lacking a
-  usable GP prediction are passed through unchanged. **Known limitation** (the motivation for the
-  `"joint_copula"` replacement below): anchoring every depth to one FIXED per-realization reference
-  quantile forces realization *j* to occupy the same percentile at every depth for the life of the
-  profile - confirmed on real AOI data to induce spurious near-perfect (`>0.99`) correlation across
-  the entire depth profile, independent of the GP model's own fitted smoothness.
-
-#### `sample_joint_depth_property_copula()`
-
-```r
-sample_joint_depth_property_copula(R_depth, R_prop, n_sims, seed = NULL)
-```
-
-**Purpose**: Draw the standard-normal joint field underlying the `"joint_copula"` method - rows
-(depths) correlated per `R_depth`, columns (properties) correlated per `R_prop`, simultaneously.
-**Parameters**: `R_depth` - `n_depths x n_depths` correlation matrix (e.g. from
-`build_depth_correlation_kernel()`); `R_prop` - `k x k` property-correlation matrix; `n_sims` -
-number of realizations.
-**Returns**: A `c(n_depths, k, n_sims)` standard-normal array.
-**Algorithm**: The separable/Kronecker-MVN sampling identity `Z = L_depth %*% Eps %*% t(L_prop)`
-(`L_depth <- t(chol(R_depth))`, `L_prop <- t(chol(R_prop))`), which achieves
-`Cov(vec(Z)) = R_prop (x) R_depth` without ever materializing the full Kronecker product. Vectorized
-across all `n_sims` via array-reshape + single-matrix-multiply passes (no per-realization loop).
-
-#### `apply_copula_to_marginals()`
-
-```r
-apply_copula_to_marginals(Z, property_matrices, gp_predictions = NULL)
-```
-
-**Purpose**: Convert the standard-normal joint sample into actual property values - a Gaussian
-copula, mapping each cell onto that depth/property's own already-simulated marginal distribution.
-**Parameters**: `Z` - array from `sample_joint_depth_property_copula()`; `property_matrices` -
-named list of `[depth x simulation]` matrices in the same property order as `Z`'s second
-dimension; `gp_predictions` - optional per-property depth-trend mean vectors; when supplied, that
-property's marginal is re-centered onto the GP-predicted mean via a pure location shift (shape/
-spread preserved) - the direct replacement for `preserve_correlation_structure()`'s sequential
-`gp_ratio` nudge.
-**Returns**: Named list of `n_depths x n_sims` matrices, same shape as `property_matrices`.
-**Algorithm**: `u = pnorm(Z[i, p, ])`; `quantile(target_values, probs = u)` against that depth's
-own already-simulated values (optionally recentered first). No variation at a depth/property
-(`var() == 0` or `NA`, e.g. an all-`NA` column on messy field data) falls through to the original
-values unchanged rather than erroring.
-
-#### `preserve_correlation_structure_joint()`
-
-```r
-preserve_correlation_structure_joint(
-  property_matrices,
-  gp_predictions,
-  depths,
-  primary_property,
-  gp_models = NULL,
-  boundary_distinctness = NULL,
-  kernel = c("exponential", "matern")
-)
-```
-
-**Purpose**: The default vertical-correlation method - a drop-in for `preserve_correlation_structure()` (identical required-parameter shape/order) that
-draws depth correlation and property correlation *simultaneously* rather than retrofitting one
-after the other. `primary_property` is accepted for signature compatibility but unused - no single
-reference property is needed.
-**Parameters**: Same required parameters as `preserve_correlation_structure()`, plus `gp_models` -
-optional fitted GP models keyed by property, used to derive the depth kernel's length-scale via
-`extract_depth_length_scale()`, averaged across every property with a usable fit (falls back to a
-full-depth-range length-scale, `diff(range(depths))`, when no models are supplied);
-`boundary_distinctness` - optional per-depth `bound_sd` for discontinuity gating (passed through
-to `build_depth_correlation_kernel()`); `kernel` - `"exponential"` or `"matern"`.
-**Returns**: List of adjusted property matrices, same contract as `preserve_correlation_structure()`
-- degrades gracefully to the unadjusted matrices (with a warning) on insufficient
-dimensions or a sampling/mapping failure.
-**Algorithm**: Estimates `R_prop` empirically from the surface (first) depth's already-drawn
-values (falls back to the identity matrix on a single property or an estimation failure - e.g. too
-few realizations for `stats::cor()`), builds `R_depth` via `build_depth_correlation_kernel()`,
-draws the joint sample via `sample_joint_depth_property_copula()`, and maps it onto the real
-marginals via `apply_copula_to_marginals()`.
-
-#### `apply_nrcs_trend_adjustments()`
-
-```r
-apply_nrcs_trend_adjustments(
-  cokey_data, gp_models, model_group, properties,
-  preserve_correlations = TRUE, config = NULL
-)
-```
-
-**Purpose**: Adjust one cokey's simulated properties toward NRCS-model-derived depth trends for its
-matched GP model group.
-**Parameters**: `cokey_data` - simulation rows for one cokey; `gp_models` - fitted NRCS GP models;
-`model_group` - the GP model group name for this cokey (from `match_soils_to_gp_models()` /
-`match_simulations_to_nrcs_models()`); `properties` - simulation property names to adjust;
-`preserve_correlations` - passed through to `apply_gp_depth_trends()`; `config` - optional Monte
-Carlo config, passed through to `apply_gp_depth_trends()` so `"joint_copula"` is reachable via the
-NRCS/regional path the same way it already is via the local-GP path.
-**Returns**: Adjusted `cokey_data` (unchanged if no properties map to an NRCS property name or fewer
-than 2 unique depths exist).
-**Also extracts** the actual fitted NRCS GP model objects (not just their predictions), keyed by
-`cokey_data` property name, for `apply_gp_depth_trends()`'s `gp_models` parameter under
-`"joint_copula"` - the same `gp_models[[nrcs_prop]]$models[[model_group]]` lookup described below,
-re-keyed to match the caller-facing property names.
-**Algorithm**: Maps simulation property names to NRCS property names via
-`get_nrcs_property_mapping()` (e.g. `"sandtotal"` -> `"sand_pct"`, `"ph"` -> `"pH"`, `"om"`/`"cec"`/`"soc"`
--> `"organic_matter"`), obtains per-depth GP predictions for the matched group via
-`get_nrcs_gp_predictions()` (falling back to local per-depth means when no matching NRCS model
-exists for a property/group), then calls `apply_gp_depth_trends()`.
-
-#### `match_simulations_to_nrcs_models()`
-
-```r
-match_simulations_to_nrcs_models(cokey, cokey_mapping, fallback_group = "general_pool")
-```
-
-**Purpose**: Look up a single cokey's NRCS GP model group from a precomputed mapping.
-**Returns**: The matched `gp_model_group` string, or `fallback_group` if `cokey_mapping` is `NULL`,
-no row matches, or the match is `NA`.
-
-#### `extract_nrcs_depth_trends()`
-
-```r
-extract_nrcs_depth_trends(gp_models, properties, depths = seq(0, 200, by = 10))
-```
-
-**Purpose**: Produce tidy depth-trend curves for every (property, group) model, for reporting/plotting.
-**Returns**: A named list (by property) of data frames with columns `depth`, `predicted_value`,
-`group`, `property`, row-bound across all groups via `dplyr::bind_rows()`.
-**Algorithm**: For each `"stratified_grouped"` property, calls `predict_gp_depth_trends()` per group
-at the requested `depths` and assembles the results.
-
-#### `apply_local_gp_adjustments()`
-
-```r
-apply_local_gp_adjustments(
-  cokey_data,
-  properties,
-  preserve_correlations = TRUE,
-  min_depths = 3,
-  config = NULL
-)
-```
-
-**Purpose**: Adjust one cokey's simulated properties toward depth trends fitted *locally* from that
-cokey's own data (used when no NRCS GP model/mapping is available, or in `"local_gp"`/`"hybrid"`
-integration mode).
-**Parameters**: `min_depths` - minimum unique depths required to attempt local GP fitting (default 3);
-others as above.
-**Returns**: Adjusted `cokey_data` (unchanged if too few unique depths, no local models fit, or no
-valid predictions generated).
-**Algorithm**: Fits per-property local GP models via `fit_local_gp_models()`, generates predictions
-at the cokey's unique depths via `generate_local_predictions()`, and applies them via
-`apply_local_depth_trends()` (which itself calls `apply_gp_depth_trends()`).
-
-#### `fit_local_gp_models()`
-
-```r
-fit_local_gp_models(cokey_data, properties, config = NULL)
-```
-
-**Purpose**: Fit a small 1-D GP per property using only the current cokey's own depth-aggregated
-data.
-**Returns**: Named list of fitted model objects (same shape as `fit_individual_gp_model()`'s `model`
-element), only for properties with >= 3 aggregated depth points and non-zero variance.
-**Algorithm**: For each property, aggregates via `aggregate_property_by_depth()`, checks variance,
-and fits via `fit_local_gp_model_single()` (min-max depth scaling + `GPfit::GP_fit()`).
-
-#### `apply_local_depth_trends()`
-
-```r
-apply_local_depth_trends(
-  cokey_data, local_predictions, unique_depths,
-  preserve_correlations = TRUE, config = NULL, gp_models = NULL
-)
-```
-
-**Purpose**: Thin wrapper applying locally-fit GP predictions via the same
-`apply_gp_depth_trends()` machinery used for NRCS predictions.
-**Parameters**: `config`/`gp_models` - passed straight through to `apply_gp_depth_trends()`;
-`apply_local_gp_adjustments()` (the caller) already has both the fitted `local_gp_models` and its
-own `config` in scope, so this is how `"joint_copula"` reaches this call site with a real
-length-scale to reuse rather than the fallback.
-
-#### `convert_to_property_matrices()`
-
-```r
-convert_to_property_matrices(simulation_data, properties, unique_depths, sim_numbers)
-```
-
-**Purpose**: Reshape a long-format simulation data frame into one `[depth x simulation]` matrix per
-property.
-**Returns**: Named list of matrices (only for properties with at least one non-`NA` value found).
-**Algorithm**: Nested loop over `unique_depths` x `sim_numbers`, pulling the matching value via
-`dplyr::filter()`/`dplyr::pull()` for each cell (documented in source comments as [Utilities](10_utilities.md)-style
-"safe" lookups; O(depths x sims) filters per property).
-
-#### `convert_to_long_format()`
-
-```r
-convert_to_long_format(adjusted_matrices, unique_depths, sim_numbers, original_data, properties)
-```
-
-**Purpose**: Inverse of `convert_to_property_matrices()` - reshape adjusted matrices back into a
-long-format data frame carrying original row metadata (`cokey`, `compname`, `mukey`, `hzdept_r`,
-`hzdepb_r`, `simulation_number`, `unique_id`).
-**Returns**: Long-format data frame with one row per depth x simulation combination that had a
-matching original row.
-
-#### `validate_integration_results()`
-
-```r
-validate_integration_results(original_data, integrated_data, properties, preserve_correlations = TRUE)
-```
-
-**Purpose**: Post-hoc quality check comparing pre- and post-integration data.
-**Returns**: A list with `data_integrity` (row-count preservation, missing-value increase per
-property, from `validate_data_integrity()`), `correlation_preservation` (max/mean correlation
-differences at up to 3 depths, from `validate_correlation_preservation_integration()`, only computed
-when `preserve_correlations` and >=2 properties), `trend_realism` (extreme-jump and
-out-of-realistic-range checks per property, from `validate_depth_trends()`), and
-`overall_assessment` (`integrity_score`, `correlation_score`, `trend_score`, `overall_score` = their
-mean, `validation_passed` = `overall_score >= 0.8`).
-
-#### `correct_distribution_shapes()`
-
-```r
-correct_distribution_shapes(adjusted_data, original_data, properties, config = NULL)
-```
-
-**Purpose**: Post-adjustment cleanup pass that clamps each property to a realistic range, optionally
-remaps its distribution shape back toward the original, and enforces cross-property constraints
-(texture sum-to-100).
-**Algorithm**: For each property, looks up `get_property_constraints()` (range + whether to
-preserve distribution shape), applies `apply_range_constraints()` (clamp), applies
-`correct_property_distribution()` (ECDF quantile remap back onto `original_data`) when the
-constraint calls for it, then applies `apply_cross_property_constraints()` (rescales
-sand/silt/clay-family columns so each row's sum is exactly 100 whenever their sum is > 0).
-
-**Minor exported/internal helpers** (not separately detailed above): `detect_simulation_properties()`
-(intersects `predefined_properties("laboratory")` and a hardcoded simulation-column-name list
-with the data's actual columns), `process_cokeys_parallel()` / `process_cokeys_sequential()` /
-`process_single_cokey()` (cokey-level dispatch used by `apply_depth_gp_to_simulation()` - the
-parallel path uses `parallel::makeCluster()` + `clusterEvalQ(cl, library(soilSIM))` on Windows so
-worker processes have `dplyr`/`GPfit` loaded, or `parallel::mclapply()` elsewhere),
-`combine_and_validate_results()` / `create_integration_results()` (result assembly and metadata),
-`get_nrcs_property_mapping()` (the simulation-name -> NRCS-name lookup table),
-`get_nrcs_gp_predictions()` / `get_local_property_means()` (per-property prediction retrieval with
-fallback), `calculate_safe_gp_ratio()` (clamped consecutive-depth GP ratio),
-`apply_quantile_adjustment()` / `correct_distribution_shape()` (the per-depth quantile-nudge and
-ECDF-remap steps inside `preserve_correlation_structure()`), `generate_local_predictions()`
-(`predict_gp_depth_trends()` over a set of locally-fit models), `aggregate_property_by_depth()` /
-`fit_local_gp_model_single()` (used by `fit_local_gp_models()`), `merge_adjusted_data()` (row-matched
-merge-back used by `apply_gp_depth_trends()`), `validate_data_integrity()` /
-`validate_correlation_preservation_integration()` / `validate_depth_trends()` /
-`calculate_overall_validation_score_integration()` / `log_validation_summary()` (the components of
-`validate_integration_results()`), `get_property_constraints()` / `apply_range_constraints()` /
-`correct_property_distribution()` / `apply_cross_property_constraints()` (components of
-`correct_distribution_shapes()`), `check_missing_values_increase()`, and
-`apply_individual_adjustments()` (the non-correlation-preserving fallback path used by
-`apply_gp_depth_trends()` when `preserve_correlations = FALSE` or fewer than 2 properties are
-present - scales each property independently by the clamped GP ratio with no cross-property quantile
-linkage).
+- `create_soil_groups()` (assigns `soil_group` from the chosen taxonomy column, `"unknown"` if
+  missing; `"none"` -> `"all_soils"`), `create_test_grouping()` / `apply_hierarchical_grouping()` /
+  `apply_matching_hierarchy()` (grouping and matching mechanics used by the functions above),
+  `generate_gp_processing_summary()` (logging only), `create_model_summary()` (builds the
+  `model_summary` metadata block).
+- `calculate_model_diagnostics()` (training RMSE from predictions at the scaled training depths;
+  `log_likelihood` only when the model carries one), `assess_trend_monotonicity()` /
+  `assess_realistic_values()` (used by `validate_gp_models()`).
+- `select_simulation_correlation_matrix()` and `flatten_simulation_array_to_long()` (Monte Carlo
+  input-shaping helpers for `simulate_soil_properties()`).
+- `export_gp_models(gp_models, output_path, include_training_data = FALSE)` /
+  `load_gp_models(input_path)` - RDS persistence of a fitted GP model set (metadata: timestamp, R
+  version; the aggregated `training_data` of each group model is removed unless
+  `include_training_data = TRUE`); `export_gp_models()` returns `TRUE`/`FALSE`, `load_gp_models()`
+  returns the stored model set.
+- `validate_data_integrity()` / `validate_correlation_preservation_integration()` /
+  `validate_depth_trends()` / `calculate_overall_validation_score_integration()` /
+  `log_validation_summary()` / `check_missing_values_increase()` - components of
+  `validate_integration_results()`; `get_property_constraints()` / `apply_range_constraints()` /
+  `correct_property_distribution()` / `apply_cross_property_constraints()` - components of
+  `correct_distribution_shapes()`; `aggregate_property_by_depth()` / `fit_local_gp_model_single()` -
+  used by `fit_local_gp_models()`.
 
 ## Internal Connections
 
 ```
-fit_depth_gp_models() [MASTER, core-gp.R]
+fit_depth_gp_models() [MASTER, fitting]
 ├── apply_hierarchical_grouping()
-│   └── create_test_grouping() [via select_optimal_grouping(), if strategy = "auto"]
 ├── fit_individual_gp_model()  (per property x final_group)
 │   ├── optimize_gp_hyperparameters()
 │   │   └── k_fold_gp_cv() -> GPfit::GP_fit() / GPfit::predict.GP()
 │   ├── GPfit::GP_fit()        [if optimize_hyperparameters = FALSE]
 │   └── calculate_model_diagnostics() -> GPfit::predict.GP()
-└── create_model_summary()
+├── create_model_summary()
+└── new_soilSIM_gp_models()    [classes.R]
 
-prepare_nrcs_training_data() [gp-modeling.R]
-├── is_unsuitable(), standardize_property_names(), safe_coalesce()  [external utility module]
-├── select_optimal_grouping()  [if grouping_strategy = "auto"]
+prepare_nrcs_training_data()
+├── validate_data_quality(), standardize_property_names(), is_unsuitable(), safe_coalesce()  [utils.R]
+├── select_optimal_grouping() -> create_test_grouping()   [if grouping_strategy = "auto"]
 ├── create_soil_groups()
 └── generate_gp_processing_summary()
 
-predict_gp_depth_trends() [gp-modeling.R]  <- called from BOTH files:
-├── validate_gp_models()                     [gp-modeling.R]
-├── extract_nrcs_depth_trends()               [multivariate-adjustment.R]
-├── get_nrcs_gp_predictions()                 [multivariate-adjustment.R]
-└── generate_local_predictions()              [multivariate-adjustment.R]
+predict_gp_depth_trends()  <- validate_gp_models(), extract_nrcs_depth_trends(),
+                              get_nrcs_gp_predictions(), generate_local_predictions(),
+                              adjust_simulation_depthwise(), predict.soilSIM_gp_models [classes.R],
+                              diagnostics.R / diagnostics-checks.R
 
-match_soils_to_gp_models() [gp-modeling.R]
+match_soils_to_gp_models()
 └── apply_matching_hierarchy()
-        (consumed downstream by match_simulations_to_nrcs_models() in core-gp.R)
+        (consumed downstream by match_simulations_to_nrcs_models())
 
-simulate_soil_properties() [gp-modeling.R, single-cokey convenience path]
+simulate_soil_properties() [single-cokey convenience path]
 ├── select_simulation_correlation_matrix()
 ├── simulate_monte_carlo()        [Monte Carlo module]
 ├── flatten_simulation_array_to_long()
-├── apply_nrcs_gp_adjustments_with_correlations()
-│   └── apply_nrcs_trend_adjustments()         [-> core-gp.R]
-├── apply_local_gp_adjustments_with_correlations()
-│   └── apply_local_gp_adjustments()           [-> core-gp.R]
+├── apply_nrcs_gp_adjustments_with_correlations() -> apply_nrcs_trend_adjustments()
+├── apply_local_gp_adjustments_with_correlations() -> apply_local_gp_adjustments()
 └── validate_enhanced_simulations()
 
-apply_depth_gp_to_simulation() [MASTER, core-gp.R, whole-dataset path]
+apply_depth_gp_to_simulation() [MASTER, whole-dataset path]
 ├── detect_simulation_properties()
-├── process_cokeys_parallel() / process_cokeys_sequential()
+├── process_cokeys_parallel() [run_parallel_lapply] / process_cokeys_sequential()
 │   └── process_single_cokey()                 (per cokey)
 │       ├── match_simulations_to_nrcs_models()
 │       ├── apply_nrcs_trend_adjustments()
 │       │   ├── get_nrcs_property_mapping()
 │       │   ├── get_nrcs_gp_predictions()
-│       │   │   └── predict_gp_depth_trends()  [-> core-gp.R]
-│       │   └── apply_gp_depth_trends()
-│       │       ├── convert_to_property_matrices()
-│       │       ├── preserve_correlation_structure() / apply_individual_adjustments()
-│       │       │   ├── calculate_safe_gp_ratio()
-│       │       │   ├── apply_quantile_adjustment()
-│       │       │   └── correct_distribution_shape()
-│       │       ├── convert_to_long_format()
-│       │       └── merge_adjusted_data()
-│       └── apply_local_gp_adjustments()
-│           ├── fit_local_gp_models() -> fit_local_gp_model_single() -> GPfit::GP_fit()
-│           ├── generate_local_predictions() -> predict_gp_depth_trends() [-> core-gp.R]
+│       │   │   └── predict_gp_depth_trends()
+│       │   └── apply_gp_depth_trends()        [see below]
+│       └── apply_local_gp_adjustments()       [also called by adjust_one_cokey_depth_trend()
+│           │                                   in adapter-ssurgo-simulate.R]
+│           ├── fit_local_gp_models() -> aggregate_property_by_depth(), fit_local_gp_model_single() -> GPfit::GP_fit()
+│           ├── generate_local_predictions() -> predict_gp_depth_trends()
 │           └── apply_local_depth_trends() -> apply_gp_depth_trends()
 ├── combine_and_validate_results()
 ├── validate_integration_results()
@@ -833,6 +974,21 @@ apply_depth_gp_to_simulation() [MASTER, core-gp.R, whole-dataset path]
 │   ├── validate_depth_trends() -> get_property_constraints()
 │   └── calculate_overall_validation_score_integration()
 └── create_integration_results()
+
+apply_gp_depth_trends() [dispatch point]
+├── convert_to_property_matrices()
+├── "joint_copula" (default) -> preserve_correlation_structure_joint()
+│   ├── extract_depth_length_scale()   (per property with a fitted model; mean)
+│   ├── build_depth_correlation_kernel() -> ensure_positive_definite_matrix()
+│   ├── sample_joint_depth_property_copula()
+│   └── apply_copula_to_marginals()
+├── "gp_quantile_retrofit" -> preserve_correlation_structure()
+│   ├── calculate_safe_gp_ratio()
+│   ├── apply_quantile_adjustment()
+│   └── correct_distribution_shape()
+├── (no correlation preservation / < 2 properties) -> apply_individual_adjustments()
+├── convert_to_long_format()
+└── merge_adjusted_data()
 ```
 
 ### Full GP + Integration Pipeline
@@ -840,29 +996,30 @@ apply_depth_gp_to_simulation() [MASTER, core-gp.R, whole-dataset path]
 ```
 NRCS Combined Data (SSURGO components/horizons)
 ↓
-prepare_nrcs_training_data() [gp-modeling.R]
+prepare_nrcs_training_data()
 ├── quality validation, name standardization, unsuitable-horizon filtering
 ├── auto grouping strategy selection [select_optimal_grouping()]
 └── property coalescing + soil_group assignment
 ↓
-fit_depth_gp_models() [gp-modeling.R]
+fit_depth_gp_models()
 ├── hierarchical fallback grouping [apply_hierarchical_grouping()]
 └── per-group GP fitting [fit_individual_gp_model() -> GPfit::GP_fit()]
 ↓
-GP Models (by property x soil group) ──────────────┐
-                                                     │
-Monte Carlo Simulation Output                       │
-(simulate_monte_carlo(), separate module)
-↓                                                    │
-match_soils_to_gp_models() [gp-modeling.R] ◄─────────┘
+GP Models (soilSIM_gp_models: by property x soil group) ─────┐
+                                                              │
+Monte Carlo Simulation Output (long format)                   │
+(simulate_monte_carlo() / SSURGO simulation, separate module) │
+↓                                                             │
+match_soils_to_gp_models() ◄──────────────────────────────────┘
 ↓ (cokey -> gp_model_group mapping)
-apply_depth_gp_to_simulation() [multivariate-adjustment.R, MASTER]
+apply_depth_gp_to_simulation() [MASTER]
 ├── per-cokey NRCS GP adjustment  [apply_nrcs_trend_adjustments()]
 ├── per-cokey local GP adjustment [apply_local_gp_adjustments()]
 │   └── both funnel through apply_gp_depth_trends()
 │       ├── reshape to matrices [convert_to_property_matrices()]
-│       ├── correlation-preserving quantile adjustment
-│       │   [preserve_correlation_structure()]
+│       ├── vertical-correlation adjustment
+│       │   [preserve_correlation_structure_joint() (default)
+│       │    or preserve_correlation_structure() ("gp_quantile_retrofit")]
 │       └── reshape back to long format [convert_to_long_format()]
 ↓
 combine_and_validate_results() + validate_integration_results()
@@ -872,48 +1029,74 @@ Final Results: GP-depth-adjusted, correlation-preserving realizations per cokey
 Statistics & Diagnostics (validation, summarization) [downstream module]
 ```
 
+In the SSURGO simulation pipeline only the local branch is used:
+`simulate_ssurgo_mapunit_draws()` -> `maybe_adjust_soil_data_depth_trend()` ->
+`adjust_one_cokey_depth_trend()` -> `apply_local_gp_adjustments()`.
+
 ## Key Integration Points
 
-### 1. Correlation-preserving quantile nudge (the core algorithm, both files)
+### 1. Method dispatch inside `apply_gp_depth_trends()`
 
 ```r
-# preserve_correlation_structure() / adjust_simulation_depthwise()
+vertical_correlation_method <- config$monte_carlo$vertical_correlation_method %||% "joint_copula"
+vertical_correlation_gating <- isTRUE(config$monte_carlo$vertical_correlation_gating)
+
+if (preserve_correlations && length(property_matrices) >= 2) {
+  if (identical(vertical_correlation_method, "joint_copula")) {
+    preserve_correlation_structure_joint(
+      property_matrices, gp_predictions, unique_depths, primary_property,
+      gp_models = gp_models, boundary_distinctness = boundary_distinctness
+    )
+  } else {
+    preserve_correlation_structure(property_matrices, gp_predictions, unique_depths, primary_property)
+  }
+} else {
+  apply_individual_adjustments(property_matrices, gp_predictions, unique_depths)
+}
+```
+
+### 2. Rank-carrying quantile retrofit (`gp_quantile_retrofit`, and `adjust_simulation_depthwise()`)
+
+```r
+# preserve_correlation_structure()
 gp_ratio <- calculate_safe_gp_ratio(gp_means, i)          # clamped to [0.1, 10]
 adjusted_curr <- apply_quantile_adjustment(
   reference_quantiles, curr_values, prev_values, gp_ratio, n_sims
-)
+)                                                          # == prev_values * gp_ratio
 adjusted_matrix[i, ] <- correct_distribution_shape(curr_values, adjusted_curr)
 ```
 
-### 2. GP model group lookup feeding NRCS adjustment
+### 3. GP model group lookup feeding NRCS adjustment
 
 ```r
-# process_single_cokey() [multivariate-adjustment.R]
+# process_single_cokey()
 model_group <- match_simulations_to_nrcs_models(cokey, cokey_mapping)
 result_data <- apply_nrcs_trend_adjustments(
-  result_data, gp_models, model_group, properties, preserve_correlations
+  result_data, gp_models, model_group, properties, preserve_correlations, config = config
 )
 ```
 
-### 3. Cross-file delegation (core-gp.R wrappers -> core-gp.R)
+### 4. Wrapper delegation for the single-cokey convenience path
 
 ```r
-# apply_nrcs_gp_adjustments_with_correlations() [gp-modeling.R]
+# apply_nrcs_gp_adjustments_with_correlations()
+properties <- infer_simulation_properties(simulation_data)
 apply_nrcs_trend_adjustments(
   cokey_data = simulation_data,
   gp_models = nrcs_gp_models,
   model_group = model_group,
-  properties = infer_simulation_properties(simulation_data),
+  properties = properties,
   preserve_correlations = preserve_correlations
 )
 ```
 
-### 4. Depth-scaled GP prediction shared by both files
+### 5. Depth-scaled GP prediction shared by every consumer
 
 ```r
-# predict_gp_depth_trends() [gp-modeling.R] - called from get_nrcs_gp_predictions(),
-# generate_local_predictions(), and extract_nrcs_depth_trends() in core-gp.R
+# predict_gp_depth_trends() - called from get_nrcs_gp_predictions(), generate_local_predictions(),
+# extract_nrcs_depth_trends(), validate_gp_models() and adjust_simulation_depthwise()
 scaled_depths <- (new_depths - scaling$min) / scaling$range
+scaled_depths <- pmax(0, pmin(1, scaled_depths))
 predictions <- GPfit::predict.GP(gp_model_info$gp_model, xnew = as.matrix(scaled_depths))
 ```
 
@@ -921,40 +1104,41 @@ predictions <- GPfit::predict.GP(gp_model_info$gp_model, xnew = as.matrix(scaled
 
 **External packages**:
 
-- `GPfit` - `GPfit::GP_fit()` / `GPfit::predict.GP()` are the actual GP regression engine used
-  throughout both files (single covariate: scaled depth).
-- `parallel` - `parallel::makeCluster()`/`clusterExport()`/`clusterEvalQ()`/`parLapply()` on
-  Windows, `parallel::mclapply()` elsewhere, used by `process_cokeys_parallel()` for cokey-level
-  parallel dispatch in `apply_depth_gp_to_simulation()`. No `future`/`furrr` usage was found in
-  either file - parallelism is base `parallel` only.
-- `dplyr` - pervasive for grouping/summarizing/filtering/joining throughout both files.
-- Base `stats` - `ecdf()`, `quantile()`, `cor()`, `var()`, `sd()`, `approx()` implement the
-  quantile-nudge/distribution-correction machinery.
+- `GPfit` - `GPfit::GP_fit()` / `GPfit::predict.GP()` are the GP regression engine (single covariate:
+  scaled depth); `GPfit::corr_matrix()` is used to evaluate the fitted correlation function in
+  `extract_depth_length_scale()`.
+- `future` / `future.apply` - cokey-level parallel dispatch in `process_cokeys_parallel()` through the
+  shared `run_parallel_lapply()` helper (`future::multisession`; the caller's plan is restored on exit).
+- `dplyr` - pervasive for grouping/summarizing/filtering/joining.
+- Base `stats` - `ecdf()`, `quantile()`, `pnorm()`, `uniroot()`, `cor()`, `var()`, `sd()`, `approx()`
+  implement the quantile-mapping, copula and diagnostics machinery.
 
 **soilSIM dependencies (inputs)**:
 
-- Monte Carlo simulation output (`simulate_monte_carlo()`, its `simulation_data`
-  array/long-format result) is the primary upstream input to both `simulate_soil_properties()`
-  (single-cokey) and `apply_depth_gp_to_simulation()` (whole-dataset).
-- Shared/general utility functions used throughout (validation, logging, configuration, error
-  handling) - `log_message()`, `handle_workflow_error()`, `validate_parameters()`,
-  `validate_data_quality()`, `validate_properties()`, `is_unsuitable()`, `standardize_property_names()`,
-  `safe_coalesce()`, `default_config()`, `predefined_properties()`, `track_progress()`,
-  `get_package_versions()` - these are not defined in either file and are assumed to come from a
-  shared validation/utility module elsewhere in the package.
-- No direct call into a `core-distributions.R`-style correlation-matrix-generation utility was found in
-  either file; `preserve_correlation_structure()`/`adjust_simulation_depthwise()` preserve
-  correlation implicitly via the shared reference-quantile mechanism rather than by explicitly
-  re-applying a target correlation matrix (e.g. no Cholesky step appears in these two files - that
-  logic lives upstream, in the Monte Carlo generation step that `simulate_soil_properties()` calls
-  into via `simulate_monte_carlo()`).
+- Monte Carlo simulation output (`simulate_monte_carlo()`'s array via
+  `flatten_simulation_array_to_long()`, or a long-format `simulation_data`) is the primary upstream
+  input to `simulate_soil_properties()` (single cokey) and `apply_depth_gp_to_simulation()`
+  (whole dataset); the SSURGO simulation pipeline supplies long-format draws to
+  `apply_local_gp_adjustments()`.
+- `ensure_positive_definite_matrix()` (`core-distributions.R`) repairs the depth kernel and the
+  property-correlation matrix; the Cholesky factors of both are taken inside
+  `sample_joint_depth_property_copula()`.
+- Shared utility functions (validation, logging, configuration, error handling) - `log_message()`,
+  `set_verbose_logging()`, `handle_workflow_error()`, `validate_parameters()`,
+  `validate_data_quality()`, `validate_properties()`, `is_unsuitable()`,
+  `standardize_property_names()`, `safe_coalesce()`, `default_config()`,
+  `predefined_properties()`, `track_progress()`, `get_package_versions()`,
+  `auto_detect_soil_properties()` - are defined elsewhere in the package.
+- `attach_osd_boundary_distinctness()` (`core-simulation.R`) attaches the `bound_sd` column that the
+  optional discontinuity gating reads.
 
 **Downstream consumers**:
 
 - The `integrated_data`/`validation_results` produced by `apply_depth_gp_to_simulation()` feed the
   Statistics & Diagnostics group (percentile/summary statistics computation and the broader
-  validation-diagnostics workflow), which consumes the GP-adjusted realizations as its input dataset
-  and the `validation_results` structure as a data-quality baseline.
+  validation-diagnostics workflow). `predict_gp_depth_trends()`, `k_fold_gp_cv()`,
+  `calculate_model_diagnostics()`, `assess_trend_monotonicity()` and `assess_realistic_values()` are
+  also used by the GP diagnostics in `diagnostics.R` / `diagnostics-checks.R`.
 
 ## Data Flow In/Out
 
@@ -964,21 +1148,47 @@ predictions <- GPfit::predict.GP(gp_model_info$gp_model, xnew = as.matrix(scaled
   raw property columns) -> `prepare_nrcs_training_data()`.
 - Monte Carlo realizations (long-format simulation data frame with `cokey`, `hzdept_r`,
   `simulation_number`, and per-property columns; or the raw `[horizon, property, realization]` array
-  from `simulate_monte_carlo()`) -> `simulate_soil_properties()` /
-  `apply_depth_gp_to_simulation()`.
+  from `simulate_monte_carlo()`, or `[depth x simulation]` matrices) -> `apply_local_gp_adjustments()` /
+  `apply_depth_gp_to_simulation()` / `simulate_soil_properties()` / `adjust_simulation_depthwise()`.
 - Fitted GP models (`fit_depth_gp_models()` output) and a cokey-to-group mapping
-  (`match_soils_to_gp_models()` output) -> both integration entry points.
+  (`match_soils_to_gp_models()` output) -> the NRCS integration entry points.
 - Correlation matrices (flat or genhz-keyed) -> `simulate_soil_properties()` (consumed only to pick
-  which matrix to hand to the Monte Carlo generator; not directly re-applied in this file).
+  which matrix to hand to the Monte Carlo generator).
+- Optional nested `config$monte_carlo$vertical_correlation_method` / `vertical_correlation_gating`
+  (produced by `default_monte_carlo_config()`).
 
 **Out**:
 
 - A fitted GP model set (`fit_depth_gp_models()`'s return value: per-property, per-group
-  models + diagnostics + summary), typically persisted via `export_gp_models()`/`load_gp_models()`.
-- GP-depth-adjusted, correlation-preserving realizations per cokey - either as a single-cokey long
-  data frame with validation attributes (`simulate_soil_properties()`) or a whole-dataset result list
-  (`apply_depth_gp_to_simulation()`'s `integrated_data` + `integration_metadata` +
-  `validation_results`), ready for percentile/statistical summarization downstream.
+  models + diagnostics + summary), optionally persisted via the internal `export_gp_models()` /
+  `load_gp_models()`.
+- GP-depth-adjusted, correlation-preserving realizations per cokey - a long data frame (same rows as
+  the input) from `apply_local_gp_adjustments()` / `apply_nrcs_trend_adjustments()` /
+  `apply_gp_depth_trends()`, a single-cokey long data frame with validation attributes
+  (`simulate_soil_properties()`), or a whole-dataset result list (`apply_depth_gp_to_simulation()`'s
+  `integrated_data` + `integration_metadata` + `validation_results`).
+
+## Behavior Notes and Limitations
+
+- The `"joint_copula"` random draws are not seeded inside the package functions; reproducibility
+  comes from the caller's `set.seed()` (or `simulate_ssurgo_mapunit_draws(seed = )`). `GPfit`'s
+  genetic-algorithm search and `k_fold_gp_cv()`'s fold assignment also use the global RNG (fitted
+  results are stable across runs but not bit-identical).
+- `"gp_quantile_retrofit"`: each realization keeps its surface percentile at every depth, producing
+  near-perfect depth correlation (see above).
+- Property correlation in the copula is estimated from the surface-depth draws only and applied at
+  every depth; the depth kernel uses a single length-scale (the mean over properties with a fitted
+  GP model).
+- In `"hybrid"` mode the local GP is fitted on data already adjusted by the NRCS step.
+- `process_single_cokey()` returns `NULL` for cokeys with fewer than two rows, so those rows are
+  absent from `apply_depth_gp_to_simulation()`'s `integrated_data`.
+- `apply_depth_gp_to_simulation()` computes `n_cokeys_successful`/`success_rate` from the number of
+  list entries (including `NULL` entries), so failed cokeys can be counted as successes in the
+  reported metadata.
+- The local GP needs at least 3 aggregated depth points; cokeys with exactly two depths pass the
+  `min_depths = 2` gate of the SSURGO pipeline but are returned unchanged.
+- The NRCS property mapping is a proxy table (silt uses the sand model, bulk density uses the clay
+  model, CEC/SOC/OM/water retention use the organic-matter model).
 
 ## Usage Example
 
@@ -996,23 +1206,32 @@ gp_models <- fit_depth_gp_models(
   optimize_hyperparameters = TRUE
 )
 
-# 2. Map the Monte Carlo simulation's cokeys onto GP model groups
-cokey_mapping <- match_soils_to_gp_models(
-  simulated_cokeys = unique(mc_results$simulation_data$cokey),
+predict(gp_models, new_depths = seq(0, 150, by = 10), property = "clay_pct")
+
+# 2. Map the simulation's cokeys onto GP model groups (internal function)
+cokey_mapping <- soilSIM:::match_soils_to_gp_models(
+  simulated_cokeys = unique(sim_long$cokey),
   nrcs_combined_data = nrcs_combined_data,
   gp_models = gp_models,
   property = "clay_pct"
 )
 
-# 3. Integrate the Monte Carlo output with the fitted GP models, preserving correlations
-integrated <- apply_depth_gp_to_simulation(
-  simulation_results = mc_results,
+# 3. Integrate a long-format simulation with the fitted GP models (internal function).
+#    sim_long has cokey, hzdept_r, simulation_number and property columns.
+integrated <- soilSIM:::apply_depth_gp_to_simulation(
+  simulation_results = list(simulation_data = sim_long),
   gp_models = gp_models,
   cokey_mapping = cokey_mapping,
   integration_method = "hybrid",
   preserve_correlations = TRUE,
-  parallel = TRUE
+  parallel = FALSE
 )
 
 final_realizations <- integrated$integrated_data
+
+# Exported per-cokey routes (one cokey's long-format rows):
+adjusted <- apply_local_gp_adjustments(
+  cokey_data, properties = c("claytotal", "sandtotal"),
+  config = list(monte_carlo = list(vertical_correlation_method = "joint_copula"))
+)
 ```

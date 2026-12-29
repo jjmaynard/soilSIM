@@ -26,11 +26,12 @@ both strictly interior (excluding p=0/p=1 if present).}
 \description{
 When the number of interior percentiles (\code{p} strictly in \verb{(0,1)}) equals
 the number of metalog terms, the fit is an EXACTLY-DETERMINED linear
-system (\code{solve(Y, z)}), not an optimization - validated (upstream) to
-~1e-12 against \code{rmetalog::metalog()}. This is the fast path \code{rmetalog}
-itself takes when its solution is already feasible; see
-\code{check_metalog_feasible()}/\code{quantile_metalog_linear_fallback()} for the
-guard \code{rmetalog}'s own LP feasibility-correction would otherwise provide.
+system (\code{solve(Y, z)}), not an optimization; the coefficients agree with
+\code{rmetalog::metalog()} to ~1e-12. The fitted quantile function passes exactly
+through every supplied percentile. A non-monotonic (infeasible) fit is detected by
+\code{check_metalog_feasible()} and handled by
+\code{quantile_metalog_linear_fallback()}, which \code{fit_percentile_triplet()} /
+\code{quantile_from_fit()} use to fall back to a piecewise-linear CDF.
 }
 \seealso{
 Other distributions: 

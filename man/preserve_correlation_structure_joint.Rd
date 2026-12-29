@@ -54,12 +54,12 @@ unadjusted \code{property_matrices} (with a warning) on insufficient dimensions 
 mapping failure, matching \code{preserve_correlation_structure()}'s own graceful-failure contract.
 }
 \description{
-Drop-in alternative to \code{preserve_correlation_structure()} - same required parameters, in the
-same order, so existing call sites work unchanged - that replaces its sequential
-\code{gp_ratio}/single-"primary-property" retrofit with the joint Kronecker-copula sampler from
-the joint Kronecker-copula sampler (sample_joint_depth_property_copula() +
+The default vertical-correlation method. Drop-in alternative to
+\code{preserve_correlation_structure()} (same required parameters, in the same order) that uses the
+joint Kronecker-copula sampler (\code{sample_joint_depth_property_copula()} followed by
 \code{apply_copula_to_marginals()}), so depth correlation and property correlation are satisfied
-SIMULTANEOUSLY by construction rather than approximated by a rank-copying retrofit.
+SIMULTANEOUSLY by construction rather than approximated by a rank-copying retrofit. The
+property correlation is estimated from the surface-depth draws.
 \code{primary_property} is accepted (for signature compatibility with
 \code{preserve_correlation_structure()}) but unused - the joint method has no need for a single
 reference property, since every property's correlation to every other is modeled directly via

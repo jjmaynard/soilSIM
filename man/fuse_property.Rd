@@ -4,7 +4,7 @@
 \alias{fuse_property}
 \alias{fuse_property.default}
 \alias{fuse_property.percentile_rasters}
-\title{Fuse a prior and likelihood belief distribution, dispatching by input shape}
+\title{Fuse a prior and likelihood belief distribution (S3 generic)}
 \usage{
 fuse_property(prior, likelihood, ...)
 
@@ -32,7 +32,8 @@ fuse_property(prior, likelihood, ...)
 \arguments{
 \item{prior, likelihood}{Either numeric vectors of raw samples (both sides
 must be vectors), or named lists of family-native parameters matching
-\code{family} (both sides must be lists).}
+\code{family} (both sides must be lists). For the raster method, \code{new_percentile_rasters()}
+lists of percentile-value \code{SpatRaster}s.}
 
 \item{...}{Passed to the dispatched method.}
 
@@ -58,22 +59,34 @@ general route.}
 \item{threshold_cells}{Raster method only; see \code{\link[=fuse_property_adaptive]{fuse_property_adaptive()}}.}
 }
 \value{
-For the general route: a numeric vector of posterior samples
-(\code{update_prior()}'s native output). For the closed-form route: the
+For the default method's general route: a numeric vector of posterior samples
+(\code{update_prior()}'s native output). For its closed-form route: the
 family-native posterior parameter list (\code{fuse_distribution()}'s native output).
 These are NOT the same shape - documented deliberately rather than
 forced into a fake-uniform contract, since the caller already knows
-which shape it's passing in and therefore which shape it gets back.
+which shape it's passing in and therefore which shape it gets back. For the
+\code{percentile_rasters} method: the list returned by \code{fuse_property_adaptive()}
+(\code{posterior}, \code{route}, \code{route_detail}, \code{n_fallback_cells}, \code{dist}, \code{dist_source},
+\code{skew_proxy}).
 }
 \description{
-Unlike the raster-native reference (\code{fuse_adaptive()}), which dispatches
-between the general and closed-form routes by AOI cell count - a concept
-with no tabular analogue - this dispatches on the SHAPE of \code{prior}/
-\code{likelihood}: atomic numeric vectors (raw samples) route to the fully
-general \code{update_prior()}; named lists of family-native parameters
-route to the closed-form \code{fuse_distribution()}. This removes the "which
-heuristic" ambiguity entirely, since the caller's input shape already
-determines which route applies.
+\code{fuse_property()} is an S3 generic that dispatches on the CLASS of \code{prior}:
+\itemize{
+\item a plain numeric vector or plain list goes to \code{fuse_property.default()}
+(scalar/vector fusion, documented below);
+\item a list tagged by \code{\link[=new_percentile_rasters]{new_percentile_rasters()}} goes to
+\code{fuse_property.percentile_rasters()} (raster-native fusion, forwarding to the
+internal \code{fuse_property_adaptive()}).
+}
+}
+\details{
+The default method dispatches on the SHAPE of \code{prior}/\code{likelihood}, unlike the
+raster-native reference (\code{fuse_adaptive()}), which dispatches between the general and
+closed-form routes by AOI cell count - a concept with no tabular analogue: atomic numeric
+vectors (raw samples) route to the fully general \code{update_prior()}; named lists of
+family-native parameters route to the closed-form \code{fuse_distribution()}. This removes the
+"which heuristic" ambiguity entirely, since the caller's input shape already determines which
+route applies.
 }
 \seealso{
 Other bayesian-fusion: 

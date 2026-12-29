@@ -17,13 +17,16 @@ convention, since they're ROSETTA's own API contract), plus \code{compname},
 }
 \value{
 A long-format data frame with one row per \code{cokey} per depth slab
-actually spanned by that component's horizons (slab boundaries per
-\code{slab.structure = c(0, 5, 15, 30, 60, 100)}), with columns \code{cokey},
-\code{top}, \code{bottom}, \code{AWHC} (mean available water holding capacity over that
-slab). The \code{tidyr::pivot_wider()} step widens on \code{variable} (always
-\code{"AWHC"} here, since only one property is slabbed), so it does not
-collapse depth slabs into columns - it exists to match \code{aqp::slab()}'s
-long output shape to a plain \code{value}-column contract.
+(slab boundaries per \code{slab.structure = c(0, 5, 15, 30, 60, 100)}, i.e. five
+slabs per \code{cokey}), with columns \code{cokey}, \code{top}, \code{bottom}, \code{AWHC} (mean
+available water holding capacity over that slab, averaged across all
+simulated draws of the component's overlapping horizons; \code{NA} for a slab
+the component's horizons do not reach). The number of draws per horizon is
+fixed at \code{simulate_vg_aws()}'s default (100). The \code{tidyr::pivot_wider()}
+step widens on \code{variable} (always \code{"AWHC"} here, since only one property
+is slabbed), so it does not collapse depth slabs into columns - it exists
+to match \code{aqp::slab()}'s long output shape to a plain \code{value}-column
+contract. The global RNG is reseeded as described in \code{simulate_vg_aws()}.
 }
 \description{
 Runs \code{soilDB::ROSETTA()} on soil texture/bulk-density/water-retention

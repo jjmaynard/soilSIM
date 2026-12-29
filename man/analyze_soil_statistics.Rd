@@ -16,50 +16,69 @@ analyze_soil_statistics(
 )
 }
 \arguments{
-\item{processed_data}{Processed SSURGO data from the statistics step}
+\item{processed_data}{Processed SSURGO horizon data frame; needs \code{cokey}, \code{hzdept_r} and numeric
+\verb{_r} property columns. An optional \code{genhz} column groups the missing-value handling and, in the
+enhanced chain, the horizon-stratified correlations.}
 
-\item{analysis_config}{List of analysis configuration parameters}
+\item{analysis_config}{List of overrides merged (deep merge) onto \code{\link[=default_statistics_config]{default_statistics_config()}}.
+\code{missing_value_strategy}, \code{stratify_by_horizon}, \code{quality_thresholds} and \code{return_processed_data}
+are read from the top level of the merged list, so override them as flat keys
+(\code{list(stratify_by_horizon = FALSE)}); \code{min_quality_score} is read from
+\code{statistical_analysis} first and then the top level; \code{minimum_observations} and the other
+analysis keys are read by the chain-specific functions (see \code{\link[=run_comprehensive_correlation_analysis]{run_comprehensive_correlation_analysis()}}).}
 
-\item{correlation_methods}{Character vector of correlation methods to apply}
+\item{correlation_methods}{Character vector of correlation methods to apply
+(\code{"pearson"}, \code{"spearman"}, \code{"kendall"}).}
 
-\item{distribution_fitting}{Logical; perform distribution fitting analysis}
+\item{distribution_fitting}{Logical; run step 5 (distribution analysis).}
 
-\item{outlier_detection}{Logical; perform statistical outlier detection}
+\item{outlier_detection}{Logical; run step 6 (outlier detection).}
 
-\item{validate_results}{Logical; validate statistical results (default: TRUE)}
+\item{validate_results}{Logical; run step 8 (statistical-results validation). Default \code{TRUE}.}
 
-\item{use_enhanced_chain}{Logical (default \code{FALSE}). \code{FALSE} runs the \verb{_safe} chain -
-\code{run_comprehensive_correlation_analysis_safe()} / \code{analyze_property_distributions_safe()} /
-\code{detect_comprehensive_outliers_safe()} / \code{validate_statistical_results_safe()} /
-\code{generate_statistical_quality_report_safe()} - preserving today's output shape exactly
-(pinned by an \code{identical()} regression test). \code{TRUE} routes through the richer enhanced
-functions instead (parametric distribution fits with AIC/BIC/convergence, per-method outlier
-detection, multivariate Mahalanobis outliers, stratified + ILR texture correlations). The two
-return \strong{different, non-interchangeable shapes} - notably \code{distribution_analysis$fitted_distributions[[prop]]}
-is a flat stats list under \verb{_safe} and a family-name-keyed list of fit objects under enhanced.
-Both chains stay public API. Whether the default should ever flip is a separate, later,
-benchmark-driven decision.}
+\item{use_enhanced_chain}{Logical (default \code{FALSE}). \code{FALSE} runs the lightweight \verb{_safe} chain
+(global correlation matrices, descriptive per-property summaries instead of fitted
+distributions, IQR-only outliers, a thin validation and quality report). \code{TRUE} routes steps
+4, 5, 6, 8 and 9 through the enhanced functions instead: \code{\link[=run_comprehensive_correlation_analysis]{run_comprehensive_correlation_analysis()}},
+\code{\link[=analyze_property_distributions]{analyze_property_distributions()}}, \code{\link[=detect_comprehensive_outliers]{detect_comprehensive_outliers()}},
+\code{\link[=validate_statistical_results]{validate_statistical_results()}} and \code{\link[=generate_statistical_quality_report]{generate_statistical_quality_report()}} (parametric fits with
+AIC/BIC/convergence, per-method and Mahalanobis outliers, stratified and ILR texture correlations).
+The two chains return different, non-interchangeable shapes; notably
+\code{distribution_analysis$fitted_distributions[[prop]]} is a flat statistics list under \verb{_safe} and a
+family-name-keyed list of fit objects under the enhanced chain.}
 
-\item{verbose}{Logical; provide detailed progress messages}
+\item{verbose}{Logical; if \code{TRUE}, temporarily raises the log level to INFO for the duration of the call
+(default \code{getOption("ssurgo.verbose", FALSE)}).}
 }
 \value{
-List containing comprehensive statistical analysis results
+A \code{soilSIM_statistics} object (a classed list; \code{$} and \code{[[} access are unchanged) with elements
+\code{correlation_matrices} (the whole correlation-analysis list: \code{matrices}, \code{summary}, \code{validation},
+plus \code{stratified} and \code{texture_analysis} in the enhanced chain), \code{distribution_analysis} (\code{NULL} if
+skipped or failed), \code{outlier_analysis} (\code{NULL} if skipped or failed), \code{property_statistics}
+(per-property descriptive statistics from \code{\link[=compute_property_statistics]{compute_property_statistics()}}), \code{validation_results}
+(\code{NULL} if \code{validate_results = FALSE}), \code{analysis_metadata} (timing, config, counts, scores),
+\code{quality_report}, \code{data_validation} and \code{processed_data} (the cleaned data, only when
+\code{return_processed_data} is \code{TRUE}; otherwise \code{NULL}).
 }
 \description{
-Statistical analysis for data validation,
-error handling, logging, and statistical computations.
+Runs the descriptive-statistics pipeline over a processed SSURGO horizon table in ten steps:
+input data-quality validation, numeric \verb{_r} property identification, missing-value handling,
+correlation analysis, optional distribution analysis, optional outlier detection, per-property
+descriptive statistics, optional results validation, a quality report, and run metadata.
+Steps 4-6 (correlation, distribution, outlier analysis) are wrapped in \code{tryCatch}, so a failure
+there degrades to an empty component with a warning; the other steps are not wrapped.
 }
 \examples{
 \dontrun{
-# Basic statistical analysis
+# Default (lightweight) chain
 stats_result <- analyze_soil_statistics(
-  processed_data,
-  analysis_config = list(
-    stratify_by_horizon = TRUE,
-    include_texture_analysis = TRUE,
-    correlation_threshold = 0.05
-  )
+ processed_data,
+ analysis_config = list(stratify_by_horizon = TRUE, minimum_observations = 10)
 )
+stats_result$quality_report$overall_quality_score
+
+# Enhanced chain: parametric fits, per-method and multivariate outliers, ILR texture correlations
+enhanced <- analyze_soil_statistics(processed_data, use_enhanced_chain = TRUE)
 }
 
 }

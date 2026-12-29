@@ -17,8 +17,7 @@ the same shape \code{preserve_correlation_structure()} already consumes.}
 \item{gp_predictions}{Optional named list of per-property depth-trend mean vectors (length
 \code{n_depths}), e.g. from \code{predict_gp_depth_trends()}. When supplied for a property, that
 property's marginal at each depth is re-centered (a location shift only - shape/spread
-preserved) onto the GP-predicted mean before the quantile mapping, replacing the old
-sequential \code{gp_ratio} nudge with a single direct shift.}
+preserved) onto the GP-predicted mean before the quantile mapping.}
 }
 \value{
 A named list of \verb{n_depths x n_sims} matrices, same shape/names as \code{property_matrices}.

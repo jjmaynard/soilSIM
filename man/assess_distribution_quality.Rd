@@ -14,6 +14,7 @@ optionally with a \code{fits} field (see \code{\link[=fit_property_distributions
 List with \code{quality_score}, \code{n_properties}.
 }
 \description{
-Real score based on the fraction of per-property distribution-fit
-entries that produced a non-empty \code{fits} list.
+Score based on the fraction of per-property distribution-fit
+entries that are non-NULL and either have no \code{fits} field or a non-empty one.
 }
+\keyword{internal}

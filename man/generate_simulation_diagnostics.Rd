@@ -26,7 +26,10 @@ generate_simulation_diagnostics(
 \value{
 List with \code{per_property} (named list of \code{sim_mean}/\code{sim_sd}/
 \code{orig_mean}/\code{orig_sd}), \code{correlation_method}, \code{n_properties}, \code{timestamp}.
+Original values are read from a column named exactly like the property, so they are
+\code{NA} for data that carries only \verb{<property>_l/_r/_h} columns.
 }
 \description{
 Computes real per-property simulated vs. original mean/SD comparisons.
 }
+\keyword{internal}

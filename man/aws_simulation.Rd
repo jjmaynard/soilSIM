@@ -4,10 +4,11 @@
 \alias{aws_simulation}
 \title{Van Genuchten / ROSETTA-Based Available Water Storage (AWS) Modeling}
 \description{
-Closed-form van Genuchten water-retention evaluation, Monte
-Carlo simulation of available water holding capacity (AWHC) from
-\code{soilDB::ROSETTA()}-derived pedotransfer parameters, and depth-sliced
-available-water-storage summaries for a set of soil components. These
-three functions are self-contained and depend on no other part of the
-package.
+Closed-form van Genuchten water-retention evaluation
+(\code{van_genuchten()}, exported), Monte Carlo simulation of available water
+holding capacity (AWHC) from \code{soilDB::ROSETTA()}-derived pedotransfer
+parameters (\code{simulate_vg_aws()}, internal), and depth-sliced
+available-water-storage summaries for a set of soil components
+(\code{compute_aws()}, internal; call as \code{soilSIM:::compute_aws()}). These
+functions are self-contained and depend on no other part of the package.
 }

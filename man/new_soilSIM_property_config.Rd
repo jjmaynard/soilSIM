@@ -14,5 +14,5 @@ An object of class \code{soilSIM_property_config}.
 }
 \description{
 Wraps a property-configuration list (\code{\link[=default_property_config]{default_property_config()}},
-\code{\link[=create_custom_property_config]{create_custom_property_config()}}).
+\code{\link[=create_custom_property_config]{create_custom_property_config()}}). Adds a \code{print()} method (number and names of properties).
 }

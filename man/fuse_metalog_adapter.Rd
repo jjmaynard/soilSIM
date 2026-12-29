@@ -19,6 +19,15 @@ fuse_metalog_adapter(
 )
 }
 \arguments{
+\item{prior_value_rasters, lik_value_rasters}{Lists of percentile-value SpatRasters (the FULL
+set, including p=0/p=1 if present; only the interior percentiles are used for the metalog fit).}
+
+\item{prior_probs, lik_probs}{Probability vectors matching each side's value-raster list.}
+
+\item{property_config}{List with \code{bounds} and optionally \code{boundedness} (default \code{"b"}).}
+
+\item{verbose}{If TRUE (default), print the chosen route.}
+
 \item{posterior_probs}{Numeric probabilities (0-1) at which to report posterior percentiles.
 \code{NULL} (default) resolves to \link{FUSE_POSTERIOR_DEFAULT_PROBS}. Computed via
 \code{qnorm_percentiles_raster()} on the final fused \verb{(mu, sigma)} - this route already reduces
@@ -32,13 +41,16 @@ percentile output too.}
 \code{fuse_closed_form()}'s normal/beta/gamma/lognormal routes (its fit is an exact linear
 interpolation through fixed percentile knots) - the real extension is interpolating through
 each mukey's REAL empirical percentiles (\code{mukey_draws_percentiles_raster()}) instead of the
-percentile-reconstruction values, wherever a mukey has draws coverage. \code{NULL} (default, or
-absorbed via \code{...} if passed positionally-incompatible) preserves the original
-percentile-reconstruction behavior exactly.}
+percentile-reconstruction values, wherever a mukey has draws coverage. \code{NULL} (default) uses the
+percentile-reconstruction values.}
 
 \item{...}{Absorbed and ignored - lets this function sit behind \code{fuse_property_adaptive()}'s
 \code{...} passthrough (which also forwards \code{n_samples}/\code{grid_resolution} meant for other routes)
 without erroring on arguments this route doesn't use.}
+}
+\value{
+\code{list(posterior = , route = "closed_form_metalog_adapter", route_detail = list(prior_infeasible = , lik_infeasible = ), n_fallback_cells = )}. \code{posterior} is \code{list(mu, sigma, percentiles)};
+\code{n_fallback_cells} counts cells infeasible on either side.
 }
 \description{
 Metalog adapter for \code{fuse_property_adaptive()}: closed-form route via metalog-fitted

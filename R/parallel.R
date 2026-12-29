@@ -1,12 +1,12 @@
 #' @title Shared `future`/`future.apply` Parallel Dispatch Helper
-#' @description A single internal helper standardizing this package's parallel processing on
-#'   `future`/`future.apply` (`future::multisession`, which behaves identically on Windows and
-#'   Unix), replacing the hand-rolled base-`parallel::` boilerplate (OS branching between
-#'   `parallel::makeCluster()`/`parLapply()` on Windows and `parallel::mclapply()` elsewhere,
-#'   explicit `library(soilSIM)` on Windows workers, explicit `soil_workflow_log_config`
-#'   propagation) shared by `process_cokeys_parallel()`
-#'   (`core-gp.R`), `run_parallel_simulation()` (`core-montecarlo.R`), and
-#'   `maybe_adjust_soil_data_depth_trend()` (`adapter-ssurgo-simulate.R`).
+#' @description A single internal helper, `run_parallel_lapply()`, through which the package
+#'   runs its parallel work on `future`/`future.apply` (`future::multisession`, which behaves
+#'   identically on Windows and Unix). It handles worker-count resolution, plan setup and
+#'   restoration, propagation of the `soil_workflow_log_config` option to workers, and the
+#'   sequential fallback. Callers: `process_cokeys_parallel()` (`core-gp.R`),
+#'   `run_parallel_simulation()` (`core-montecarlo.R`), `maybe_adjust_soil_data_depth_trend()`
+#'   (`adapter-ssurgo-simulate.R`) and `simulate_profile_depths()` for a `SoilProfileCollection`
+#'   (`core-simulation.R`).
 #' @name parallel_utils
 NULL
 
@@ -20,14 +20,13 @@ NULL
 #'   starting more workers than there is work). A resolved value `<= 1` skips `future::plan()`
 #'   setup entirely and just runs `lapply(X, FUN, ...)`.
 #' @param future_seed Passed through to `future.apply::future_lapply()`'s `future.seed` argument.
-#'   Use `TRUE` whenever `FUN` (or anything it calls) uses R's RNG, to get `future`'s
-#'   parallel-safe RNG streams - this is more callers than it first appears: besides the obvious
-#'   cases (Monte Carlo draws, profile perturbation), `GPfit::GP_fit()`'s internal hyperparameter
-#'   search is a genetic algorithm and genuinely uses RNG too (confirmed empirically via
-#'   `future_lapply()`'s "UNRELIABLE VALUE" warning when this was left `FALSE` for a GP-fitting
-#'   caller in this package), even though its fitted result is highly stable across runs. Default
-#'   `FALSE` matches `future_lapply()`'s own default; only leave it `FALSE` for `FUN` you've
-#'   confirmed doesn't touch the RNG anywhere in its call chain.
+#'   Use `TRUE` (or an integer seed) whenever `FUN`, or anything it calls, uses R's RNG, to get
+#'   `future`'s parallel-safe RNG streams. That includes Monte Carlo draws and profile
+#'   perturbation, and also `GPfit::GP_fit()`, whose hyperparameter search is a genetic algorithm
+#'   that uses the RNG (leaving this `FALSE` for a GP-fitting caller triggers `future_lapply()`'s
+#'   "UNRELIABLE VALUE" warning), even though its fitted result is stable across runs. Default
+#'   `FALSE` matches `future_lapply()`; leave it `FALSE` only for a `FUN` that does not touch the
+#'   RNG anywhere in its call chain.
 #' @param op_name A short label used in the log message and as `handle_workflow_error()`'s
 #'   context string if dispatch fails.
 #' @param sequential_fallback A zero-argument closure invoked if dispatch fails and `catch_errors
@@ -59,9 +58,7 @@ run_parallel_lapply <- function(X, FUN, ..., n_cores = NULL, future_seed = FALSE
   log_message("INFO", paste("Running", op_name, "in parallel with", n_cores, "workers"), category = "Parallel")
 
   # Snapshot the CALLER's plan (not a hardcoded assumption of sequential()) and restore it
-  # unconditionally via on.exit() - fixes a real bug in an earlier future-based function in this
-  # package, which only reverted to sequential() on its own success path, clobbering a caller's
-  # pre-existing plan (or leaving multisession active indefinitely) on error.
+  # unconditionally via on.exit(), so a caller's pre-existing plan survives both success and error.
   old_plan <- future::plan()
   future::plan(future::multisession, workers = n_cores)
   on.exit(future::plan(old_plan), add = TRUE)

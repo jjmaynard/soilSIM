@@ -136,9 +136,13 @@ available_properties <- function(property_lookup) {
 
 #' Get Predefined Property Sets
 #'
-#' Returns property lists for common soil data sources
+#' Returns property lists for common soil data sources: `"ssurgo"` (the `Property` column of
+#' `build_ssurgo_property_lookup()`: `sandtotal`, `claytotal`, `silttotal`, `dbovendry`,
+#' `ph1to1h2o`, `cec7`, `om`, `wthirdbar`, `wfifteenbar`, `caco3`, `ec`, `ecec`, `gypsum`, `sar`,
+#' `rfv`), `"nrcs"`, `"laboratory"` and `"basic"`. An unknown source logs a warning and returns
+#' `character(0)`.
 #'
-#' @param source_name Name of the property source
+#' @param source_name Name of the property source (case-insensitive)
 #'
 #' @return Vector of property names
 #'
@@ -214,10 +218,21 @@ extract_properties_from_dataframe <- function(df) {
 
 #' Validate Properties with Synonyms
 #'
+#' Validates requested property names against the SSURGO property synonym table
+#' (`.ssurgo_property_synonyms()` in `R/utils.R`): a name is valid if it equals a known base
+#' name, its `_r` form or a listed alias (e.g. `"clay"`, `"bulk_density"`, `"ph"`), or matches
+#' after stripping an `_r`/`_l`/`_h` suffix. It only validates; it does not translate a synonym
+#' into the canonical property name, so callers that need canonical names (for example the SSURGO
+#' SQL query) must still pass them.
+#'
+#' @details
+#' `property_lookup` is currently ignored (the SSURGO synonym table is always used) and
+#' `strict_mode` is accepted but unused: the result is invalid whenever the share of invalid names
+#' exceeds `max_invalid_pct`.
 #'
 #' @param properties Vector of property names to validate
-#' @param property_lookup Property lookup source
-#' @param strict_mode Enable strict validation
+#' @param property_lookup Property lookup source (currently ignored)
+#' @param strict_mode Accepted for interface compatibility (currently unused)
 #' @param max_invalid_pct Maximum percentage of invalid properties allowed
 #' @param performance_threshold Performance warning threshold
 #'
@@ -404,9 +419,9 @@ default_property_synonyms <- function(property_lookup) {
 #' @return Property lookup object
 #'
 #' @section Usage note:
-#' Fully implemented and exported, but not currently called from anywhere
-#' else in the package (confirmed by source grep) - standalone public API
-#' for callers who need it, not dead/broken code.
+#' Fully implemented but internal (`@keywords internal`, not exported) and not currently
+#' called from anywhere else in the package (confirmed by source grep) - a standalone
+#' helper, not dead/broken code.
 #'
 #' @keywords internal
 create_property_lookup <- function(properties, synonyms = NULL, metadata = NULL) {

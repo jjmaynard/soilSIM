@@ -7,13 +7,18 @@
 validate_statistical_config(config)
 }
 \arguments{
-\item{config}{Configuration to validate}
+\item{config}{Configuration to validate.}
 }
 \value{
-Validation results
+List with \code{valid}, \code{errors}, \code{warnings} and \code{corrected_parameters}.
 }
 \description{
-Validate statistical analysis configuration
+Validates the statistical-analysis keys of a configuration (unwrapping \code{config$statistical_analysis} if
+present) against a fixed specification with \code{validate_parameters(strict_mode = FALSE)}.
+\code{minimum_observations}, \code{missing_data_threshold}, \code{min_quality_score}, \code{correlation_methods},
+\code{missing_value_strategy} and \code{error_recovery_action} are required; \code{outlier_methods} and
+\code{distribution_methods} are optional. Out-of-range values only produce warnings; missing required keys,
+wrong types and invalid choices are errors. Returns a report list and never throws.
 }
 \seealso{
 Other statistics: 

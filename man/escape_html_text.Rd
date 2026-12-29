@@ -15,3 +15,4 @@ Character vector with \code{&}, \code{<}, \code{>} escaped.
 \description{
 Escape Text for Inclusion in HTML
 }
+\keyword{internal}

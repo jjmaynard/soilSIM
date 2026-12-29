@@ -27,7 +27,10 @@ log level so \code{INFO}-level progress messages print for the duration
 of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-simulation parameters
+A list with one element per row of \code{simulation_data}; each is a named list
+(by property) of \code{list(family=, fit=, source=)}. \code{source} is \code{"complete"} or
+\code{"estimated"} for ordinary properties and \code{"ilr_mc"} for composition pseudo-properties.
+A property (or a whole group) with no usable triplet is absent from that horizon's list.
 }
 \description{
 Parameter preparation. Composition-group pseudo-properties (e.g.

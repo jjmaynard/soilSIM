@@ -34,6 +34,12 @@ of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 Prepared simulation data
 }
 \description{
-Prepare Simulation Data
+Filters \code{soil_data} to horizons suitable for simulation: not flagged
+\code{unsuitable_horizon}, \code{hzdepb_r <= config$monte_carlo$max_depth} (when \code{hzdepb_r}
+exists), and with at least one non-missing \verb{_r} value among the real properties. An
+existing \code{unsuitable_horizon} column is used as-is (the SSURGO infill pipeline sets it
+with organic horizons kept); when absent it is computed with
+\code{is_unsuitable(strict_mode = config$monte_carlo$strict_unsuitability)}, whose default
+\code{exclude_organic = FALSE} flags organic (O) horizons unsuitable.
 }
 \keyword{internal}

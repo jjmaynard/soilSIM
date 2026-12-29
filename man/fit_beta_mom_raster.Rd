@@ -3,8 +3,7 @@
 \name{fit_beta_mom_raster}
 \alias{fit_beta_mom_raster}
 \alias{quantile_beta_mom_raster}
-\title{Method-of-moments Beta fit: alpha/beta rasters are pure arithmetic on
-mean/variance rasters.}
+\title{Method-of-Moments Beta Fit (Raster)}
 \usage{
 fit_beta_mom_raster(mean_r, var_r)
 
@@ -17,12 +16,21 @@ quantile_beta_mom_raster(fit, q)
 
 \item{q}{Target quantile probability.}
 }
+\value{
+\code{fit_beta_mom_raster()}: \code{list(alpha = SpatRaster, beta = SpatRaster)}.
+\code{quantile_beta_mom_raster()}: a \code{SpatRaster} of \code{qbeta(q, alpha, beta)} values (via
+\code{terra::lapp()}), in the same unit-interval space as the fit.
+}
 \description{
 Method-of-moments Beta fit: alpha/beta rasters are pure arithmetic on
-mean/variance rasters.
+mean/variance rasters (\code{common = m (1 - m) / v - 1}, \code{alpha = m * common},
+\code{beta = (1 - m) * common}). APPROXIMATE relative to MLE; used as the seed of
+\code{fit_beta_mle_newton_raster()}.
 }
 \seealso{
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},
@@ -50,6 +58,8 @@ Other raster-fusion:
 \code{\link{wrap_nested_rasters}()}
 
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

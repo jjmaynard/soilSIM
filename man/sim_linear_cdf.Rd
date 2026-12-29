@@ -6,6 +6,14 @@
 \usage{
 sim_linear_cdf(probs, values, n)
 }
+\arguments{
+\item{probs, values}{Matching sorted percentile probabilities (0-1) and values.}
+
+\item{n}{Number of draws.}
+}
+\value{
+Numeric vector of \code{n} draws.
+}
 \description{
 Piecewise-linear inverse-CDF sampler (nonparametric, exact at knots, clamped tails)
 }

@@ -40,13 +40,14 @@ The AOI is a small polygon (about 1 km x 1 km) near Amador County, CA:
 amador_wkt <- "POLYGON((-120.5 38.5, -120.4 38.5, -120.4 38.6, -120.5 38.6, -120.5 38.5))"
 ```
 
-`fetch_ssurgo_data()` queries NRCS Soil Data Access live for this AOI, then filters to a
-maximum depth. That call is shown here for reference, but this vignette loads a cached copy of its
-real output so the vignette builds without a live network dependency:
+`fetch_ssurgo_data()` (an internal function, so it is called as `soilSIM:::fetch_ssurgo_data()`)
+queries NRCS Soil Data Access live for this AOI, then filters to a maximum depth. That call is
+shown here for reference, but this vignette loads a cached copy of its real output so the vignette
+builds without a live network dependency:
 
 ```{r, eval = FALSE}
 # The real call this vignette's cached data came from:
-ssurgo_amador <- fetch_ssurgo_data(
+ssurgo_amador <- soilSIM:::fetch_ssurgo_data(
   aoi_wkt = amador_wkt,
   properties = c("sandtotal", "claytotal", "silttotal", "dbovendry", "ph1to1h2o",
                  "cec7", "om", "wthirdbar", "wfifteenbar"),
@@ -64,8 +65,9 @@ length(unique(raw_data$mukey))
 
 This AOI resolves to `r length(unique(raw_data$mukey))` real map units and
 `r length(unique(raw_data$cokey))` soil components. `process_ssurgo_data()` cleans and standardizes
-the raw download - flagging unsuitable horizons (bedrock, cemented pans, organic layers) that
-shouldn't feed property simulation:
+the raw download - flagging unsuitable horizons (bedrock, cemented pans, and organic layers, which
+are flagged at this stage). The next step recomputes the flag so that organic horizons, unlike
+restrictive layers, are treated as real material and infilled:
 
 ```{r}
 processed <- process_ssurgo_data(raw_data, max_depth = 150, verbose = FALSE)
@@ -251,7 +253,8 @@ ggplot(gp_depth_trend, aes(x = depth, y = mean)) +
 ```
 
 From here,
-`apply_depth_gp_to_simulation()` (see the "GP Modeling & Multivariate Adjustment" architecture article)
+the internal `apply_depth_gp_to_simulation()` (built on the exported `apply_gp_depth_trends()`; see the
+"GP Modeling & Multivariate Adjustment" architecture article)
 combines these depth-trend models with a Monte Carlo simulation like `mc_result` above, nudging
 each realization toward its group's fitted depth trend while preserving the cross-property
 correlation structure - the natural next step beyond this vignette's scope.
@@ -259,5 +262,5 @@ correlation structure - the natural next step beyond this vignette's scope.
 ## Where this data came from
 
 The cached data this vignette loads (`inst/extdata/ssurgo_amador.rds`) was produced once by
-`data-raw/build_vignette_data.R`, which calls `fetch_ssurgo_data()` live against NRCS Soil
+`data-raw/build_vignette_data.R`, which calls the internal `fetch_ssurgo_data()` live against NRCS Soil
 Data Access for the AOI above. Re-run that script to refresh it.

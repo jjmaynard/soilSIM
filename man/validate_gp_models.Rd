@@ -12,19 +12,24 @@ validate_gp_models(
 )
 }
 \arguments{
-\item{gp_models}{List of GP models from fit_depth_gp_models()}
+\item{gp_models}{List of GP models from \code{\link[=fit_depth_gp_models]{fit_depth_gp_models()}}}
 
-\item{nrcs_data}{Original NRCS training data}
+\item{nrcs_data}{Original NRCS training data (currently unused; kept for API compatibility)}
 
 \item{validation_depths}{Depths for prediction testing}
 
 \item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Validation results
+List with \code{model_validation} (property -> group -> \code{depths}, \code{predictions}, \code{model_valid},
+\code{prediction_range}, \code{trend_monotonicity}, \code{realistic_values}), \code{prediction_validation} (reserved,
+empty), \code{overall_assessment} (\code{total_models}, \code{valid_models}, \code{success_rate}, \code{validation_passed}
+= success rate of at least 0.8) and \code{recommendations}.
 }
 \description{
-Validate GP Models
+Predicts every fitted property/group model at \code{validation_depths} and checks that predictions
+exist, that the trend is roughly monotonic (at least 70 percent of successive differences share a
+sign) and that values fall in a realistic range for the property.
 }
 \seealso{
 Other gp-modeling: 
@@ -36,10 +41,10 @@ Other gp-modeling:
 \code{\link{extract_depth_length_scale}()},
 \code{\link{fit_depth_gp_models}()},
 \code{\link{fit_individual_gp_model}()},
-\code{\link{fit_local_gp_model_single}()},
 \code{\link{predict.soilSIM_gp_models}()},
 \code{\link{predict_gp_depth_trends}()},
 \code{\link{prepare_nrcs_training_data}()},
-\code{\link{select_optimal_grouping}()}
+\code{\link{select_optimal_grouping}()},
+\code{\link{validate_joint_correlation_structure}()}
 }
 \concept{gp-modeling}

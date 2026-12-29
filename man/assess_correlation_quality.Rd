@@ -13,7 +13,8 @@ assess_correlation_quality(correlation_analysis)
 List with \code{quality_score}, \code{n_matrices}, \code{n_warnings}.
 }
 \description{
-Real score based on the fraction of correlation matrices that produced a
+Score based on the fraction of correlation matrices that produced a
 validation warning (see \code{validate_correlation_matrices()}'s
-\verb{$matrices}/\verb{$validation$warnings} shape).
+\verb{$matrices}/\verb{$validation$warnings} shape): \code{max(0, 1 - 0.5 * n_warnings / n_matrices)}.
 }
+\keyword{internal}

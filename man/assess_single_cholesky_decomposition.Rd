@@ -13,9 +13,10 @@ assess_single_cholesky_decomposition(matrix_data, criteria)
 }
 \value{
 List with \code{decomposition_successful}, \code{reconstruction_error},
-\code{numerical_stability}.
+\code{numerical_stability} ("excellent" within the tolerance, "good" up to 1e-6, otherwise "poor").
 }
 \description{
-Actually attempts a Cholesky decomposition of \code{matrix_data} and measures
+Attempts a Cholesky decomposition of \code{matrix_data} and measures the
 reconstruction error (\verb{||L'L - matrix_data||} in Frobenius norm).
 }
+\keyword{internal}

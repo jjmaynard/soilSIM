@@ -13,21 +13,24 @@ validate_statistical_results(
 )
 }
 \arguments{
-\item{correlation_analysis}{Correlation results}
+\item{correlation_analysis}{Correlation results.}
 
-\item{distribution_analysis}{Distribution results}
+\item{distribution_analysis}{Distribution results.}
 
-\item{outlier_analysis}{Outlier results}
+\item{outlier_analysis}{Outlier results.}
 
-\item{property_statistics}{Property statistics}
+\item{property_statistics}{Property statistics (unused).}
 
-\item{config}{Configuration}
+\item{config}{Configuration, flat or nested (reads \code{outlier_rate_warn_threshold}, default 0.15).}
 }
 \value{
-validation results
+\code{list(overall_valid, errors, warnings, validation_score, component_validations)}.
 }
 \description{
-Validate Statistical Results
+Enhanced results validation: checks the correlation matrices, distribution fits and outlier results
+that are present and combines the findings into a validity flag and a score
+(1.0, or 0.5 if invalid, minus 0.1 per error and 0.02 per warning). Returns a report list and never
+throws; the correlation check currently reports warnings only, so \code{overall_valid} stays \code{TRUE}.
 }
 \seealso{
 Other statistics: 

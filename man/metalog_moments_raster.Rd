@@ -22,7 +22,11 @@ metalog_moments_raster(
 \item{full_value_rasters, full_probs}{The FULL percentile set (including
 p=0/p=1 if available) - used only for the infeasible-cell Normal fallback.}
 
-\item{p_grid}{Probability grid for the quadrature.}
+\item{p_grid}{Probability grid for the quadrature (default \code{seq(0.001, 0.999, by = 0.005)}).}
+}
+\value{
+\code{list(mu = SpatRaster, sigma = SpatRaster)} - the metalog's mean/sd, or the Normal
+fallback's \code{mu}/\code{sigma} in infeasible cells.
 }
 \description{
 Compute a metalog fit's mean/sd via numerical quadrature over its own raw
@@ -30,10 +34,9 @@ quantile function (\verb{mean = integral of Q(p) dp}, \verb{var = integral of Q(
 }
 \section{Known limitation}{
 
-This is new glue code with no prior validated version (unlike the rest of
-this file's math, which was validated against \code{fitdistrplus}/
-closed-form references) - spot-check against real data before trusting it
-in production, per the original source bundle's own caveat.
+This quadrature glue has not been validated against an independent reference (unlike the
+rest of this file's math, which is checked against \code{fitdistrplus}/closed-form references) -
+spot-check against real data before trusting it in production.
 
 Uses \code{quantile_metalog_linear_raster()} (valid for any \code{p} in \verb{(0,1)})
 rather than the \verb{_with_fallback()} wrapper for the quadrature itself:

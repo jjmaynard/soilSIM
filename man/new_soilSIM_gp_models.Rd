@@ -13,5 +13,7 @@ new_soilSIM_gp_models(x)
 An object of class \code{soilSIM_gp_models}.
 }
 \description{
-Wraps the list returned by \code{\link[=fit_depth_gp_models]{fit_depth_gp_models()}}.
+Wraps the list returned by \code{\link[=fit_depth_gp_models]{fit_depth_gp_models()}} (one entry per property, plus
+\code{model_summary}). Adds \code{print()}, \code{predict()} (\code{\link[=predict.soilSIM_gp_models]{predict.soilSIM_gp_models()}}) and \code{plot()}
+(fitted depth trend; needs ggplot2).
 }

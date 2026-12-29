@@ -7,10 +7,14 @@
 default_statistics_config()
 }
 \value{
-Default statistical analysis configuration
+Named configuration list: the sections of \code{default_config("full")} plus \code{statistical_analysis}.
 }
 \description{
-Returns default configuration optimized for statistical analysis
+Returns \code{default_config("full")} merged with a \code{statistical_analysis} block that holds the
+statistical defaults: stratification and texture flags, missing-value strategy, correlation methods
+and constant-variable handling, \code{minimum_observations}, distribution families, outlier methods and
+thresholds, multivariate-outlier flag, quality-control settings, \code{return_processed_data} and
+\code{quality_thresholds}.
 }
 \seealso{
 Other statistics: 
