@@ -294,8 +294,10 @@ trimmed, <code>NA</code> treated as <code>""</code>) and, when present,
 <code>desgnmaster</code>. Both return <code>FALSE</code> vectors when
 <code>hzname_col</code> is absent. - Restrictive:
 <code>desgnmaster == "R"</code>, or a bedrock name
-(<code>(^|[0-9]+)R$</code>), or <code>(^|[0-9]+)(Cr|Cd|Cx)</code> in the
-original case, or one of the whole words <code>fragipan</code>,
+(<code>(^|[0-9]+)R$</code>), or <code>(^|[0-9]+)(Cr|Cd)</code> or a
+fragipan <code>x</code> suffix (<code>[ABCE][a-z]*x</code>,
+e.g. <code>Bx</code>, <code>Btx</code>, <code>Cx</code>) in the original
+case, or one of the whole words <code>fragipan</code>,
 <code>duripan</code>, <code>petrocalcic</code>,
 <code>petrogypsic</code>, <code>cemented</code>, <code>indurated</code>
 (case-insensitive), or a name longer than one character ending in a
@@ -1568,11 +1570,6 @@ ambient RNG and <code><a href="../reference/run_parallel_lapply.html">run_parall
 <h2 id="known-limitations">Known Limitations<a class="anchor" aria-label="anchor" href="#known-limitations"></a>
 </h2>
 <ul>
-<li>
-<strong>Fragipan <code>x</code> suffixes other than <code>Cx</code>
-are not matched.</strong> <code>Bx</code>/<code>Btx</code> horizons are
-treated as ordinary soil unless the name contains
-<code>fragipan</code>.</li>
 <li>
 <strong>Quality thresholds have two unit systems</strong>:
 <code><a href="../reference/validate_data_quality.html">validate_data_quality()</a></code> takes fractions (0.2),

@@ -816,7 +816,7 @@ Per-Property Infilling Function (internal)<a class="anchor" aria-label="anchor" 
 <p><strong>Purpose</strong>: Fills missing representative
 (<code>_r</code>) and range (<code>_l</code>/<code>_h</code>) values for
 a single soil property, using a six-strategy recovery hierarchy.
-Restrictive layers (bedrock/R, Cr/Cd/Cx, fragipan/duripan, cemented, and
+Restrictive layers (bedrock/R, Cr/Cd, fragipan/duripan, cemented, and
 the strict-mode C-designations of <code><a href="../reference/is_unsuitable.html">is_unsuitable()</a></code>) are
 excluded from both being infilled and being used as sources; organic (O)
 horizons are not excluded - they are infilled and receive
@@ -1036,8 +1036,8 @@ group:</p>
 if the structural signal (hzname/desgnmaster is an O horizon) OR the
 compositional signal (<code>om_r &gt;= 20</code>,
 <code>ORGANIC_MATERIAL_OM_THRESHOLD</code>) fires;
-<code>"restrictive"</code> (bedrock, Cr/Cd/Cx, fragipan/duripan,
-cemented) takes priority. Internal <code><a href="../reference/is_organic_material.html">is_organic_material()</a></code> is
+<code>"restrictive"</code> (bedrock, Cr/Cd, fragipan/duripan, cemented)
+takes priority. Internal <code><a href="../reference/is_organic_material.html">is_organic_material()</a></code> is
 <code>classify_horizon_material(...) == "organic"</code>.</li>
 <li>
 <strong>Suitability</strong> (<code>R/utils.R</code>):

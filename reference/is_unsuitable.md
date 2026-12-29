@@ -66,8 +66,9 @@ Rules, OR-combined (a horizon is unsuitable if any applies):
 
 1.  Restrictive layers: `desgnmaster == "R"`, bedrock names (`R`, `2R`),
     and the descriptor words `fragipan`, `duripan`, `petrocalcic`,
-    `petrogypsic`, `cemented`, `indurated`; `Cr`, `Cd`, `Cx` and
-    cemented (trailing lower-case `m`) names.
+    `petrogypsic`, `cemented`, `indurated`; `Cr`, `Cd`, fragipan `x`
+    suffixes (`Bx`, `Btx`, `Cx`, ...) and cemented (trailing lower-case
+    `m`) names.
 
 2.  Organic (O) horizons: `desgnmaster == "O"` or a name starting with
     `O` (optionally after a numeric prefix, e.g. `Oi`, `2Oe`), unless

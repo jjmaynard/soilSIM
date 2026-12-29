@@ -2,8 +2,8 @@
 
 Core per-property infilling function. Fills missing representative
 (`_r`) values with a six-strategy recovery hierarchy and then fills the
-`_l`/`_h` range values. Restrictive layers (R, Cr/Cd/Cx,
-fragipan/duripan, cemented; see
+`_l`/`_h` range values. Restrictive layers (R, Cr/Cd, fragipan/duripan,
+cemented; see
 [`is_unsuitable()`](https://jjmaynard.github.io/soilSIM/reference/is_unsuitable.md))
 are neither infilled nor used as sources. Organic (O) horizons are
 treated as real material: `unsuitable_horizon` is recomputed with

@@ -66,6 +66,11 @@
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="soilsim-development-version">soilSIM (development version)<a class="anchor" aria-label="anchor" href="#soilsim-development-version"></a></h2>
 <div class="section level3">
+<h3 id="fragipan-horizons-are-now-restrictive-breaking-development-version">Fragipan horizons are now restrictive (BREAKING)<a class="anchor" aria-label="anchor" href="#fragipan-horizons-are-now-restrictive-breaking-development-version"></a></h3>
+<ul><li>
+<code><a href="../reference/is_unsuitable.html">is_unsuitable()</a></code> and <code><a href="../reference/classify_horizon_material.html">classify_horizon_material()</a></code> flag the fragipan <code>x</code> suffix after any of <code>A</code>, <code>B</code>, <code>C</code> or <code>E</code> (<code>Bx</code>, <code>Btx</code>, <code>E/Bx</code>), not only <code>Cx</code>. <strong>These layers, including their reported values, are now left out of infilling, depth trends and simulation</strong>, which changes output for soils with fragipans.</li>
+</ul></div>
+<div class="section level3">
 <h3 id="texture-fields-are-now-read-from-ssurgo-development-version">Texture fields are now read from SSURGO<a class="anchor" aria-label="anchor" href="#texture-fields-are-now-read-from-ssurgo-development-version"></a></h3>
 <ul><li>
 <code>chtexture</code> was joined on the wrong key, so <code>texcl</code> and <code>lieutex</code> were always empty. They are now read through the representative <code>chtexturegrp</code> record. In-lieu textures such as bedrock, cemented and indurated can now mark a horizon as potentially restrictive.</li>

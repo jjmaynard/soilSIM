@@ -3,11 +3,13 @@
 Vectorized test of the horizon designation only. A horizon is
 restrictive when `desgnmaster` (if the column exists) equals `"R"`; or
 the trimmed name is bedrock (`(^|[0-9]+)R$`, any case) or matches
-`(^|[0-9]+)(Cr|Cd|Cx)` in its original case; or the name contains one of
-the whole words `fragipan`, `duripan`, `petrocalcic`, `petrogypsic`,
-`cemented`, `indurated` (case-insensitive); or the name has more than
-one character and ends in a lower-case `m` (cemented; the upper-case `M`
-master layer, e.g. `2M`, is not matched).
+`(^|[0-9]+)(Cr|Cd)` or a fragipan suffix (a lower-case `x` after `A`,
+`B`, `C` or `E`, e.g. `Bx`, `Btx`, `E/Bx`, `Cx`) in its original case;
+or the name contains one of the whole words `fragipan`, `duripan`,
+`petrocalcic`, `petrogypsic`, `cemented`, `indurated`
+(case-insensitive); or the name has more than one character and ends in
+a lower-case `m` (cemented; the upper-case `M` master layer, e.g. `2M`,
+is not matched).
 
 ## Usage
 

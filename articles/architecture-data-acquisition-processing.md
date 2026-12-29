@@ -665,7 +665,7 @@ Needs Improvement, else Poor).
 
 **Purpose**: Fills missing representative (`_r`) and range (`_l`/`_h`)
 values for a single soil property, using a six-strategy recovery
-hierarchy. Restrictive layers (bedrock/R, Cr/Cd/Cx, fragipan/duripan,
+hierarchy. Restrictive layers (bedrock/R, Cr/Cd, fragipan/duripan,
 cemented, and the strict-mode C-designations of
 [`is_unsuitable()`](https://jjmaynard.github.io/soilSIM/reference/is_unsuitable.md))
 are excluded from both being infilled and being used as sources; organic
@@ -887,8 +887,7 @@ this group:
   row. A horizon is `"organic"` if the structural signal
   (hzname/desgnmaster is an O horizon) OR the compositional signal
   (`om_r >= 20`, `ORGANIC_MATERIAL_OM_THRESHOLD`) fires; `"restrictive"`
-  (bedrock, Cr/Cd/Cx, fragipan/duripan, cemented) takes priority.
-  Internal
+  (bedrock, Cr/Cd, fragipan/duripan, cemented) takes priority. Internal
   [`is_organic_material()`](https://jjmaynard.github.io/soilSIM/reference/is_organic_material.md)
   is `classify_horizon_material(...) == "organic"`.
 - **Suitability** (`R/utils.R`):

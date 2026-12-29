@@ -104,7 +104,8 @@ Vectorized structural tests on `hzname` (upper-cased and trimmed, `NA`
 treated as `""`) and, when present, `desgnmaster`. Both return `FALSE`
 vectors when `hzname_col` is absent. - Restrictive:
 `desgnmaster == "R"`, or a bedrock name (`(^|[0-9]+)R$`), or
-`(^|[0-9]+)(Cr|Cd|Cx)` in the original case, or one of the whole words
+`(^|[0-9]+)(Cr|Cd)` or a fragipan `x` suffix (`[ABCE][a-z]*x`,
+e.g. `Bx`, `Btx`, `Cx`) in the original case, or one of the whole words
 `fragipan`, `duripan`, `petrocalcic`, `petrogypsic`, `cemented`,
 `indurated` (case-insensitive), or a name longer than one character
 ending in a lower-case `m` (so `2M` is not matched). - Organic:
@@ -1043,9 +1044,6 @@ forwards `future_seed`.
 
 ## Known Limitations
 
-- **Fragipan `x` suffixes other than `Cx` are not matched.** `Bx`/`Btx`
-  horizons are treated as ordinary soil unless the name contains
-  `fragipan`.
 - **Quality thresholds have two unit systems**:
   [`validate_data_quality()`](https://jjmaynard.github.io/soilSIM/reference/validate_data_quality.md)
   takes fractions (0.2),

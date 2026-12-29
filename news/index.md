@@ -2,6 +2,16 @@
 
 ## soilSIM (development version)
 
+### Fragipan horizons are now restrictive (BREAKING)
+
+- [`is_unsuitable()`](https://jjmaynard.github.io/soilSIM/reference/is_unsuitable.md)
+  and
+  [`classify_horizon_material()`](https://jjmaynard.github.io/soilSIM/reference/classify_horizon_material.md)
+  flag the fragipan `x` suffix after any of `A`, `B`, `C` or `E` (`Bx`,
+  `Btx`, `E/Bx`), not only `Cx`. **These layers, including their
+  reported values, are now left out of infilling, depth trends and
+  simulation**, which changes output for soils with fragipans.
+
 ### Texture fields are now read from SSURGO
 
 - `chtexture` was joined on the wrong key, so `texcl` and `lieutex` were

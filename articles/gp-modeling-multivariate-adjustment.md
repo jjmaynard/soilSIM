@@ -290,7 +290,7 @@ single_fit$diagnostics
 #> [1] 18.84615 32.00000
 #> 
 #> $training_rmse
-#> [1] 5.566033e-15
+#> [1] 3.21355e-15
 #> 
 #> $log_likelihood
 #> [1] NA
