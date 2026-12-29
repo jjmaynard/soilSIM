@@ -147,6 +147,31 @@ test_that("execute_ssurgo_query_working() reads textures through chtexturegrp, o
   expect_equal(result$lieutex, c(NA, "Bedrock", NA))
 })
 
+test_that("execute_ssurgo_query_working() keeps one restriction record per horizon", {
+  testthat::local_mocked_bindings(
+    SDA_query = function(q) {
+      data.frame(
+        chkey = c(1, 1, 1, 1, 2, 2, 3),
+        chfragskey = c(10, 11, 10, 11, NA, NA, NA),
+        reskind = c("Abrupt textural change", "Abrupt textural change",
+                    "Lithic bedrock", "Lithic bedrock",
+                    "Densic material", "Fragipan", NA),
+        resdept_l = c(20, 20, 90, 90, 80, 50, NA),
+        resdept_r = c(25, 25, 100, 100, 85, 55, NA),
+        stringsAsFactors = FALSE
+      )
+    },
+    .package = "soilDB"
+  )
+
+  result <- execute_ssurgo_query_working(1, c("sandtotal", "rfv"), build_ssurgo_property_lookup())
+
+  # horizon 1 keeps the restrictive record on both of its fragment rows; horizon 2 the shallowest
+  expect_equal(result$chkey, c(1, 1, 2, 3))
+  expect_equal(result$chfragskey, c(10, 11, NA, NA))
+  expect_equal(result$reskind, c("Lithic bedrock", "Lithic bedrock", "Fragipan", NA))
+})
+
 test_that("aggregate_rock_fragment_volume_working() is a no-op when RFV or chfragskey columns are absent", {
   df <- data.frame(chkey = "h1", hzname = "A", stringsAsFactors = FALSE)
   expect_identical(aggregate_rock_fragment_volume_working(df, verbose = FALSE), df)

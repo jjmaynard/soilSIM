@@ -39,7 +39,7 @@ CACHE_TTL_SECONDS <- 30 * 24 * 3600
 
 # Part of every build_cache_key() key. Bump it when a change alters what is computed from the same
 # AOI, so results cached by older code are not reused.
-CACHE_SCHEMA_VERSION <- "v6"
+CACHE_SCHEMA_VERSION <- "v7"
 
 # Directory holding the cache files: tools::R_user_dir("soilSIM", "cache").
 #' @noRd

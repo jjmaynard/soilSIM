@@ -447,7 +447,8 @@ process_aoi_and_get_mukeys_working <- function(aoi_wkt, verbose = FALSE, mukey_r
 #' LEFT JOIN `chfrags` (only when `rfv` is requested: `chf.chfragskey` and the `fragvol_*` values)
 #' and, when `include_restrictions = TRUE`, LEFT JOIN `corestrictions` and, through
 #' the representative `chtexturegrp` record, `chtexture`. The `texcl`/`lieutex` values of a layered
-#' horizon are joined with `"; "`. Components without any `chorizon` row are dropped by the INNER JOIN (see
+#' horizon are joined with `"; "`. Where a component has several restriction records, each horizon
+#' keeps one: a restrictive kind first, then the shallowest. Components without any `chorizon` row are dropped by the INNER JOIN (see
 #' `fetch_ssurgo_all_components_working()`). `properties` are matched exactly against
 #' `ssurgo_lookup$Property`.
 #'
@@ -457,8 +458,7 @@ process_aoi_and_get_mukeys_working <- function(aoi_wkt, verbose = FALSE, mukey_r
 #' @param include_restrictions Logical; include restriction data
 #' @param verbose Logical; provide progress messages
 #'
-#' @return Data frame of raw query rows (one per horizon x fragment record x
-#'   restriction), or an empty data frame when nothing is returned.
+#' @return Data frame of raw query rows (one per horizon x fragment record), or an empty data frame when nothing is returned.
 execute_ssurgo_query_working <- function(mukey_list, properties, ssurgo_lookup,
                                          include_restrictions = TRUE, verbose = FALSE) {
 
@@ -536,9 +536,38 @@ execute_ssurgo_query_working <- function(mukey_list, properties, ssurgo_lookup,
     log_message("DEBUG", paste("Query successful:", nrow(ssurgo_data), "records returned"), category = "Query")
   }
 
-  if (include_restrictions) ssurgo_data <- .collapse_texture_rows(ssurgo_data)
+  if (include_restrictions) {
+    ssurgo_data <- .collapse_texture_rows(ssurgo_data)
+    ssurgo_data <- .keep_one_restriction(ssurgo_data)
+  }
 
   return(ssurgo_data)
+}
+
+# corestrictions.reskind values that mark a root- or water-restricting layer
+RESTRICTIVE_RESKIND_PATTERN <-
+  "lithic|paralithic|bedrock|fragipan|duripan|petrocalcic|petrogypsic|cemented|indurated|densic"
+
+# A component can have several corestrictions records, each repeating every horizon. Keep one whole
+# record per horizon: a restrictive kind first, then the shallowest top. Only the restrictive-layer
+# flags read these columns, so this is the record that decides them.
+.keep_one_restriction <- function(ssurgo_data) {
+  cols <- intersect(
+    c("reskind", "resdept_l", "resdept_r", "resdept_h", "resthk_l", "resthk_r", "resthk_h"),
+    names(ssurgo_data)
+  )
+  if (!"chkey" %in% names(ssurgo_data) || !all(c("reskind", "resdept_l", "resdept_r") %in% cols)) {
+    return(ssurgo_data)
+  }
+
+  record <- do.call(paste, c(ssurgo_data[cols], sep = "|"))
+  restrictive <- grepl(RESTRICTIVE_RESKIND_PATTERN, ssurgo_data$reskind, ignore.case = TRUE)
+  top <- dplyr::coalesce(as.numeric(ssurgo_data$resdept_l), as.numeric(ssurgo_data$resdept_r))
+  ranked <- order(!restrictive, top, record)
+  first <- ranked[!duplicated(ssurgo_data$chkey[ranked])]
+  chosen <- record[first][match(ssurgo_data$chkey, ssurgo_data$chkey[first])]
+
+  dplyr::distinct(ssurgo_data[record == chosen, , drop = FALSE])
 }
 
 # A layered (stratified) horizon has several chtexture rows. Join their values per horizon so the
@@ -921,7 +950,7 @@ add_restriction_indicators_working <- function(ssurgo_data, verbose = FALSE) {
 
       # Flag for bedrock restrictions
       has_reskind_restriction = !is.na(reskind) &
-        grepl("lithic|paralithic|bedrock|fragipan|duripan|petrocalcic|petrogypsic|cemented|indurated|densic", reskind, ignore.case = TRUE) &
+        grepl(RESTRICTIVE_RESKIND_PATTERN, reskind, ignore.case = TRUE) &
         missing_required_properties & hz_below_restriction,
 
       # Flag for cemented horizons using texture class and in lieu texture

@@ -24,15 +24,15 @@ execute_ssurgo_query_working(
 \item{verbose}{Logical; provide progress messages}
 }
 \value{
-Data frame of raw query rows (one per horizon x fragment record x
-restriction), or an empty data frame when nothing is returned.
+Data frame of raw query rows (one per horizon x fragment record), or an empty data frame when nothing is returned.
 }
 \description{
 Builds and submits the SDA SQL query: \code{mapunit} INNER JOIN \code{component} INNER JOIN \code{chorizon},
 LEFT JOIN \code{chfrags} (only when \code{rfv} is requested: \code{chf.chfragskey} and the \verb{fragvol_*} values)
 and, when \code{include_restrictions = TRUE}, LEFT JOIN \code{corestrictions} and, through
 the representative \code{chtexturegrp} record, \code{chtexture}. The \code{texcl}/\code{lieutex} values of a layered
-horizon are joined with \code{"; "}. Components without any \code{chorizon} row are dropped by the INNER JOIN (see
+horizon are joined with \code{"; "}. Where a component has several restriction records, each horizon
+keeps one: a restrictive kind first, then the shallowest. Components without any \code{chorizon} row are dropped by the INNER JOIN (see
 \code{fetch_ssurgo_all_components_working()}). \code{properties} are matched exactly against
 \code{ssurgo_lookup$Property}.
 }

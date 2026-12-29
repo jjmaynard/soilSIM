@@ -1,5 +1,11 @@
 # soilSIM (development version)
 
+## One row per horizon when a component has several restrictions
+
+* The tabular download repeated each horizon once per `corestrictions` record. Each horizon now
+  keeps one record, a restrictive kind first and then the shallowest, so repeated layers no longer
+  weigh twice in infilling.
+
 ## Fragipan horizons are now restrictive (BREAKING)
 
 * `is_unsuitable()` and `classify_horizon_material()` flag the fragipan `x` suffix after any of
