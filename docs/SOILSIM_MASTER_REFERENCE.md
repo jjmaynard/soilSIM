@@ -138,8 +138,7 @@ Version 0.4.0 removed all deprecated pre-0.2 names (a breaking change), and an u
 organic-horizon redesign keeps organic (O) horizons at their true depths with organic-appropriate
 estimates. The exported API is 126 objects (124 functions plus constants) and 16 registered S3 methods;
 the rest (about 460 functions) is internal. The test suite has 19 test files with about 540
-`test_that` blocks (2256 passing expectations at the last full check; one known failing test,
-`test-core-fusion.R:164`, is tracked in the known-issues list).
+`test_that` blocks (about 2,300 passing expectations at the last full run).
 
 ---
 
@@ -2481,7 +2480,6 @@ user is most likely to hit:
 | Cache | `build_cache_key()` hashes only the first geometry of the AOI. |
 | Statistics / diagnostics | The composite quality score is effectively the Monte Carlo convergence flag (scoring reads slots that nothing populates); `diagnose_workflow()` expects a long data frame and metadata that `simulate_monte_carlo()` does not return, so most of its steps degrade quietly; `compute_property_statistics()` errors on a constant or 1-2 value property; four statistics config keys must be set flat. |
 | Logging | `set_verbose_logging()` lowers an explicit DEBUG level to INFO; `simulate_monte_carlo()` turns INFO on even with `verbose = FALSE`; `validate_download_inputs_ssurgo_with_config()` can leave the session at DEBUG. |
-| Tests | `test-core-fusion.R:164` (`fuse_property()` dispatch on `percentile_rasters`) fails: `align_percentile_probs()` receives a list. |
 
 ### 8.3 Open tracker items
 

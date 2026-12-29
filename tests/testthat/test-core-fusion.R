@@ -161,8 +161,10 @@ test_that("fuse_property() dispatches percentile_rasters-tagged lists to the ras
   lik_list <- make_percentile_rasters(list("0.1" = 10, "0.5" = 14, "0.9" = 18))
   property_config2 <- list(id = "test_prop", dist = "normal", bounds = NULL)
 
-  via_generic <- fuse_property(new_percentile_rasters(prior_list), probs,
-                                new_percentile_rasters(lik_list), probs, property_config2)
+  set.seed(44)
+  via_generic <- fuse_property(new_percentile_rasters(prior_list),
+                                new_percentile_rasters(lik_list), probs, probs, property_config2)
+  set.seed(44)
   via_adaptive <- fuse_property_adaptive(prior_list, probs, lik_list, probs, property_config2)
   expect_equal(terra::values(via_generic$posterior$mu), terra::values(via_adaptive$posterior$mu))
   expect_identical(via_generic$dist, via_adaptive$dist)
