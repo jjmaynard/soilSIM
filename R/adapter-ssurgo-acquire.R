@@ -355,14 +355,10 @@ build_ssurgo_property_lookup <- function() {
                  # query. Coverage is real but sparse for some (especially ecec).
                  "caco3", "ec", "ecec", "gypsum", "sar",
                  # Rock fragment volume - unlike every property above, this lives in the
-                 # one-to-many child table chfrags (already LEFT JOINed unconditionally in
-                 # execute_ssurgo_query_working() for fragsize_r's sake), not a plain chorizon
-                 # column, and gSSURGO's real column names are fragvol_l/r/h - aliased to rfv_l/
-                 # r/h here (soilSIM's own internal name) via a raw "AS" expression, which this
-                 # lookup's generic paste-into-SELECT mechanism supports unchanged. Without this
-                 # row, execute_ssurgo_query_working() only ever selected chf.fragsize_r, never
-                 # the actual value columns - aggregate_rock_fragment_volume_working() then had
-                 # nothing to aggregate, regardless of any fix to its own logic.
+                 # one-to-many child table chfrags (joined by execute_ssurgo_query_working() only when
+                 # "rfv" is requested). gSSURGO's column names are fragvol_l/r/h, aliased to
+                 # rfv_l/r/h here via a raw "AS" expression, which this lookup's generic
+                 # paste-into-SELECT mechanism supports unchanged.
                  "rfv"),
     SSURGO_Label_Low = c("sandtotal_l", "claytotal_l", "silttotal_l", "dbovendry_l",
                          "ph1to1h2o_l", "cec7_l", "om_l", "wthirdbar_l", "wfifteenbar_l",
@@ -448,8 +444,8 @@ process_aoi_and_get_mukeys_working <- function(aoi_wkt, verbose = FALSE, mukey_r
 #' Execute SSURGO Query
 #'
 #' Builds and submits the SDA SQL query: `mapunit` INNER JOIN `component` INNER JOIN `chorizon`,
-#' LEFT JOIN `chfrags` (always selecting `chf.fragsize_r`, plus the `fragvol_*` values when `rfv`
-#' is requested) and, when `include_restrictions = TRUE`, LEFT JOIN `corestrictions` and
+#' LEFT JOIN `chfrags` (only when `rfv` is requested: `chf.chfragskey` and the `fragvol_*` values)
+#' and, when `include_restrictions = TRUE`, LEFT JOIN `corestrictions` and
 #' `chtexture`. Components without any `chorizon` row are dropped by the INNER JOIN (see
 #' `fetch_ssurgo_all_components_working()`). `properties` are matched exactly against
 #' `ssurgo_lookup$Property`.
@@ -496,20 +492,25 @@ execute_ssurgo_query_working <- function(mukey_list, properties, ssurgo_lookup,
     restriction_joins <- ""
   }
 
+  # chfrags is one-to-many, so it is joined only when its values are wanted. chfragskey identifies
+  # each record, for aggregate_rock_fragment_volume_working().
+  include_fragments <- "rfv" %in% properties
+  fragment_field <- if (include_fragments) "chf.chfragskey,\n      " else ""
+  fragment_join <- if (include_fragments) "\n      LEFT JOIN chfrags AS chf ON ch.chkey = chf.chkey" else ""
+
   # Construct the SQL query
   query <- sprintf(
     "SELECT
       co.mukey, co.cokey, compname, comppct_l, comppct_r, comppct_h,
       ch.chkey, hzname, hzdept_l, hzdept_r, hzdept_h, hzdepb_l, hzdepb_r, hzdepb_h, hzthk_l, hzthk_r, hzthk_h,
-      chf.fragsize_r,
-      %s%s
+      %s%s%s
     FROM mapunit AS mu
       INNER JOIN component AS co ON mu.mukey = co.mukey
-      INNER JOIN chorizon AS ch ON co.cokey = ch.cokey
-      LEFT JOIN chfrags AS chf ON ch.chkey = chf.chkey%s
+      INNER JOIN chorizon AS ch ON co.cokey = ch.cokey%s%s
     WHERE mu.mukey IN %s
     ORDER BY co.cokey, ch.hzdept_r ASC;",
-    formatted_properties, restriction_fields, restriction_joins, formatted_mukey
+    fragment_field, formatted_properties, restriction_fields, fragment_join, restriction_joins,
+    formatted_mukey
   )
 
   if (verbose) log_message("DEBUG", "Submitting query to SSURGO database", category = "Query")
@@ -769,20 +770,19 @@ recover_missing_horizon_components <- function(ssurgo_data, all_components, verb
 
 #' Aggregate Rock Fragment Volume
 #'
-#' Sums `chfrags`' per-fragment-size-class `rfv_l`/`rfv_r`/`rfv_h` values into one horizon-level
-#' (`chkey`) total. A chorizon with zero `chfrags` rows (genuinely 0% rock fragments - common for
-#' fine-textured horizons) is explicitly set to `rfv_l = rfv_r = rfv_h = 0`, distinguishing it from
-#' a chorizon whose fragment data was never queried at all (which stays `NA`) - both would
-#' otherwise collapse to the same `NA` after the aggregate's `left_join()`, and downstream
-#' `impute_rfv_values()` treats any `NA` as "missing," fabricating a non-zero estimate for what was
-#' actually a real zero. Within a horizon, `chfrags` rows are keyed by `fragsize_r` (the first value
-#' per size class is kept, which removes join fan-out) and the class totals are summed; rows whose
-#' `fragsize_r` is `NA` are ignored.
+#' Sums `rfv_l`/`rfv_r`/`rfv_h` over every `chfrags` record of a horizon (`chkey`). A horizon can
+#' have several records (size classes, fragment kinds), with or without a fragment size. Each record
+#' is counted once, identified by `chfragskey`, which removes the fan-out of the other one-to-many
+#' joins. A total is `NA` when no record reports that value, and is capped at 95, the upper limit
+#' `apply_basic_range_limits()` accepts. A horizon with no `chfrags` record (genuinely 0% rock
+#' fragments) gets `rfv_l = rfv_r = rfv_h = 0`, not `NA`, so `impute_rfv_values()` does not
+#' estimate a value for it.
 #'
-#' @param ssurgo_data SSURGO data frame
+#' @param ssurgo_data SSURGO data frame with `chkey`, `chfragskey` and `rfv_*` columns
 #' @param verbose Logical; provide progress messages
 #'
-#' @return Data frame with aggregated RFV values (0, not `NA`, for genuinely fragment-free horizons)
+#' @return Data frame with the horizon totals in `rfv_*`, without the `chfragskey` column and the
+#'   rows that differed only by it
 aggregate_rock_fragment_volume_working <- function(ssurgo_data, verbose = FALSE) {
 
   # Check if RFV columns exist
@@ -794,8 +794,8 @@ aggregate_rock_fragment_volume_working <- function(ssurgo_data, verbose = FALSE)
     return(ssurgo_data)
   }
 
-  if (!all(c("chkey", "fragsize_r") %in% names(ssurgo_data))) {
-    if (verbose) log_message("DEBUG", "Required columns (chkey, fragsize_r) not found, skipping RFV aggregation", category = "Processing")
+  if (!all(c("chkey", "chfragskey") %in% names(ssurgo_data))) {
+    if (verbose) log_message("DEBUG", "Required columns (chkey, chfragskey) not found, skipping RFV aggregation", category = "Processing")
     return(ssurgo_data)
   }
 
@@ -806,48 +806,30 @@ aggregate_rock_fragment_volume_working <- function(ssurgo_data, verbose = FALSE)
     ssurgo_data[[col]] <- as.numeric(ssurgo_data[[col]])
   }
 
-  # Create aggregation data with only available columns
-  aggregation_columns <- c("chkey", "fragsize_r", available_rfv_columns)
+  total <- function(x) if (all(is.na(x))) NA_real_ else min(95, sum(x, na.rm = TRUE))
 
-  # The upstream query LEFT JOINs chfrags onto chorizon, so a chorizon with zero chfrags rows
-  # (genuinely 0% rock fragments - common for fine-textured horizons) still produces one row here,
-  # with fragsize_r/rfv_* all NA. The filter(!is.na(fragsize_r)) below (needed to group real
-  # fragment-size rows correctly) would otherwise drop that chorizon's chkey out of rfv_sum
-  # entirely, making it indistinguishable after the left_join() below from "never queried" (NA)
-  # rather than "genuinely zero" - see aggregate_rock_fragment_volume_working()'s docs.
-  zero_fragment_chkeys <- setdiff(
-    unique(ssurgo_data$chkey),
-    unique(ssurgo_data$chkey[!is.na(ssurgo_data$fragsize_r)])
-  )
-
-  # Aggregate RFV by horizon for available columns
+  # One row per chfrags record, then one total per horizon
   rfv_sum <- ssurgo_data |>
-    dplyr::select(dplyr::all_of(aggregation_columns)) |>
-    dplyr::filter(!is.na(fragsize_r)) |>  # Remove rows with missing fragsize_r
-    dplyr::group_by(chkey, fragsize_r) |>
-    dplyr::summarise(
-      dplyr::across(dplyr::all_of(available_rfv_columns),
-                    ~ as.numeric(dplyr::first(.x)),
-                    .names = "{.col}"),
-      .groups = 'drop'
-    ) |>
+    dplyr::filter(!is.na(chfragskey)) |>
+    dplyr::distinct(chkey, chfragskey, .keep_all = TRUE) |>
     dplyr::group_by(chkey) |>
     dplyr::summarise(
-      dplyr::across(dplyr::all_of(available_rfv_columns),
-                    ~ as.numeric(sum(.x, na.rm = TRUE)),
-                    .names = "{.col}"),
+      dplyr::across(dplyr::all_of(available_rfv_columns), total),
       .groups = 'drop'
     )
 
+  # A chorizon with no chfrags record still has one LEFT JOIN row, with chfragskey NA. It is a
+  # genuine 0% horizon, so it gets 0 rather than the NA a plain left_join() would leave.
+  zero_fragment_chkeys <- setdiff(ssurgo_data$chkey, rfv_sum$chkey)
   if (length(zero_fragment_chkeys) > 0) {
     zero_rows <- data.frame(chkey = zero_fragment_chkeys)
     for (col in available_rfv_columns) zero_rows[[col]] <- 0
     rfv_sum <- dplyr::bind_rows(rfv_sum, zero_rows)
   }
 
-  # Remove existing RFV columns and join with aggregated data
+  # Replace the per-record columns with the horizon totals, dropping the per-record duplicates
   ssurgo_data <- ssurgo_data |>
-    dplyr::select(-dplyr::any_of(available_rfv_columns)) |>
+    dplyr::select(-dplyr::any_of(c(available_rfv_columns, "chfragskey"))) |>
     dplyr::left_join(rfv_sum, by = "chkey") |>
     dplyr::distinct()
 

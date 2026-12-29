@@ -66,19 +66,19 @@ download_ssurgo_tabular(
 
 **Parameters**: `mukey_list` - mukeys to filter on (coerced with `as.integer()`); `properties` - requested property base names (exact match against the lookup); `ssurgo_lookup` - lookup table from `build_ssurgo_property_lookup()`; `include_restrictions` - whether to join `corestrictions`/`chtexture` and select restriction fields; `verbose` - log query submission/result details.
 
-**Returns**: A data frame of raw query results (component, horizon, requested property `_l/_r/_h` columns, `fragsize_r`, and, if requested, restriction fields `texcl`, `lieutex`, `desgnmaster`, `reskind`, `resdept_l/r/h`, `resthk_l/r/h`), or an empty `data.frame()` if the query returns no rows.
+**Returns**: A data frame of raw query results (component, horizon, requested property `_l/_r/_h` columns, `chfragskey` (when `rfv` is requested), and, if requested, restriction fields `texcl`, `lieutex`, `desgnmaster`, `reskind`, `resdept_l/r/h`, `resthk_l/r/h`), or an empty `data.frame()` if the query returns no rows.
 
-**Algorithm**: Filters the lookup table to the requested properties, formats the mukey list as a quoted SQL `IN (...)` clause, builds the `SELECT` column list (component/horizon core columns + `chf.fragsize_r` + the requested `_l/_r/_h` property expressions + optional restriction columns), and joins `mapunit` &rarr; `component` &rarr; `chorizon` (INNER JOINs) &rarr; `chfrags` (LEFT JOIN, always; it supplies the `rfv` values when `"rfv"` is requested) and, if restrictions requested, `corestrictions` + `chtexture` (LEFT JOINs), ordered by `cokey, hzdept_r`. Because of the INNER JOIN on `chorizon`, a component with no horizon rows is absent from the result (see component recovery below). Executes via `soilDB::SDA_query()`; on error, logs the failing query and re-raises via `stop()`.
+**Algorithm**: Filters the lookup table to the requested properties, formats the mukey list as a quoted SQL `IN (...)` clause, builds the `SELECT` column list (component/horizon core columns + `chf.chfragskey` when `"rfv"` is requested + the requested `_l/_r/_h` property expressions + optional restriction columns), and joins `mapunit` &rarr; `component` &rarr; `chorizon` (INNER JOINs) &rarr; `chfrags` (LEFT JOIN, only when `"rfv"` is requested) and, if restrictions requested, `corestrictions` + `chtexture` (LEFT JOINs), ordered by `cokey, hzdept_r`. Because of the INNER JOIN on `chorizon`, a component with no horizon rows is absent from the result (see component recovery below). Executes via `soilDB::SDA_query()`; on error, logs the failing query and re-raises via `stop()`.
 
 ### 5. **`aggregate_rock_fragment_volume_working(ssurgo_data, verbose = FALSE)`**
 
 **Purpose**: Collapses per-fragment-size-class rock fragment volume rows into a single summed RFV value per horizon, and represents a horizon with no fragment rows as a genuine zero.
 
-**Parameters**: `ssurgo_data` - data frame containing `rfv_l/_r/_h`, `chkey`, and `fragsize_r`; `verbose` - log aggregation stats.
+**Parameters**: `ssurgo_data` - data frame containing `rfv_l/_r/_h`, `chkey`, and `chfragskey`; `verbose` - log aggregation stats.
 
-**Returns**: `ssurgo_data` with one row per horizon and RFV columns replaced by the per-`chkey` sum across fragment-size classes (data without `rfv_*` or `chkey`/`fragsize_r` columns is returned unchanged). A chorizon with zero `chfrags` rows (genuinely 0% rock fragments - common for fine-textured horizons) gets `rfv_l = rfv_r = rfv_h = 0`, not `NA`, so it is distinguishable from a horizon whose fragment data was never queried.
+**Returns**: `ssurgo_data` with per-record duplicate rows and `chfragskey` removed, and RFV columns replaced by the per-`chkey` sum over every `chfrags` record (data without `rfv_*` or `chkey`/`chfragskey` columns is returned unchanged). Totals are capped at 95; a total no record reports stays `NA`. A chorizon with zero `chfrags` rows gets `rfv_l = rfv_r = rfv_h = 0`, not `NA`, so it is distinguishable from a horizon whose fragment data was never queried.
 
-**Algorithm**: No-ops if the RFV columns or `chkey`/`fragsize_r` aren't present. Otherwise coerces available RFV columns to numeric, records the `chkey`s whose rows all have `fragsize_r = NA` (the zero-`chfrags` horizons), groups the remaining rows by `chkey` + `fragsize_r` and takes the first value per class (removing duplicate joins from other tables), then re-groups by `chkey` alone and sums across fragment classes with `na.rm = TRUE`. The zero-fragment `chkey`s are appended with `0/0/0`. Drops the original (un-aggregated) RFV columns from `ssurgo_data`, left-joins the aggregated sums back on `chkey`, and de-duplicates rows.
+**Algorithm**: No-ops if the RFV columns or `chkey`/`chfragskey` aren't present. Otherwise coerces available RFV columns to numeric, keeps one row per `chfrags` record (`chkey` + `chfragskey`, which removes duplicate joins from other tables), then sums by `chkey`; a column with no reported value stays `NA` and totals are capped at 95. Horizons with no record are appended with `0/0/0`. Drops the per-record RFV columns and `chfragskey` from `ssurgo_data`, left-joins the totals back on `chkey`, and de-duplicates rows. A horizon can still repeat where its component has several restriction records.
 
 ### 6. **`add_restriction_indicators_working(ssurgo_data, verbose = FALSE)`**
 
@@ -306,7 +306,7 @@ Organic (O) horizons - thin surface litter or a thick Histosol/muck/peat profile
 ## Rock-fragment volume
 
 1. **Fetch**: `"rfv"` is in `download_ssurgo_tabular()`'s default `properties` and in the property lookup, where it maps to `chf.fragvol_l/r/h AS rfv_l/r/h` from the LEFT-JOINed `chfrags` table.
-2. **Aggregate**: `aggregate_rock_fragment_volume_working()` sums the per-fragment-size-class values into one horizon total; a horizon with zero `chfrags` rows becomes `0/0/0` (a genuine 0%), not `NA`.
+2. **Aggregate**: `aggregate_rock_fragment_volume_working()` sums every `chfrags` record into one horizon total (capped at 95); a horizon with zero `chfrags` rows becomes `0/0/0` (a genuine 0%), not `NA`.
 3. **Impute**: `impute_rfv_values()` passes an exact-zero triplet through unmodified and only floors a genuinely near-zero, non-zero `rfv_r` (`<= 0.01`); organic rows get the near-zero organic fill. Missing values (horizons whose fragment data was never queried) get a texture-informed default (0.5% or 2%).
 
 ## Utility Functions (adapter-ssurgo-infill.R)
@@ -479,7 +479,7 @@ A caller wiring this group into a larger pipeline should expect to supply only t
 - **Strict-mode `is_unsuitable()`** also flags `^C$`/`^C[0-9]`/`BC`/`CB`/`2C`/`3C`/`4C` designations and horizons with `hzdept_r > 250`; these are neither infilled nor used as sources.
 - **Reported values are kept**, with one exception: `impute_rfv_values()` runs on every suitable in-depth row, so reported `rfv_l`/`rfv_h` are replaced by the +/-30% spread around `rfv_r`.
 - **Approximations**: the organic water-retention, CEC and pH estimates are documented approximations pending real organic-horizon lab data; the clay-linear water-retention model is only a last resort; the Saxton-Rawls `_l`/`_h` band is a nominal +/-15%.
-- **RFV edge case**: a `chfrags` row with a volume but no `fragsize_r` is ignored during aggregation, and a horizon whose only `chfrags` rows lack `fragsize_r` is treated as zero-fragment.
+- **RFV edge case**: a horizon's total is capped at 95, and `impute_rfv_values()` later replaces `rfv_l`/`rfv_h` with `rfv_r` +/- 30%.
 
 ## Usage Example
 

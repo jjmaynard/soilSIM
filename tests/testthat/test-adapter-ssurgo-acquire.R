@@ -53,52 +53,79 @@ test_that("REGRESSION: execute_ssurgo_query_working()'s SELECT list includes the
   expect_match(formatted_properties, "chf\\.fragvol_h AS rfv_h", fixed = FALSE)
 })
 
-test_that("aggregate_rock_fragment_volume_working() sums RFV across fragment-size classes within a horizon", {
+test_that("aggregate_rock_fragment_volume_working() sums every chfrags record, one row per horizon", {
+  # Records without a fragment size, and records sharing a size, all count
   df <- data.frame(
-    chkey = c("h1", "h1", "h2"),
-    fragsize_r = c(5, 20, 10),
-    rfv_l = c(1, 2, 3), rfv_r = c(2, 3, 4), rfv_h = c(3, 4, 5),
+    chkey = c("h1", "h1", "h1", "h2"),
+    chfragskey = c(1, 2, 3, 4),
+    fragsize_r = c(NA, 20, 20, 10),
+    rfv_l = c(1, 2, 3, 3), rfv_r = c(2, 3, 4, 4), rfv_h = c(3, 4, 5, 5),
     stringsAsFactors = FALSE
   )
-  result <- aggregate_rock_fragment_volume_working(df, verbose = FALSE)
-  # The function replaces the per-fragsize RFV columns with the horizon-level
-  # aggregate but does NOT collapse fragsize_r duplicate rows away (it
-  # left_join()s the one-row-per-chkey aggregate back onto the original,
-  # still-fragsize-duplicated rows) - so h1 keeps its original 2 rows, both
-  # now carrying the same summed rfv_r (2 + 3 = 5).
-  h1 <- result[result$chkey == "h1", ]
-  expect_equal(nrow(h1), 2)
-  expect_equal(h1$rfv_r, c(5, 5))
+  result <- aggregate_rock_fragment_volume_working(df[names(df) != "fragsize_r"])
 
-  h2 <- result[result$chkey == "h2", ]
-  expect_equal(h2$rfv_r, 4)
+  expect_equal(result$chkey, c("h1", "h2"))
+  expect_equal(result$rfv_l, c(6, 3))
+  expect_equal(result$rfv_r, c(9, 4))
+  expect_equal(result$rfv_h, c(12, 5))
+  expect_false("chfragskey" %in% names(result))
+})
+
+test_that("aggregate_rock_fragment_volume_working() counts a record once across join fan-out", {
+  df <- data.frame(
+    chkey = "h1", chfragskey = c(1, 1, 2, 2), reskind = c("a", "b", "a", "b"),
+    rfv_r = c(10, 10, 30, 30), stringsAsFactors = FALSE
+  )
+  result <- aggregate_rock_fragment_volume_working(df)
+  expect_equal(result$rfv_r, c(40, 40))
+  expect_equal(result$reskind, c("a", "b"))
+})
+
+test_that("aggregate_rock_fragment_volume_working() keeps unreported low/high NA and caps totals at 95", {
+  df <- data.frame(
+    chkey = c("h1", "h1"), chfragskey = c(1, 2),
+    rfv_l = c(NA, NA), rfv_r = c(60, 50), rfv_h = c(NA, 80),
+    stringsAsFactors = FALSE
+  )
+  result <- aggregate_rock_fragment_volume_working(df)
+  expect_true(is.na(result$rfv_l))
+  expect_equal(result$rfv_r, 95)
+  expect_equal(result$rfv_h, 80)
 })
 
 test_that("aggregate_rock_fragment_volume_working() sets rfv=0 (not NA) for a chorizon with zero chfrags rows", {
-  # h1 has real chfrags rows; h2 has none (LEFT JOIN produces one all-NA row for it) - a
-  # genuinely 0% rock-fragment horizon, not a "never queried" one. REGRESSION: h2 used to end up
-  # NA here (dropped by filter(!is.na(fragsize_r)) before the left_join()), indistinguishable
-  # from a real query failure, and downstream impute_rfv_values() would fabricate a non-zero
-  # estimate for it.
+  # h2 has no chfrags record (the LEFT JOIN produces one all-NA row for it): a genuinely 0%
+  # rock-fragment horizon, which impute_rfv_values() must not treat as missing.
   df <- data.frame(
-    chkey = c("h1", "h1", "h2"),
-    fragsize_r = c(5, 20, NA),
-    rfv_l = c(1, 2, NA), rfv_r = c(2, 3, NA), rfv_h = c(3, 4, NA),
+    chkey = c("h1", "h2"), chfragskey = c(1, NA),
+    rfv_l = c(1, NA), rfv_r = c(2, NA), rfv_h = c(3, NA),
     stringsAsFactors = FALSE
   )
-  result <- aggregate_rock_fragment_volume_working(df, verbose = FALSE)
-
-  h1 <- result[result$chkey == "h1", ]
-  expect_equal(h1$rfv_r, c(5, 5))
-
+  result <- aggregate_rock_fragment_volume_working(df)
   h2 <- result[result$chkey == "h2", ]
-  expect_equal(nrow(h2), 1)
-  expect_equal(h2$rfv_l, 0)
-  expect_equal(h2$rfv_r, 0)
-  expect_equal(h2$rfv_h, 0)
+  expect_equal(c(h2$rfv_l, h2$rfv_r, h2$rfv_h), c(0, 0, 0))
 })
 
-test_that("aggregate_rock_fragment_volume_working() is a no-op when RFV or fragsize columns are absent", {
+test_that("execute_ssurgo_query_working() joins chfrags only when rfv is requested", {
+  sql <- NULL
+  testthat::local_mocked_bindings(
+    SDA_query = function(q) {
+      sql <<- q
+      data.frame()
+    },
+    .package = "soilDB"
+  )
+  lookup <- build_ssurgo_property_lookup()
+
+  execute_ssurgo_query_working(1, c("sandtotal", "rfv"), lookup)
+  expect_match(sql, "chf.chfragskey", fixed = TRUE)
+  expect_match(sql, "LEFT JOIN chfrags", fixed = TRUE)
+
+  execute_ssurgo_query_working(1, "sandtotal", lookup)
+  expect_false(grepl("chf", sql, fixed = TRUE))
+})
+
+test_that("aggregate_rock_fragment_volume_working() is a no-op when RFV or chfragskey columns are absent", {
   df <- data.frame(chkey = "h1", hzname = "A", stringsAsFactors = FALSE)
   expect_identical(aggregate_rock_fragment_volume_working(df, verbose = FALSE), df)
 })

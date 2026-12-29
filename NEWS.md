@@ -1,5 +1,13 @@
 # soilSIM (development version)
 
+## Rock-fragment volume now totals every `chfrags` record (BREAKING)
+
+* Records without a fragment size were ignored, as were all but the first record of each size, so
+  rocky horizons were undercounted or reported as 0%. **This changes simulated output for rocky
+  soils.** Totals are capped at 95, and an unreported low or high total stays `NA` instead of 0.
+* Rock-fragment records no longer duplicate horizon rows in the tabular download, which no longer
+  returns a `fragsize_r` column.
+
 ## Organic and mineral horizons no longer borrow from each other (BREAKING)
 
 * Infilling runs every strategy that borrows from other horizons on organic and mineral rows

@@ -155,7 +155,7 @@ NULL
 utils::globalVariables(c(
   "adequate_depth_range", "adequate_observations", "adequate_profiles", "chkey",
   "cokey", "compname", "component", "comppct_r", "depth", "depth_bin", "depth_range",
-  "fallback_group", "final_group", "fragsize_r", "gp_model_group",
+  "fallback_group", "final_group", "chfragskey", "gp_model_group",
   "has_reskind_restriction", "horizon_suggests_restriction",
   "hz_below_restriction", "hzdepb_r", "hzdept_r", "is_cemented", "lieutex", "mean_val",
   "mean_value", "missing_required_properties", "n_obs", "n_observations",

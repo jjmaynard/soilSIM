@@ -29,8 +29,8 @@ texture row), or an empty data frame when nothing is returned.
 }
 \description{
 Builds and submits the SDA SQL query: \code{mapunit} INNER JOIN \code{component} INNER JOIN \code{chorizon},
-LEFT JOIN \code{chfrags} (always selecting \code{chf.fragsize_r}, plus the \verb{fragvol_*} values when \code{rfv}
-is requested) and, when \code{include_restrictions = TRUE}, LEFT JOIN \code{corestrictions} and
+LEFT JOIN \code{chfrags} (only when \code{rfv} is requested: \code{chf.chfragskey} and the \verb{fragvol_*} values)
+and, when \code{include_restrictions = TRUE}, LEFT JOIN \code{corestrictions} and
 \code{chtexture}. Components without any \code{chorizon} row are dropped by the INNER JOIN (see
 \code{fetch_ssurgo_all_components_working()}). \code{properties} are matched exactly against
 \code{ssurgo_lookup$Property}.

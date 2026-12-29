@@ -7,21 +7,20 @@
 aggregate_rock_fragment_volume_working(ssurgo_data, verbose = FALSE)
 }
 \arguments{
-\item{ssurgo_data}{SSURGO data frame}
+\item{ssurgo_data}{SSURGO data frame with \code{chkey}, \code{chfragskey} and \verb{rfv_*} columns}
 
 \item{verbose}{Logical; provide progress messages}
 }
 \value{
-Data frame with aggregated RFV values (0, not \code{NA}, for genuinely fragment-free horizons)
+Data frame with the horizon totals in \verb{rfv_*}, without the \code{chfragskey} column and the
+rows that differed only by it
 }
 \description{
-Sums \code{chfrags}' per-fragment-size-class \code{rfv_l}/\code{rfv_r}/\code{rfv_h} values into one horizon-level
-(\code{chkey}) total. A chorizon with zero \code{chfrags} rows (genuinely 0\% rock fragments - common for
-fine-textured horizons) is explicitly set to \code{rfv_l = rfv_r = rfv_h = 0}, distinguishing it from
-a chorizon whose fragment data was never queried at all (which stays \code{NA}) - both would
-otherwise collapse to the same \code{NA} after the aggregate's \code{left_join()}, and downstream
-\code{impute_rfv_values()} treats any \code{NA} as "missing," fabricating a non-zero estimate for what was
-actually a real zero. Within a horizon, \code{chfrags} rows are keyed by \code{fragsize_r} (the first value
-per size class is kept, which removes join fan-out) and the class totals are summed; rows whose
-\code{fragsize_r} is \code{NA} are ignored.
+Sums \code{rfv_l}/\code{rfv_r}/\code{rfv_h} over every \code{chfrags} record of a horizon (\code{chkey}). A horizon can
+have several records (size classes, fragment kinds), with or without a fragment size. Each record
+is counted once, identified by \code{chfragskey}, which removes the fan-out of the other one-to-many
+joins. A total is \code{NA} when no record reports that value, and is capped at 95, the upper limit
+\code{apply_basic_range_limits()} accepts. A horizon with no \code{chfrags} record (genuinely 0\% rock
+fragments) gets \code{rfv_l = rfv_r = rfv_h = 0}, not \code{NA}, so \code{impute_rfv_values()} does not
+estimate a value for it.
 }
