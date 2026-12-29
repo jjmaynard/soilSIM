@@ -17,16 +17,10 @@ Logical vector, length \code{nrow(data)}.
 }
 \description{
 Vectorized test of the horizon designation only. A horizon is restrictive when \code{desgnmaster}
-(if the column exists) equals \code{"R"}; or the upper-cased, trimmed name matches
-\verb{(^|[0-9]+)(R$|Cr|Cd|Cx)}; or the name contains one of the whole words \code{fragipan}, \code{duripan},
+(if the column exists) equals \code{"R"}; or the trimmed name is bedrock (\verb{(^|[0-9]+)R$}, any
+case) or matches \verb{(^|[0-9]+)(Cr|Cd|Cx)} in its original case; or the name contains one of the whole words \code{fragipan}, \code{duripan},
 \code{petrocalcic}, \code{petrogypsic}, \code{cemented}, \code{indurated} (case-insensitive); or the name has more
-than one character and ends in \code{m}.
+than one character and ends in a lower-case \code{m} (cemented; the upper-case \code{M} master layer,
+e.g. \verb{2M}, is not matched).
 }
-\section{Known limitations}{
-
-The name is upper-cased before the \code{Cr|Cd|Cx} and trailing-\code{m} patterns are applied, and those
-two patterns are case-sensitive, so they never match. In practice bedrock (\code{R}, \verb{2R},
-\code{desgnmaster == "R"}) and the descriptor words are the rules that take effect.
-}
-
 \keyword{internal}

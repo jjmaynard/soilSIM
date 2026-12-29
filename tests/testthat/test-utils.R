@@ -80,6 +80,14 @@ test_that("is_organic_material() is a logical shorthand for classify_horizon_mat
   expect_equal(is_organic_material(data), c(TRUE, FALSE, FALSE))
 })
 
+test_that("restrictive-horizon patterns are matched in their original case", {
+  restrictive <- data.frame(hzname = c("Cr", "2Cd", "Cx", "Bkm", "R", "2R"), stringsAsFactors = FALSE)
+  expect_equal(classify_horizon_material(restrictive), rep("restrictive", 6))
+  expect_true(all(is_unsuitable(restrictive)))
+  other <- data.frame(hzname = c("2M", "Bt", "Oa", "BCr"), stringsAsFactors = FALSE)
+  expect_false("restrictive" %in% classify_horizon_material(other))
+})
+
 test_that("classify_horizon_material() compares organic matter stored as text numerically", {
   d <- data.frame(hzname = c("A", "A"), om_r = c("3", "25"), stringsAsFactors = FALSE)
   expect_equal(classify_horizon_material(d), c("mineral", "organic"))

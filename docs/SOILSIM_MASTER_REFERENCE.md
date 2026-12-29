@@ -2470,7 +2470,7 @@ user is most likely to hit:
 
 | Area | Defect |
 |---|---|
-| Horizon rules | `is_unsuitable()` and `classify_horizon_material()` never flag Cr/Cd/Cx or cemented-`m` horizons (upper-cased name matched with case-sensitive patterns). |
+| Horizon rules | `is_unsuitable()` and `classify_horizon_material()` do not flag fragipan `x` suffixes other than `Cx` (for example `Bx`, `Btx`). |
 | Acquisition | `fetch_ssurgo_data()`'s default `properties` are short names the query does not match, so only `rfv` is requested by default: pass the long SSURGO names explicitly. |
 | Processing | `process_ssurgo_data()` cuts at 250 cm regardless of `max_depth` and validates even when `validate_results = FALSE`. |
 | Rock fragments | A horizon whose only `chfrags` rows lack `fragsize_r` becomes 0/0/0, dropping a reported volume; `impute_rfv_values()` can overwrite reported `rfv_l`/`rfv_h`. |

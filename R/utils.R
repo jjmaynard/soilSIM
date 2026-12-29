@@ -36,15 +36,11 @@
 #' Structural Test: Is the Horizon a Restrictive Layer?
 #'
 #' Vectorized test of the horizon designation only. A horizon is restrictive when `desgnmaster`
-#' (if the column exists) equals `"R"`; or the upper-cased, trimmed name matches
-#' `(^|[0-9]+)(R$|Cr|Cd|Cx)`; or the name contains one of the whole words `fragipan`, `duripan`,
+#' (if the column exists) equals `"R"`; or the trimmed name is bedrock (`(^|[0-9]+)R$`, any
+#' case) or matches `(^|[0-9]+)(Cr|Cd|Cx)` in its original case; or the name contains one of the whole words `fragipan`, `duripan`,
 #' `petrocalcic`, `petrogypsic`, `cemented`, `indurated` (case-insensitive); or the name has more
-#' than one character and ends in `m`.
-#'
-#' @section Known limitations:
-#' The name is upper-cased before the `Cr|Cd|Cx` and trailing-`m` patterns are applied, and those
-#' two patterns are case-sensitive, so they never match. In practice bedrock (`R`, `2R`,
-#' `desgnmaster == "R"`) and the descriptor words are the rules that take effect.
+#' than one character and ends in a lower-case `m` (cemented; the upper-case `M` master layer,
+#' e.g. `2M`, is not matched).
 #'
 #' @param data Data frame of horizons.
 #' @param hzname_col Column holding horizon designations (default `"hzname"`). If absent, every
@@ -57,16 +53,20 @@
 
   hznames <- as.character(data[[hzname_col]])
   hznames[is.na(hznames)] <- ""
-  hz_upper <- toupper(trimws(hznames))
+  hz_trim <- trimws(hznames)
+  hz_upper <- toupper(hz_trim)
 
   has_desgnmaster <- "desgnmaster" %in% names(data)
   master_upper <- if (has_desgnmaster) toupper(trimws(as.character(data$desgnmaster))) else rep(NA_character_, n)
 
+  # Cr/Cd/Cx and cemented "m" are matched in the original case: upper-casing would confuse them
+  # with other designations.
   (!is.na(master_upper) & master_upper == "R") |
-    grepl("(^|[0-9]+)(R$|Cr|Cd|Cx)", hz_upper) |
+    grepl("(^|[0-9]+)R$", hz_upper) |
+    grepl("(^|[0-9]+)(Cr|Cd|Cx)", hz_trim) |
     grepl("\\bfragipan\\b|\\bduripan\\b|\\bpetrocalcic\\b|\\bpetrogypsic\\b|\\bcemented\\b|\\bindurated\\b",
           hz_upper, ignore.case = TRUE) |
-    (nchar(hz_upper) > 1 & grepl("m$", hz_upper))
+    (nchar(hz_trim) > 1 & grepl("m$", hz_trim))
 }
 
 #' Identify Unsuitable Horizons
@@ -80,7 +80,7 @@
 #' \enumerate{
 #'   \item Restrictive layers: `desgnmaster == "R"`, bedrock names (`R`, `2R`), and the
 #'     descriptor words `fragipan`, `duripan`, `petrocalcic`, `petrogypsic`, `cemented`,
-#'     `indurated`. See the known limitation below.
+#'     `indurated`; `Cr`, `Cd`, `Cx` and cemented (trailing lower-case `m`) names.
 #'   \item Organic (O) horizons: `desgnmaster == "O"` or a name starting with `O` (optionally
 #'     after a numeric prefix, e.g. `Oi`, `2Oe`), unless `exclude_organic = TRUE`.
 #'   \item If the columns `is_potentially_restrictive`, `missing_required_properties`,
@@ -94,11 +94,6 @@
 #'     name as given.
 #' }
 #' If `hzname_col` is not a column of `data`, a warning is logged and all `FALSE` is returned.
-#'
-#' @section Known limitations:
-#' The `Cr|Cd|Cx` and trailing-`m` (cemented) name patterns are applied to the upper-cased name
-#' but are case-sensitive, so they never match; `Cr`/`Cd`/`Cx` horizons are caught only if they
-#' also satisfy another rule (for example a strict-mode pattern).
 #'
 #' @param data Soil horizon data frame (one row per horizon).
 #' @param hzname_col Column name containing horizon designations (default `"hzname"`).

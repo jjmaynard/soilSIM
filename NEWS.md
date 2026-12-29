@@ -15,6 +15,12 @@
   retention, CEC, bulk density and organic matter instead of the narrow mineral spreads.
 * Cache keys now carry a schema version, so fusion results cached by earlier code are recomputed.
 
+## Restrictive-layer detection now matches Cr, Cd, Cx and cemented horizons (BREAKING)
+
+* `is_unsuitable()` and `classify_horizon_material()` flag `Cr`, `Cd`, `Cx` and trailing lower-case
+  `m` names, which were never matched before. Those layers are now left out of infilling, depth
+  trends and simulation.
+
 ## Organic (O) horizon handling redesigned across the SSURGO simulation pipeline (BREAKING)
 
 * `simulate_ssurgo_mapunit_draws()` no longer calls `remove_organic_layer()`. Every organic (O)

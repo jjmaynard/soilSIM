@@ -47,7 +47,7 @@ Rules, OR-combined (a horizon is unsuitable if any applies):
 \enumerate{
 \item Restrictive layers: \code{desgnmaster == "R"}, bedrock names (\code{R}, \verb{2R}), and the
 descriptor words \code{fragipan}, \code{duripan}, \code{petrocalcic}, \code{petrogypsic}, \code{cemented},
-\code{indurated}. See the known limitation below.
+\code{indurated}; \code{Cr}, \code{Cd}, \code{Cx} and cemented (trailing lower-case \code{m}) names.
 \item Organic (O) horizons: \code{desgnmaster == "O"} or a name starting with \code{O} (optionally
 after a numeric prefix, e.g. \code{Oi}, \verb{2Oe}), unless \code{exclude_organic = TRUE}.
 \item If the columns \code{is_potentially_restrictive}, \code{missing_required_properties},
@@ -62,13 +62,6 @@ name as given.
 }
 If \code{hzname_col} is not a column of \code{data}, a warning is logged and all \code{FALSE} is returned.
 }
-\section{Known limitations}{
-
-The \code{Cr|Cd|Cx} and trailing-\code{m} (cemented) name patterns are applied to the upper-cased name
-but are case-sensitive, so they never match; \code{Cr}/\code{Cd}/\code{Cx} horizons are caught only if they
-also satisfy another rule (for example a strict-mode pattern).
-}
-
 \seealso{
 Other utilities: 
 \code{\link{available_properties}()},

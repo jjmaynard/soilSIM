@@ -53,10 +53,8 @@ The count and percentage of flagged horizons are logged at `INFO`, and up to ten
 #### `.is_restrictive_horizon_vec(data, hzname_col = "hzname")` and `.is_organic_designated_vec(data, hzname_col = "hzname")` (internal)
 
 Vectorized structural tests on `hzname` (upper-cased and trimmed, `NA` treated as `""`) and, when present, `desgnmaster`. Both return `FALSE` vectors when `hzname_col` is absent.
-- Restrictive: `desgnmaster == "R"`, or the name matches `(^|[0-9]+)(R$|Cr|Cd|Cx)`, or contains the whole words `fragipan`, `duripan`, `petrocalcic`, `petrogypsic`, `cemented`, `indurated` (case-insensitive), or is longer than one character and ends in `m`.
+- Restrictive: `desgnmaster == "R"`, or a bedrock name (`(^|[0-9]+)R$`), or `(^|[0-9]+)(Cr|Cd|Cx)` in the original case, or one of the whole words `fragipan`, `duripan`, `petrocalcic`, `petrogypsic`, `cemented`, `indurated` (case-insensitive), or a name longer than one character ending in a lower-case `m` (so `2M` is not matched).
 - Organic: `desgnmaster == "O"` or the name matches `(^|[0-9]+)O` (`Oi`, `Oa`, `2Oe`, `Om`; not `BO`).
-
-Because the name is upper-cased before the case-sensitive `Cr|Cd|Cx` and trailing-`m` patterns are applied, those two patterns never match; bedrock `R`/`2R`, `desgnmaster == "R"` and the descriptor words are the rules that take effect (see [Known Limitations](#known-limitations)).
 
 #### `classify_horizon_material(data, hzname_col = "hzname", om_col = "om_r", om_threshold = ORGANIC_MATERIAL_OM_THRESHOLD)` (exported)
 
@@ -391,7 +389,7 @@ Options read or written: `soil_workflow_log_config`, `ssurgo.verbose` (default o
 
 ## Known Limitations
 
-- **`Cr`/`Cd`/`Cx` and trailing-`m` horizons are not matched by the restrictive-layer rule.** `.is_restrictive_horizon_vec()` upper-cases the name and then applies the case-sensitive patterns `Cr|Cd|Cx` and `m$`, which never match uppercase text. Only bedrock (`R`, `2R`, `desgnmaster == "R"`) and the descriptor words are effective; other codes are caught only if a strict-mode pattern (`^C[0-9]`, `BC`, `CB`, ...) also matches.
+- **Fragipan `x` suffixes other than `Cx` are not matched.** `Bx`/`Btx` horizons are treated as ordinary soil unless the name contains `fragipan`.
 - **Quality thresholds have two unit systems**: `validate_data_quality()` takes fractions (0.2), `get_default_quality_thresholds()` percents (20). `max_outlier_percentage` and `min_numeric_columns` in `validate_data_quality()` are not read, and outliers do not affect the score.
 - **`validate_data_quality()` error fallbacks**: if the numeric-summary or outlier step throws, the handler's replacement summary is assigned to a local copy and lost, so the returned list keeps the empty initial summary.
 - **`default_config()` returns the full configuration for any unknown `config_type`** (callers pass `"monte_carlo"`, `"correlation"`, ...), and `"validation"` returns the un-nested section.
