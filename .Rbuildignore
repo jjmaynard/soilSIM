@@ -2,7 +2,7 @@
 ^\.Rproj\.user$
 ^data-raw$
 ^LICENSE\.md$
-^CLAUDE\.md$
+^\.claude$
 ^STUB_COMPLETION_TRACKER\.md$
 ^PERFORMANCE_IMPROVEMENT_PLAN\.md$
 ^VERTICAL_CORRELATION_IMPROVEMENT_PLAN\.md$
