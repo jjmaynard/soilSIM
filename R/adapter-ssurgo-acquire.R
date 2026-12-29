@@ -933,8 +933,10 @@ add_restriction_indicators_working <- function(ssurgo_data, verbose = FALSE) {
         is.na(hzname) & is.na(desgnmaster) ~ FALSE,
         # Match master designation R
         desgnmaster == "R" ~ TRUE,
-        # Match Cr, Cd, Cx in hzname with or without numeric prefix
-        !is.na(hzname) & grepl("(^|[0-9]+)(Cr|Cd|Cx)", hzname) ~ TRUE,
+        # Match Cr, Cd in hzname with or without numeric prefix
+        !is.na(hzname) & grepl("(^|[0-9]+)(Cr|Cd)", hzname) ~ TRUE,
+        # Fragipan "x" suffix (Bx, Btx, Cx)
+        !is.na(hzname) & grepl(FRAGIPAN_HZNAME_PATTERN, hzname) ~ TRUE,
         # Match restrictive descriptors
         !is.na(hzname) & grepl("\\bfragipan\\b|\\bduripan\\b|\\bpetrocalcic\\b|\\bpetrogypsic\\b|\\bcemented\\b|\\bindurated\\b", hzname, ignore.case = TRUE) ~ TRUE,
         # Cemented horizon by suffix

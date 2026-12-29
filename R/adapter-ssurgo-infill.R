@@ -1,6 +1,6 @@
 #' @title Soil Property Infilling System
 #' @description Comprehensive soil property infilling: a six-strategy recovery hierarchy per
-#'   property, with restrictive layers (bedrock, Cr/Cd/Cx, fragipan/duripan, cemented) excluded and
+#'   property, with restrictive layers (bedrock, Cr/Cd, fragipan/duripan, cemented) excluded and
 #'   organic (O) horizons treated as real material with organic-specific pedotransfer estimates
 #' @name soil_infilling
 NULL
@@ -305,7 +305,7 @@ process_soil_properties_comprehensive <- function(df,
 #'
 #' Core per-property infilling function. Fills missing representative (`_r`) values with a
 #' six-strategy recovery hierarchy and then fills the `_l`/`_h` range values. Restrictive layers
-#' (R, Cr/Cd/Cx, fragipan/duripan, cemented; see [is_unsuitable()]) are neither infilled nor used
+#' (R, Cr/Cd, fragipan/duripan, cemented; see [is_unsuitable()]) are neither infilled nor used
 #' as sources. Organic (O) horizons are treated as real material: `unsuitable_horizon` is
 #' recomputed with `exclude_organic = TRUE`, and organic rows receive organic-appropriate estimates
 #' (see [related_property_estimation()]). Internal; reached through

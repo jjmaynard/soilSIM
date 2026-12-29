@@ -18,7 +18,8 @@ Logical vector, length \code{nrow(data)}.
 \description{
 Vectorized test of the horizon designation only. A horizon is restrictive when \code{desgnmaster}
 (if the column exists) equals \code{"R"}; or the trimmed name is bedrock (\verb{(^|[0-9]+)R$}, any
-case) or matches \verb{(^|[0-9]+)(Cr|Cd|Cx)} in its original case; or the name contains one of the whole words \code{fragipan}, \code{duripan},
+case) or matches \verb{(^|[0-9]+)(Cr|Cd)} or a fragipan suffix (a lower-case \code{x} after \code{A}, \code{B}, \code{C} or
+\code{E}, e.g. \code{Bx}, \code{Btx}, \code{E/Bx}, \code{Cx}) in its original case; or the name contains one of the whole words \code{fragipan}, \code{duripan},
 \code{petrocalcic}, \code{petrogypsic}, \code{cemented}, \code{indurated} (case-insensitive); or the name has more
 than one character and ends in a lower-case \code{m} (cemented; the upper-case \code{M} master layer,
 e.g. \verb{2M}, is not matched).

@@ -33,11 +33,15 @@
   (!is.na(master_upper) & master_upper == "O") | grepl("(^|[0-9]+)O", hz_upper)
 }
 
+# A lower-case "x" after a master horizon letter marks fragipan character (Bx, Btx, E/Bx, Cx).
+FRAGIPAN_HZNAME_PATTERN <- "[ABCE][a-z]*x"
+
 #' Structural Test: Is the Horizon a Restrictive Layer?
 #'
 #' Vectorized test of the horizon designation only. A horizon is restrictive when `desgnmaster`
 #' (if the column exists) equals `"R"`; or the trimmed name is bedrock (`(^|[0-9]+)R$`, any
-#' case) or matches `(^|[0-9]+)(Cr|Cd|Cx)` in its original case; or the name contains one of the whole words `fragipan`, `duripan`,
+#' case) or matches `(^|[0-9]+)(Cr|Cd)` or a fragipan suffix (a lower-case `x` after `A`, `B`, `C` or
+#' `E`, e.g. `Bx`, `Btx`, `E/Bx`, `Cx`) in its original case; or the name contains one of the whole words `fragipan`, `duripan`,
 #' `petrocalcic`, `petrogypsic`, `cemented`, `indurated` (case-insensitive); or the name has more
 #' than one character and ends in a lower-case `m` (cemented; the upper-case `M` master layer,
 #' e.g. `2M`, is not matched).
@@ -59,11 +63,12 @@
   has_desgnmaster <- "desgnmaster" %in% names(data)
   master_upper <- if (has_desgnmaster) toupper(trimws(as.character(data$desgnmaster))) else rep(NA_character_, n)
 
-  # Cr/Cd/Cx and cemented "m" are matched in the original case: upper-casing would confuse them
+  # Cr/Cd, the fragipan "x" and cemented "m" are matched in the original case: upper-casing would confuse them
   # with other designations.
   (!is.na(master_upper) & master_upper == "R") |
     grepl("(^|[0-9]+)R$", hz_upper) |
-    grepl("(^|[0-9]+)(Cr|Cd|Cx)", hz_trim) |
+    grepl("(^|[0-9]+)(Cr|Cd)", hz_trim) |
+    grepl(FRAGIPAN_HZNAME_PATTERN, hz_trim) |
     grepl("\\bfragipan\\b|\\bduripan\\b|\\bpetrocalcic\\b|\\bpetrogypsic\\b|\\bcemented\\b|\\bindurated\\b",
           hz_upper, ignore.case = TRUE) |
     (nchar(hz_trim) > 1 & grepl("m$", hz_trim))
@@ -80,7 +85,8 @@
 #' \enumerate{
 #'   \item Restrictive layers: `desgnmaster == "R"`, bedrock names (`R`, `2R`), and the
 #'     descriptor words `fragipan`, `duripan`, `petrocalcic`, `petrogypsic`, `cemented`,
-#'     `indurated`; `Cr`, `Cd`, `Cx` and cemented (trailing lower-case `m`) names.
+#'     `indurated`; `Cr`, `Cd`, fragipan `x` suffixes (`Bx`, `Btx`, `Cx`, ...) and cemented (trailing
+#'     lower-case `m`) names.
 #'   \item Organic (O) horizons: `desgnmaster == "O"` or a name starting with `O` (optionally
 #'     after a numeric prefix, e.g. `Oi`, `2Oe`), unless `exclude_organic = TRUE`.
 #'   \item If the columns `is_potentially_restrictive`, `missing_required_properties`,
@@ -141,7 +147,7 @@ is_unsuitable <- function(data,
 
   n <- length(hznames)
 
-  # PRIORITY 1: Restrictive layers (R, Cr, Cd, Cx, fragipan/duripan/etc, cemented) are always
+  # PRIORITY 1: Restrictive layers (R, Cr, Cd, fragipan "x", duripan/etc, cemented) are always
   # unsuitable. Organic ("O") horizons are unsuitable unless the caller opts out via
   # exclude_organic = TRUE (see @param).
   restrictive <- .is_restrictive_horizon_vec(data, hzname_col)

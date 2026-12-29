@@ -47,7 +47,8 @@ Rules, OR-combined (a horizon is unsuitable if any applies):
 \enumerate{
 \item Restrictive layers: \code{desgnmaster == "R"}, bedrock names (\code{R}, \verb{2R}), and the
 descriptor words \code{fragipan}, \code{duripan}, \code{petrocalcic}, \code{petrogypsic}, \code{cemented},
-\code{indurated}; \code{Cr}, \code{Cd}, \code{Cx} and cemented (trailing lower-case \code{m}) names.
+\code{indurated}; \code{Cr}, \code{Cd}, fragipan \code{x} suffixes (\code{Bx}, \code{Btx}, \code{Cx}, ...) and cemented (trailing
+lower-case \code{m}) names.
 \item Organic (O) horizons: \code{desgnmaster == "O"} or a name starting with \code{O} (optionally
 after a numeric prefix, e.g. \code{Oi}, \verb{2Oe}), unless \code{exclude_organic = TRUE}.
 \item If the columns \code{is_potentially_restrictive}, \code{missing_required_properties},

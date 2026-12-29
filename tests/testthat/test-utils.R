@@ -88,6 +88,17 @@ test_that("restrictive-horizon patterns are matched in their original case", {
   expect_false("restrictive" %in% classify_horizon_material(other))
 })
 
+test_that("fragipan x suffixes are restrictive", {
+  fragipan <- data.frame(
+    hzname = c("Bx", "Bx1", "Btx", "2Btx2", "Bgx", "E/Bx", "Btx/E", "Cx"),
+    stringsAsFactors = FALSE
+  )
+  expect_equal(classify_horizon_material(fragipan), rep("restrictive", nrow(fragipan)))
+  expect_true(all(is_unsuitable(fragipan)))
+  other <- data.frame(hzname = c("A", "Bt", "BX", "Oa", "Ap"), stringsAsFactors = FALSE)
+  expect_false("restrictive" %in% classify_horizon_material(other))
+})
+
 test_that("classify_horizon_material() compares organic matter stored as text numerically", {
   d <- data.frame(hzname = c("A", "A"), om_r = c("3", "25"), stringsAsFactors = FALSE)
   expect_equal(classify_horizon_material(d), c("mineral", "organic"))

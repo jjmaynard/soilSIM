@@ -208,7 +208,7 @@ process_ssurgo_horizons(
 
 ### 15. **`infill_soil_property()`** - Core Per-Property Infilling Function (internal)
 
-**Purpose**: Fills missing representative (`_r`) and range (`_l`/`_h`) values for a single soil property, using a six-strategy recovery hierarchy. Restrictive layers (bedrock/R, Cr/Cd/Cx, fragipan/duripan, cemented, and the strict-mode C-designations of `is_unsuitable()`) are excluded from both being infilled and being used as sources; organic (O) horizons are not excluded - they are infilled and receive organic-appropriate estimates.
+**Purpose**: Fills missing representative (`_r`) and range (`_l`/`_h`) values for a single soil property, using a six-strategy recovery hierarchy. Restrictive layers (bedrock/R, Cr/Cd, fragipan/duripan, cemented, and the strict-mode C-designations of `is_unsuitable()`) are excluded from both being infilled and being used as sources; organic (O) horizons are not excluded - they are infilled and receive organic-appropriate estimates.
 
 **Parameters**:
 
@@ -289,7 +289,7 @@ infill_water_retention_saxton_rawls_integrated(
 
 Organic (O) horizons - thin surface litter or a thick Histosol/muck/peat profile - keep their true `hzdept_r`/`hzdepb_r` depth and are represented with organic-appropriate estimated properties. The pieces in this group:
 
-- **Classification** (`R/utils.R`): `classify_horizon_material(data, hzname_col = "hzname", om_col = "om_r", om_threshold = ORGANIC_MATERIAL_OM_THRESHOLD)` (exported) returns `"organic"`, `"mineral"` or `"restrictive"` per row. A horizon is `"organic"` if the structural signal (hzname/desgnmaster is an O horizon) OR the compositional signal (`om_r >= 20`, `ORGANIC_MATERIAL_OM_THRESHOLD`) fires; `"restrictive"` (bedrock, Cr/Cd/Cx, fragipan/duripan, cemented) takes priority. Internal `is_organic_material()` is `classify_horizon_material(...) == "organic"`.
+- **Classification** (`R/utils.R`): `classify_horizon_material(data, hzname_col = "hzname", om_col = "om_r", om_threshold = ORGANIC_MATERIAL_OM_THRESHOLD)` (exported) returns `"organic"`, `"mineral"` or `"restrictive"` per row. A horizon is `"organic"` if the structural signal (hzname/desgnmaster is an O horizon) OR the compositional signal (`om_r >= 20`, `ORGANIC_MATERIAL_OM_THRESHOLD`) fires; `"restrictive"` (bedrock, Cr/Cd, fragipan/duripan, cemented) takes priority. Internal `is_organic_material()` is `classify_horizon_material(...) == "organic"`.
 - **Suitability** (`R/utils.R`): `is_unsuitable(data, hzname_col = "hzname", strict_mode = TRUE, custom_exclusions = NULL, exclude_organic = FALSE, verbose = ...)`. With the default `exclude_organic = FALSE`, organic horizons are flagged unsuitable exactly as before (this is what the download step and `process_ssurgo_*()` do). With `exclude_organic = TRUE`, only restrictive layers (and strict-mode C-designations and `hzdept_r > 250`) are flagged. Every infilling function (`infill_soil_property()`, `infill_water_retention_saxton_rawls_integrated()`, `infill_rfv_property_integrated()`, `process_property_group*()`) uses `exclude_organic = TRUE`.
 - **Real values win.** Only `NA` cells are filled, so reported SSURGO values on organic horizons are never overwritten by the estimates below; organic texture (`sandtotal`/`claytotal`/`silttotal`) is left `NA` because peat/muck has no meaningful mineral fractions.
 - **Estimates for missing organic values** (all inside `related_property_estimation()` except rfv):

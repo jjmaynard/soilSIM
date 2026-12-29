@@ -30,7 +30,7 @@ plus \code{unsuitable_horizon}, \code{infill_method} and \code{property_data_com
 \description{
 Core per-property infilling function. Fills missing representative (\verb{_r}) values with a
 six-strategy recovery hierarchy and then fills the \verb{_l}/\verb{_h} range values. Restrictive layers
-(R, Cr/Cd/Cx, fragipan/duripan, cemented; see \code{\link[=is_unsuitable]{is_unsuitable()}}) are neither infilled nor used
+(R, Cr/Cd, fragipan/duripan, cemented; see \code{\link[=is_unsuitable]{is_unsuitable()}}) are neither infilled nor used
 as sources. Organic (O) horizons are treated as real material: \code{unsuitable_horizon} is
 recomputed with \code{exclude_organic = TRUE}, and organic rows receive organic-appropriate estimates
 (see \code{\link[=related_property_estimation]{related_property_estimation()}}). Internal; reached through
