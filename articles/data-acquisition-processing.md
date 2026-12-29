@@ -57,20 +57,30 @@ library(ggplot2)
 ## Step 1: Acquisition - `download_ssurgo_tabular()` vs. `fetch_ssurgo_data()`
 
 [`download_ssurgo_tabular()`](https://jjmaynard.github.io/soilSIM/reference/download_ssurgo_tabular.md)
-is the master download function. Its parameters control every stage of
-the acquisition:
+is the master download function. It is an internal function (not
+exported), so the examples below call it as
+`soilSIM:::download_ssurgo_tabular()`; the same applies to
+[`fetch_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_data.md).
+Its parameters control every stage of the acquisition:
 
-- `aoi_wkt` - the area of interest as a WKT polygon (`EPSG:4326`)
-- `properties` - which SSURGO base properties to request (default: the 9
-  core physical/chemical properties); include `"rfv"` to also request
-  and aggregate rock-fragment volume
+- `aoi_wkt` - the area of interest as a WKT polygon (`EPSG:4326`); the
+  mukey lookup covers the polygon’s bounding box
+- `properties` - which SSURGO base properties to request. The default is
+  15 properties: the 9 core physical/chemical properties, the 5
+  chemistry properties (`caco3`, `ec`, `ecec`, `gypsum`, `sar`), and
+  `"rfv"` (rock-fragment volume, fetched from the `chfrags` table and
+  summed per horizon; a horizon with no `chfrags` rows is a genuine 0%).
+  Names are matched exactly against the SSURGO property lookup, so use
+  these base names
+- `mukey_raster` - an already-fetched mukey `SpatRaster` for the same
+  AOI, to avoid a second network call
 - `include_restrictions` - whether to join restriction/texture-class
   tables and run
   [`add_restriction_indicators_working()`](https://jjmaynard.github.io/soilSIM/reference/add_restriction_indicators_working.md),
   which is what produces the `unsuitable_horizon` flag used everywhere
   downstream
-- `cache_dir` / `force_download` - optional on-disk caching of the raw
-  SDA query result, keyed by a hash of the AOI + properties +
+- `cache_dir` / `force_download` - optional on-disk caching of the
+  result (30-day expiry), keyed by a hash of the AOI + properties +
   restriction flag
 - `validate_data` - whether to run
   [`validate_data_quality()`](https://jjmaynard.github.io/soilSIM/reference/validate_data_quality.md)
@@ -80,7 +90,7 @@ the acquisition:
 ``` r
 
 # The real call this vignette's cached data came from:
-dl <- download_ssurgo_tabular(
+dl <- soilSIM:::download_ssurgo_tabular(
   aoi_wkt = "POLYGON((-120.5 38.5, -120.4 38.5, -120.4 38.6, -120.5 38.6, -120.5 38.5))",
   properties = c("sandtotal", "claytotal", "silttotal", "dbovendry", "ph1to1h2o",
                  "cec7", "om", "wthirdbar", "wfifteenbar"),
@@ -91,11 +101,27 @@ dl <- download_ssurgo_tabular(
 names(dl)
 ```
 
+The result is a list with `ssurgo_data`, `mu`, `metadata`,
+`validation_results`, `cache_info`, `components_missing_horizons` and
+`components_recovered`. The last two come from component recovery, which
+is always on: SSURGO has real components (with a `comppct`) that have no
+`chorizon` rows in Soil Data Access, and the horizon query would
+silently drop them. For each such component the downloader looks for
+other components in the same AOI with the same `compname`, averages
+their horizons by generalized horizon group
+(`O`/`A`/`E`/`B`/`C`/`Cr`/`R`) into a synthetic profile (tagged
+`component_synthesized = TRUE` and
+`infill_method = "component_aoi_average"`), and lists it in
+`components_recovered`; components with no such sibling are reported in
+`components_missing_horizons`.
+
 [`fetch_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_data.md)
-is a thin convenience wrapper around
+(also internal) is a thin convenience wrapper around
 [`download_ssurgo_tabular()`](https://jjmaynard.github.io/soilSIM/reference/download_ssurgo_tabular.md).
-It does not add new acquisition logic - it just fixes two arguments and
-adds one post-processing step: it always calls with
+Pass explicit base property names as below: the short names in its
+default `properties` value are not rows of the property lookup and are
+not requested. It does not add new acquisition logic - it just fixes two
+arguments and adds one post-processing step: it always calls with
 `include_restrictions = TRUE` and `validate_data = TRUE` (no way to turn
 either off), then depth-filters `ssurgo_data` to `hzdepb_r <= max_depth`
 and attaches a `preparation_metadata` element (`max_depth_applied`,
@@ -106,7 +132,7 @@ glance that the result is ready for
 
 ``` r
 
-ssurgo_amador <- fetch_ssurgo_data(
+ssurgo_amador <- soilSIM:::fetch_ssurgo_data(
   aoi_wkt = "POLYGON((-120.5 38.5, -120.4 38.5, -120.4 38.6, -120.5 38.6, -120.5 38.5))",
   properties = c("sandtotal", "claytotal", "silttotal", "dbovendry", "ph1to1h2o",
                  "cec7", "om", "wthirdbar", "wfifteenbar"),
@@ -115,7 +141,8 @@ ssurgo_amador <- fetch_ssurgo_data(
 ssurgo_amador$preparation_metadata
 ```
 
-This vignette loads the cached real output of that call, so it builds
+This vignette loads the cached real output of that call (the 9 core
+properties only, so it has no rock-fragment columns), so it builds
 without a live network dependency:
 
 ``` r
@@ -204,7 +231,7 @@ na_counts
 #>                property advanced_cleaning_on advanced_cleaning_off
 #> sandtotal_r sandtotal_r                   59                    59
 #> claytotal_r claytotal_r                   59                    59
-#> dbovendry_r dbovendry_r                   76                    62
+#> dbovendry_r dbovendry_r                   62                    62
 ```
 
 `processing_stats$property_completeness` (from
@@ -216,7 +243,7 @@ processing:
 
 unlist(horizon_cleaned$processing_stats$property_completeness)
 #>   sandtotal   claytotal   silttotal   dbovendry   ph1to1h2o        cec7 
-#>   0.8973913   0.8973913   0.8973913   0.8678261   0.8921739   0.7704348 
+#>   0.8973913   0.8973913   0.8973913   0.8921739   0.8921739   0.7704348 
 #>          om   wthirdbar wfifteenbar         awc 
 #>   0.8521739   0.8921739   0.8921739   0.8921739
 ```
@@ -252,9 +279,13 @@ filter - both major and minor components stay in the output.
 [`process_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/process_ssurgo_data.md)’s
 combined output flags each horizon as suitable or not, via
 [`is_unsuitable()`](https://jjmaynard.github.io/soilSIM/reference/is_unsuitable.md).
-This flag is the single gate that every cleaning and infilling function
-in this vignette respects: unsuitable horizons (bedrock, cemented pans,
-organic layers) are never targets *or* sources for infilling.
+At this stage the flag marks restrictive layers (bedrock, cemented pans)
+*and* organic (O) layers. The infilling functions then recompute it with
+`is_unsuitable(exclude_organic = TRUE)`: restrictive layers are never
+targets *or* sources for infilling, but organic horizons are real soil
+material there - they are infilled with organic-appropriate estimates
+(see the sections below), so after infilling the flag no longer marks
+them.
 
 ``` r
 
@@ -389,7 +420,10 @@ sources:
 5.  **Related-property estimation**
     ([`related_property_estimation()`](https://jjmaynard.github.io/soilSIM/reference/related_property_estimation.md)) -
     whole-dataset: pedological relationships (e.g. texture sums to 100,
-    clay/OM-based CEC).
+    Saxton-Rawls water retention, clay/OM-based CEC), plus dedicated
+    organic-material estimates (bulk density from organic matter, water
+    retention from bulk density, CEC, pH). Texture is deliberately left
+    missing for organic horizons.
 6.  **Group-mean fallback**
     ([`apply_group_fallback_mean()`](https://jjmaynard.github.io/soilSIM/reference/apply_group_fallback_mean.md)) -
     last resort: the group’s own depth-weighted (or plain) mean of
@@ -402,8 +436,8 @@ which strategy filled it and what it used.
 [`infill_soil_property()`](https://jjmaynard.github.io/soilSIM/reference/infill_soil_property.md)’s
 key parameters:
 
-- `df` - input data frame (must already have `unsuitable_horizon`
-  computable / present)
+- `df` - input data frame (`unsuitable_horizon` is recomputed
+  internally)
 - `property_name` - a single property base name (`"rfv"` is
   special-cased to
   [`infill_rfv_property_integrated()`](https://jjmaynard.github.io/soilSIM/reference/infill_rfv_property_integrated.md)
@@ -479,10 +513,12 @@ below).
 orchestrates
 [`infill_soil_property()`](https://jjmaynard.github.io/soilSIM/reference/infill_soil_property.md)
 (and RFV’s special path) across a whole property set in three phases:
-foundation properties (texture, bulk density, RFV), then water retention
-via Saxton-Rawls (only if texture + bulk density are complete), then
-remaining chemical properties. Comparing missingness before and after
-shows the combined effect of all six strategies:
+foundation properties (texture, bulk density, organic matter, RFV), then
+water retention via Saxton-Rawls (where texture + bulk density are
+available, followed by the generic hierarchy for any remaining gaps),
+then remaining chemical properties. Only missing cells are filled;
+reported SSURGO values are never overwritten. Comparing missingness
+before and after shows the combined effect of all six strategies:
 
 ``` r
 
@@ -585,9 +621,12 @@ Field capacity (`wthirdbar`) and wilting point (`wfifteenbar`) are
 estimated from texture, bulk density, rock fragments, and organic matter
 via the Saxton-Rawls pedotransfer function
 ([`compute_saxton_rawls()`](https://jjmaynard.github.io/soilSIM/reference/compute_saxton_rawls.md)),
-rather than any of the six general strategies above - texture alone is a
-strong physical predictor of water retention, so this is a dedicated
-pedotransfer function instead. Its own parameters:
+in a dedicated phase ahead of the six general strategies above - texture
+alone is a strong physical predictor of water retention. (Strategy 5
+also uses it for any mineral cell this phase could not reach.) Organic
+horizons have no meaningful mineral texture, so they skip Saxton-Rawls
+and get a bulk-density-driven organic estimate in Strategy 5 instead.
+Its own parameters:
 
 - `add_ranges` - also populate `_l`/`_h` (±15%) alongside the estimated
   `_r`
@@ -633,15 +672,20 @@ sum(!is.na(wr_overwrite$wthirdbar_r)) - sum(!is.na(wr_result$wthirdbar_r))
 RFV is handled specially throughout the infilling system because it
 behaves differently from other properties: zero is a meaningful, common
 value (not a gap), so a plain missing-value hierarchy would tend to
-over-estimate it.
+over-estimate it. The acquisition step supports this: rock-fragment
+volume is fetched from the `chfrags` table, and a horizon with no
+`chfrags` rows arrives as a genuine `0/0/0` rather than `NA`.
 [`impute_rfv_values()`](https://jjmaynard.github.io/soilSIM/reference/impute_rfv_values.md)
 is the row-level logic
 [`infill_rfv_property_integrated()`](https://jjmaynard.github.io/soilSIM/reference/infill_rfv_property_integrated.md)
 applies to each suitable, in-depth row: if RFV is missing and texture
 sums to ~100%, it defaults to a low 0.5% (with a tight `[0.1, 1.0]`
-range); otherwise a generic 2% default; existing near-zero values are
-floored to 0.1% rather than left at an implausible zero; valid values
-get a ±30% `_l`/`_h` spread clamped to `[0.05, 85]`.
+range); otherwise a generic 2% default; an exact zero passes through
+unchanged as `(0, 0, 0)`; a non-zero value of 0.01 or less is floored to
+0.1%; other values get a ±30% `_l`/`_h` spread clamped to `[0.05, 85]`.
+Organic horizons with a missing RFV are filled beforehand with a
+near-zero `0.5` (`_l` 0, `_h` 3), since organic material carries
+essentially no rock fragments.
 
 ``` r
 
@@ -716,10 +760,10 @@ from all of the above rather than what was flagged within what remained:
 
 summarize_unsuitable_horizons(infilled)
 #> $n_unsuitable
-#> [1] 84
+#> [1] 58
 #> 
 #> $horizon_types
-#> [1] "H1" "H3" "Oi" "Cr" "H4" "H2"
+#> [1] "H1" "H3" "Cr" "H4" "H2"
 ```
 
 ## Where this leaves you

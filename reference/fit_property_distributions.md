@@ -1,6 +1,11 @@
 # Fit Property Distributions
 
-Fit Property Distributions
+Fits each candidate family from
+[`distributions_for_properties()`](https://jjmaynard.github.io/soilSIM/reference/distributions_for_properties.md)
+with
+[`fitdistrplus::fitdist()`](https://lbbe-software.github.io/fitdistrplus/reference/fitdist.html)
+(failures are skipped) and orders the successful fits by AIC, best
+first.
 
 ## Usage
 
@@ -12,19 +17,21 @@ fit_property_distributions(values, property_name, config)
 
 - values:
 
-  Property values
+  Numeric vector of property values.
 
 - property_name:
 
-  Property name
+  Property name (selects the candidate families).
 
 - config:
 
-  Configuration
+  Analysis configuration, flat or nested; reads `distribution_methods`.
 
 ## Value
 
-Fitted distributions with quality metrics
+Named list (one element per successfully fitted family, best AIC first)
+of fit results, each
+`list(distribution, property_name, params, param_sd, loglik, aic, bic, convergence, n, scale_info, fit_object)`.
 
 ## See also
 

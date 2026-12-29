@@ -1,7 +1,10 @@
-# Method-of-moments Beta fit: alpha/beta rasters are pure arithmetic on mean/variance rasters.
+# Method-of-Moments Beta Fit (Raster)
 
 Method-of-moments Beta fit: alpha/beta rasters are pure arithmetic on
-mean/variance rasters.
+mean/variance rasters (`common = m (1 - m) / v - 1`,
+`alpha = m * common`, `beta = (1 - m) * common`). APPROXIMATE relative
+to MLE; used as the seed of
+[`fit_beta_mle_newton_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton_raster.md).
 
 ## Usage
 
@@ -25,9 +28,19 @@ quantile_beta_mom_raster(fit, q)
 
   Target quantile probability.
 
+## Value
+
+`fit_beta_mom_raster()`: `list(alpha = SpatRaster, beta = SpatRaster)`.
+`quantile_beta_mom_raster()`: a `SpatRaster` of `qbeta(q, alpha, beta)`
+values (via
+[`terra::lapp()`](https://rspatial.github.io/terra/reference/lapp.html)),
+in the same unit-interval space as the fit.
+
 ## See also
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),
@@ -55,6 +68,8 @@ Other raster-fusion:
 [`wrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),

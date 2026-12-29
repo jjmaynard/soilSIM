@@ -64,8 +64,9 @@ apply_gp_depth_trends(
   explicitly to select the quantile-retrofit method. Under
   `"joint_copula"`, `config$monte_carlo$vertical_correlation_gating`
   (default `FALSE`) separately controls whether `bound_sd`-based
-  discontinuity gating is applied. Its numeric defaults are conservative
-  and kept independent of the core method choice.
+  discontinuity gating is applied. The config must be nested
+  (`list(monte_carlo = list(...))`); any method value other than exactly
+  `"joint_copula"` runs the quantile-retrofit method.
 
 - gp_models:
 
@@ -82,7 +83,10 @@ apply_gp_depth_trends(
 
 ## Value
 
-Adjusted simulation data
+`cokey_data` with the adjusted property columns merged back in (same
+rows and order); returned unchanged when there are fewer than two rows
+or valid depths, no property with a GP prediction, or an internal step
+fails. The copula draws use the global RNG (not seeded here).
 
 ## See also
 
@@ -94,9 +98,9 @@ Other gp-modeling:
 [`extract_depth_length_scale()`](https://jjmaynard.github.io/soilSIM/reference/extract_depth_length_scale.md),
 [`fit_depth_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/fit_depth_gp_models.md),
 [`fit_individual_gp_model()`](https://jjmaynard.github.io/soilSIM/reference/fit_individual_gp_model.md),
-[`fit_local_gp_model_single()`](https://jjmaynard.github.io/soilSIM/reference/fit_local_gp_model_single.md),
 [`predict.soilSIM_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/predict.soilSIM_gp_models.md),
 [`predict_gp_depth_trends()`](https://jjmaynard.github.io/soilSIM/reference/predict_gp_depth_trends.md),
 [`prepare_nrcs_training_data()`](https://jjmaynard.github.io/soilSIM/reference/prepare_nrcs_training_data.md),
 [`select_optimal_grouping()`](https://jjmaynard.github.io/soilSIM/reference/select_optimal_grouping.md),
-[`validate_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.md)
+[`validate_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.md),
+[`validate_joint_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/validate_joint_correlation_structure.md)

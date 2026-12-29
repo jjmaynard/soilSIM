@@ -42,6 +42,8 @@ compute_saxton_rawls(
 
 ## Value
 
-A list of estimated water retention values (field capacity, wilting
-point, and their `_l/_h` spread) - see the function body for the exact
-returned fields.
+A list with `field_capacity`, `wilting_point`, `field_capacity_l`,
+`field_capacity_h`, `wilting_point_l`, `wilting_point_h` (percent
+volumetric water, rounded to 2 places; the `_l`/`_h` band is
++/-`SAXTON_RAWLS_RANGE_FRAC`, 15 percent) and `available_water_capacity`
+(`field_capacity - wilting_point`).

@@ -4,13 +4,14 @@ Fetches every native SOLUS depth slice spanning
 `[top_depth, bottom_depth]` and reduces them to a single
 **depth-average** raster per output type via
 [`solus_depth_window_weights()`](https://jjmaynard.github.io/soilSIM/reference/solus_depth_window_weights.md) -
-a trapezoidal integral of SOLUS's point predictions over the window. See
-[`solus_depth_window_weights()`](https://jjmaynard.github.io/soilSIM/reference/solus_depth_window_weights.md)
-for why this replaces the previous single-nearest-slice snap
-([`closest_solus_depth_slice()`](https://jjmaynard.github.io/soilSIM/reference/closest_solus_depth_slice.md)):
-a point value only represents a window average for a linear depth
-profile, and the SSURGO prior side is a genuine thickness-weighted
-window mean.
+a trapezoidal integral of SOLUS's point predictions over the window. A
+single nearest-slice value
+([`closest_solus_depth_slice()`](https://jjmaynard.github.io/soilSIM/reference/closest_solus_depth_slice.md))
+only represents a window average for a linear depth profile, whereas the
+SSURGO prior side is a genuine thickness-weighted window mean, so the
+two sides of the fusion use the same estimand. Issues one
+[`soilDB::fetchSOLUS()`](http://ncss-tech.github.io/soilDB/reference/fetchSOLUS.md)
+call per output type (three calls).
 
 ## Usage
 
@@ -55,6 +56,8 @@ equally wrong the other way.
 ## See also
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),

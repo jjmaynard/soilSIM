@@ -2,7 +2,10 @@
 
 Guaranteed (by construction, via
 [`ilr_inverse()`](https://jjmaynard.github.io/soilSIM/reference/ilr_inverse.md))
-to sum to `total` and stay within `[0, total]` for every draw.
+to sum to `total` and stay within `[0, total]` for every draw. Consumes
+the global RNG. Used by
+[`fuse_texture_group_from_triplets()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group_from_triplets.md)
+in `core-fusion.R`.
 
 ## Usage
 

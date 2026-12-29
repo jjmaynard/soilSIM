@@ -1,8 +1,9 @@
 # Assess a Single GP Model's Performance
 
-Delegates to the already-real `calculate_model_diagnostics()`
-(`core-gp.R`) for training RMSE, and derives an R-squared from that RMSE
-against the training data's own variance.
+Training RMSE from
+[`calculate_model_diagnostics()`](https://jjmaynard.github.io/soilSIM/reference/calculate_model_diagnostics.md)
+(`core-gp.R`), and an R-squared derived from that RMSE against the
+training data's own variance (`mean_value` column).
 
 ## Usage
 

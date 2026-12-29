@@ -104,12 +104,15 @@ run_fusion_multiproperty(
 ## Value
 
 A nested named list `result[[config_id]][["<top>-<bottom>"]]`. Each leaf
-is a
-[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
-return list (or, for group members, the `texture_ilr`-shaped list from
-[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)),
-or `NULL` on that leaf's own failure; the whole call returns `NULL` only
-if the shared simulation itself fails.
+is a plain list (not a `soilSIM_fusion` object) shaped like
+[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)'s
+return value (or, for group members, the `texture_ilr`-shaped member
+list from
+[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md),
+whose `posterior` is `list(value, ilr_mu, ilr_Sigma, percentiles)`), or
+`NULL` on that leaf's own failure; the whole call returns `NULL` only if
+the shared simulation (or the mukey-raster fetch) fails. With
+`simplify = TRUE` each leaf is `list(percentiles = )`.
 
 ## Details
 

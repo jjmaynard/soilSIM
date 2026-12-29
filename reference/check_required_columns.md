@@ -12,22 +12,25 @@ check_required_columns(data, column_specifications, strict_mode = TRUE)
 
 - data:
 
-  Input data
+  Input data frame.
 
 - column_specifications:
 
-  List of column specifications
+  Named list keyed by column name; each entry may hold `$type`, the
+  expected `class(x)[1]` string.
 
 - strict_mode:
 
-  Whether to enforce strict type checking
+  If `TRUE`, also compare each present column's class with `$type`.
 
 ## Value
 
-Column validation results
+List with `missing_columns` (character), `type_mismatches` (character,
+entries like `"col (expected: numeric, actual: character)"`) and
+`validation_passed` (logical).
 
 ## Usage note
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package (confirmed by source grep) - standalone public API
-for callers who need it, not dead/broken code.
+Internal (not exported; reach it with
+`soilSIM:::check_required_columns()`). No other function in the package
+calls it. It performs no logging.

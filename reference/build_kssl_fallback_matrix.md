@@ -3,11 +3,10 @@
 Starts from an identity matrix dimnamed by `properties`, then overlays
 the *entire* principal submatrix of the matched KSSL property matrix at
 the positions of whichever `properties` have a mapping in
-[`.kssl_property_name_map()`](https://jjmaynard.github.io/soilSIM/reference/dot-kssl_property_name_map.md).
-Properties without a mapping stay at their identity values (1 on the
-diagonal, 0 cross-correlation with everything, including other mapped
-properties) - a deliberate, documented partial degrade rather than an
-all-or-nothing failure.
+`.kssl_property_name_map`. Properties without a mapping stay at their
+identity values (1 on the diagonal, 0 cross-correlation with everything,
+including other mapped properties) - a deliberate, documented partial
+degrade rather than an all-or-nothing failure.
 
 ## Usage
 
@@ -46,4 +45,6 @@ passed through
 [`ensure_positive_definite_matrix()`](https://jjmaynard.github.io/soilSIM/reference/ensure_positive_definite_matrix.md)
 defensively (cheap, and
 [`configure_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/configure_correlation_structure.md)
-already does this again on the final matrix regardless).
+and
+[`simulate_correlated_properties()`](https://jjmaynard.github.io/soilSIM/reference/simulate_correlated_properties.md)
+apply it again to the matrix they use regardless).

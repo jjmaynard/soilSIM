@@ -1,8 +1,12 @@
 # Infill Missing Distinctness Values for Horizons
 
 Fills in missing `distinctness` values for common horizon names (O, A,
-B, C, R, Cr) based on typical boundary characteristics observed in the
-field.
+E, B, C, Cr, R) based on typical boundary characteristics observed in
+the field. The default is looked up by the row's generalized horizon
+(`genhz`, derived with
+[`classify_genhz()`](https://jjmaynard.github.io/soilSIM/reference/classify_genhz.md)
+when absent) first, then by its `hzname`; anything matching neither
+stays `NA`.
 
 ## Usage
 
@@ -19,8 +23,9 @@ infill_missing_distinctness(horizon_data)
 
 ## Value
 
-A data frame with missing `distinctness` values infilled based on the
-horizon name or generalized horizon group.
+`horizon_data` (with a `genhz` column added if it was absent) and
+missing `distinctness` values infilled based on the generalized horizon
+group or horizon name.
 
 ## Details
 
@@ -29,6 +34,8 @@ horizon name or generalized horizon group.
 - **O Horizons (Organic Layers):** diffuse
 
 - **A Horizons (Topsoil):** clear
+
+- **E Horizons (Eluvial):** clear
 
 - **B Horizons (Subsoil):** gradual
 

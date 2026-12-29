@@ -1,9 +1,8 @@
-# Metalog quantile with automatic fallback to `linear_cdf` for infeasible cells - zero effect on feasible cells, exact `linear_cdf` match on infeasible ones.
+# Metalog Quantile with Linear-CDF Fallback (Raster)
 
-Feasibility is computed ONCE per fit (via
-[`check_metalog_feasibility_raster()`](https://jjmaynard.github.io/soilSIM/reference/check_metalog_feasibility_raster.md))
-and passed in rather than recomputed per call, since it depends only on
-the fitted coefficients, not on which quantile `q` is being evaluated.
+Metalog quantile with automatic fallback to `linear_cdf` for infeasible
+cells - zero effect on feasible cells, exact `linear_cdf` match on
+infeasible ones.
 
 ## Usage
 
@@ -54,9 +53,22 @@ quantile_metalog_linear_with_fallback_raster(
 list(value = blended quantile raster, used_fallback = infeasible_r
 verbatim)
 
+## Details
+
+Feasibility is computed ONCE per fit (via
+[`check_metalog_feasibility_raster()`](https://jjmaynard.github.io/soilSIM/reference/check_metalog_feasibility_raster.md))
+and passed in rather than recomputed per call, since it depends only on
+the fitted coefficients, not on which quantile `q` is being evaluated.
+Not called by the package's own fusion routes
+([`fuse_metalog_adapter()`](https://jjmaynard.github.io/soilSIM/reference/fuse_metalog_adapter.md)
+uses moment-matched Normal-equivalents instead); provided as a building
+block.
+
 ## See also
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),

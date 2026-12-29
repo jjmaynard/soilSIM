@@ -1,6 +1,10 @@
 # Identify Numeric Soil Properties
 
-Identify numeric soil properties in data using improved logic
+Finds numeric columns whose names end in `_r` (SSURGO representative
+values). Sixteen well-known properties (texture, bulk density, pH, CEC,
+organic matter, rock fragments, water content, AWC, Ksat, EC, SAR, ESP)
+are listed first when present, followed by the remaining `_r` columns in
+column order.
 
 ## Usage
 
@@ -12,11 +16,11 @@ identify_numeric_soil_properties(data)
 
 - data:
 
-  Input data
+  Input data frame.
 
 ## Value
 
-Vector of numeric soil property column names
+Character vector of numeric soil-property column names.
 
 ## See also
 

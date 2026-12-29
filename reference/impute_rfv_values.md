@@ -1,9 +1,13 @@
 # Impute Rock Fragment Volume (RFV) Values for One Row
 
 Row-level RFV imputation: texture-informed defaults when `rfv_r` is
-missing, floor handling for near-zero values, and a simple
-proportional-spread `_l/_h` estimate (+/-30%, clamped to `[0.05, 85]`)
-for valid representative values.
+missing (0.5 percent when sand + silt + clay sum to 95-105, else 2
+percent), an exact zero passed through as the degenerate triplet `0/0/0`
+(a genuine zero-fragment horizon is a valid value, not a gap), a floor
+for non-zero near-zero values (`0 < rfv_r <= 0.01` becomes 0.1 with
+`_l = 0.05`, `_h = 0.5`), and otherwise a proportional-spread `_l/_h`
+estimate (+/-30%, `_l` at least 0.05, `_h` at most 85; `rfv_r` clamped
+to `[0.1, 85]`). Reported `_l`/`_h` values are replaced by this spread.
 
 ## Usage
 
@@ -20,7 +24,8 @@ impute_rfv_values(row)
 
 ## Value
 
-A one-row data frame with `rfv_l`/`rfv_r`/`rfv_h` set.
+A one-row data frame (all input fields carried through) with
+`rfv_l`/`rfv_r`/`rfv_h` set.
 
 ## See also
 

@@ -1,9 +1,9 @@
 # Resolve a property's distribution family from its own percentile skew
 
 Computed directly from this row's own l/r/h (no spatial/AOI aggregation
-in a tabular context). Deliberately narrow - never resolves to
-`"metalog"` (that stays an explicit config choice), matching the
-reference's own documented restriction.
+in a tabular context) as the skew proxy `((h - r) - (r - l)) / (h - l)`.
+Deliberately narrow: never resolves to `"metalog"` (that stays an
+explicit config choice).
 
 ## Usage
 

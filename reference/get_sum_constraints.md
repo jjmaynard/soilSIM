@@ -24,3 +24,11 @@ get_sum_constraints(properties, composition_plan = NULL)
   ILR inverse), so no proportional-rescale entry is returned for it -
   re-rescaling would distort the correlation structure the ILR path
   exists to preserve.
+
+## Value
+
+`NULL`, or
+`list(texture = list(properties, target_sum = 100, tolerance = 5))` when
+at least two of sand/clay/silt are present and the texture group is
+inactive (`tolerance` is recorded but not used by
+`apply_sum_constraints()`).

@@ -1,12 +1,11 @@
-# Re-express one side's percentile-value rasters onto the other side's probability grid when they differ (e.g. one source's 5th/95th percentiles vs another's 2.5th/97.5th) - every fusion route below fits both sides using ONE shared `probs` vector, so passing mismatched probabilities through unchanged would silently mis-fit whichever side's actual percentiles don't match the assumed labels.
+# Align two sides' percentile-value rasters onto one shared probability grid
 
-Uses
-[`quantile_linear_cdf_raster()`](https://jjmaynard.github.io/soilSIM/reference/quantile_linear_cdf_raster.md)
-to reinterpolate the wider-ranging side onto the narrower side's exact
-probabilities (the narrower side is always safely interpolatable FROM
-the wider one, never the reverse, since
-[`quantile_linear_cdf_raster()`](https://jjmaynard.github.io/soilSIM/reference/quantile_linear_cdf_raster.md)
-requires the target probability to fall within the source's own range).
+Re-expresses one side's percentile-value rasters onto the other side's
+probability grid when they differ (e.g. one source's 5th/95th
+percentiles vs another's 2.5th/97.5th). Every fusion route fits both
+sides using ONE shared `probs` vector, so passing mismatched
+probabilities through unchanged would silently mis-fit whichever side's
+actual percentiles don't match the assumed labels.
 
 ## Usage
 
@@ -31,11 +30,28 @@ align_percentile_probs(
 
 ## Value
 
-`list(prior_value_rasters=, lik_value_rasters=, probs=)`.
+`list(prior_value_rasters=, lik_value_rasters=, probs=)`. A
+reinterpolated side is returned as an unnamed list in `probs` order.
+
+## Details
+
+The side whose probabilities span the NARROWER range
+(`diff(range(probs))`) supplies the target probabilities; the other side
+is reinterpolated onto them with the internal
+[`quantile_linear_cdf_raster()`](https://jjmaynard.github.io/soilSIM/reference/quantile_linear_cdf_raster.md)
+(the narrower side is always safely interpolatable FROM the wider one,
+never the reverse, since
+[`quantile_linear_cdf_raster()`](https://jjmaynard.github.io/soilSIM/reference/quantile_linear_cdf_raster.md)
+requires the target probability to fall within the source's own range).
+When the two probability vectors are
+[`identical()`](https://rdrr.io/r/base/identical.html), both sides are
+returned unchanged.
 
 ## See also
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),
 [`cache_set()`](https://jjmaynard.github.io/soilSIM/reference/cache_set.md),

@@ -1,13 +1,17 @@
 # Estimate a correlation matrix robustly from data, with grouped and global fallbacks
 
-[`Hmisc::rcorr()`](https://rdrr.io/pkg/Hmisc/man/rcorr.html) per group
-when the group has enough complete observations, else falling back;
-forces symmetry; repairs non-positive-definite matrices via
-[`Matrix::nearPD()`](https://rdrr.io/pkg/Matrix/man/nearPD.html). When
-`group_var` is supplied, each qualifying group's empirical matrix is
-combined into a single size-weighted average, so stratification
-information is folded into the one correlation matrix used for the whole
-run.
+Computes [`Hmisc::rcorr()`](https://rdrr.io/pkg/Hmisc/man/rcorr.html)
+Pearson correlations per group when the group has more than
+`min_group_n` complete observations, else falls back; forces symmetry;
+repairs non-positive-definite matrices via
+[`Matrix::nearPD()`](https://rdrr.io/pkg/Matrix/man/nearPD.html) (this
+function has its own
+[`chol()`](https://rdrr.io/r/base/chol.html)/`nearPD()` repair and does
+not call
+[`ensure_positive_definite_matrix()`](https://jjmaynard.github.io/soilSIM/reference/ensure_positive_definite_matrix.md)).
+When `group_var` is supplied, each qualifying group's matrix is combined
+into a single size-weighted average, so stratification information is
+folded into the one correlation matrix used for the whole run.
 
 ## Usage
 
@@ -47,35 +51,31 @@ estimate_correlation_matrix_robust(
 
   Optional named list of correlation matrices, keyed by `group_var`
   value, used in place of dropping a group that fails to meet
-  `min_group_n` (today's default behavior when this is `NULL`). A
+  `min_group_n` (when this is `NULL`, such a group is dropped). A
   substituted group contributes to the same sample-size-weighted
   combination as successfully-estimated groups, with nominal weight
-  `n_obs = min_group_n` (these matrices carry no real sample-size
-  metadata, so `min_group_n` - the same bar local data must already
-  clear to stand alone - is used as a legible, already-plumbed-through
-  stand-in; any single successful empirical group already outweighs one
-  substituted group, and multiple dominate further). A group with no
-  empirical result AND no matching entry here is still dropped, exactly
-  as before.
+  `n_obs = min_group_n` (these matrices carry no sample-size metadata,
+  so `min_group_n` is used as a stand-in weight; any single successful
+  empirical group outweighs one substituted group). A group with no
+  empirical result AND no matching entry here is dropped.
 
 - global_fallback_method:
 
   Label for the final-tier `method` when `global_fallback` is used
   because no group (empirical or substituted) and no pooled fit
-  succeeded. Defaults to `"global_fallback"` (today's exact string);
-  callers supplying a non-identity `global_fallback` (e.g. a
-  KSSL-derived prior) should override this so the returned `method`
-  honestly distinguishes "genuinely uninformative" from "a real borrowed
-  prior."
+  succeeded. Defaults to `"global_fallback"`; callers supplying a
+  non-identity `global_fallback` (e.g. a KSSL-derived prior) override
+  this so the returned `method` distinguishes "genuinely uninformative"
+  from "a real borrowed prior" (the engine passes
+  `"kssl_global_fallback"`).
 
 ## Value
 
 `list(matrix=, method=, n_obs=)`. `method` is one of
 `"empirical_grouped"`, `"kssl_fallback_grouped"`,
-`"empirical_grouped_kssl_blended"`, `"empirical_pooled"`, or
-`global_fallback_method`'s value (`"global_fallback"` by default). The
-two `kssl_*`-named values are generic outcomes of any
-`group_fallback_matrices` use, not KSSL-specific logic in this function
-
-- named for the fallback source this function was built to support
-  (`core-correlations.R`).
+`"empirical_grouped_kssl_blended"` (grouped path; `n_obs` is then the
+per-group weight vector), `"empirical_pooled"` (`n_obs` is the number of
+complete rows), or `global_fallback_method`'s value (`"global_fallback"`
+by default; `n_obs = 0`). The two `kssl_*`-named values are generic
+outcomes of any `group_fallback_matrices` use, not KSSL-specific logic
+in this function.

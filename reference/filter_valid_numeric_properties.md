@@ -1,6 +1,7 @@
 # Filter Valid Numeric Properties
 
-FIXED: Remove empty or all-NA columns to prevent min/max warnings
+Drops properties that are absent from `data` or have no finite values,
+so downstream min/max/quantile calls do not warn on empty columns.
 
 ## Usage
 
@@ -12,16 +13,17 @@ filter_valid_numeric_properties(data, properties, verbose = FALSE)
 
 - data:
 
-  Input data
+  Input data frame.
 
 - properties:
 
-  Properties to check
+  Character vector of candidate property (column) names.
 
 - verbose:
 
-  Logical; provide progress messages
+  Logical; log excluded properties.
 
 ## Value
 
-Filtered properties list
+Character vector: the subset of `properties` present in `data` with at
+least one finite value.

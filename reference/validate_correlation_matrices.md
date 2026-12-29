@@ -2,7 +2,8 @@
 
 Validates each matrix with the shared
 [`validate_correlation_matrix()`](https://jjmaynard.github.io/soilSIM/reference/validate_correlation_matrix.md)
-(`core-distributions.R`).
+(`core-distributions.R`). Problems are reported as warnings only;
+`valid` is always `TRUE`.
 
 ## Usage
 

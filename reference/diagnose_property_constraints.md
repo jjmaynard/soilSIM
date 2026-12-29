@@ -1,6 +1,8 @@
-# Assess Property Constraints
+# Diagnose Property Constraints
 
-Assess Property Constraints
+Range violations for the properties named in `criteria$property_ranges`
+(matched by exact column name), texture sum-to-100 and rule-based
+cross-property checks, and IQR-outlier anomalies.
 
 ## Usage
 
@@ -16,11 +18,14 @@ diagnose_property_constraints(
 
 - simulation_data:
 
-  Simulation data
+  Simulation data.
 
 - criteria:
 
-  Property constraint criteria
+  Property constraint criteria; `NULL` uses
+  [`get_default_property_constraints()`](https://jjmaynard.github.io/soilSIM/reference/get_default_property_constraints.md).
+  The default range table uses non-SSURGO names (`clay_total`, `ph`,
+  `bulk_density`, ...), so on `_r`-named data no range check matches.
 
 - verbose:
 
@@ -31,4 +36,7 @@ diagnose_property_constraints(
 
 ## Value
 
-Property constraint assessment
+List with `range_violations` (per property: `n_violations`,
+`pct_violations`, `min_value`, `max_value`, `expected_range`,
+`module8_validation`), `cross_property_violations`,
+`distribution_anomalies`.

@@ -1,7 +1,8 @@
 # Render Report Content as Markdown Lines
 
 Dependency-free renderer that turns the nested list produced by
-`create_report_content()` into plain markdown lines. Shared by
+[`create_report_content()`](https://jjmaynard.github.io/soilSIM/reference/create_report_content.md)
+into plain markdown lines. Shared by
 [`generate_markdown_report()`](https://jjmaynard.github.io/soilSIM/reference/generate_markdown_report.md),
 [`generate_html_report()`](https://jjmaynard.github.io/soilSIM/reference/generate_html_report.md),
 and

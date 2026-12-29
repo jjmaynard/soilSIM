@@ -46,30 +46,28 @@ update_prior(
   When supplied, each side's sample is independently clipped to its OWN
   [`quantile()`](https://rdrr.io/r/stats/quantile.html) range at these
   probabilities before the `stats::density(bw = "nrd0")` call. `NULL`
-  (default) preserves this function's original behavior exactly.
+  (default) applies no clipping.
 
 - posterior_probs:
 
   Optional numeric vector of probabilities (0-1) at which to report
   posterior percentiles (e.g. `c(0.05, 0.5, 0.95)`). `NULL` (default)
-  preserves this function's original return shape EXACTLY - a plain
-  numeric vector of `n` posterior samples - so every existing caller
+  returns a plain numeric vector of `n` posterior samples, which is the
+  shape every scalar caller
   ([`fuse_property()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md),
-  `R/core-montecarlo.R`'s
-  [`fuse_observed_data_into_priors()`](https://jjmaynard.github.io/soilSIM/reference/fuse_observed_data_into_priors.md),
-  this file's own tests) is completely unaffected. When supplied, the
-  return shape changes to the richer list described below (see
-  `@return`); see `@section Grid-based percentiles` for why this is the
-  primary use case for `posterior_probs`, not
+  `core-montecarlo.R`'s
+  [`fuse_observed_data_into_priors()`](https://jjmaynard.github.io/soilSIM/reference/fuse_observed_data_into_priors.md))
+  uses. When supplied, the return value is the richer list described in
+  `@return`; see the "Grid-based percentiles" section for why
+  percentiles are read off the discretized posterior rather than from
   [`quantile()`](https://rdrr.io/r/stats/quantile.html) on the resampled
   vector.
 
 ## Value
 
 When `posterior_probs` is `NULL` (default): a numeric vector of `n`
-samples drawn from the posterior distribution (unchanged from this
-function's original contract). When `posterior_probs` is supplied: a
-list with -
+samples drawn from the posterior distribution. When `posterior_probs` is
+supplied: a list with -
 
 - `samples`: the same `n`-length resampled vector as the `NULL` case
   (still available for callers that want actual posterior draws, e.g.
@@ -81,10 +79,10 @@ list with -
   resampling noise, strictly at least as accurate as `mean(samples)`/
   `var(samples)` for any `n`.
 
-- `percentiles`: a named numeric vector (names `"P5"`, `"P50"`, ...
-  matching `posterior_probs`), read directly off
-  `cumsum(posterior_prob)` - also zero resampling noise, accurate to
-  within `grid_resolution`.
+- `percentiles`: a named numeric vector (names
+  `paste0("P", round(posterior_probs * 100))`, e.g. `"P5"`, `"P50"`),
+  read directly off `cumsum(posterior_prob)` - also zero resampling
+  noise, accurate to within `grid_resolution`.
 
 - `value_grid`, `posterior_prob`: the underlying discretized
   distribution itself, for callers that want to compute something these
@@ -92,40 +90,36 @@ list with -
 
 ## Grid-based percentiles have zero resampling noise
 
-This function already computes the FULL discretized posterior
-distribution (`posterior_prob` over `value_grid`) before its final step,
-which historically only existed to hand back a plain vector
-(`sample(value_grid, size = n, prob = posterior_prob, replace = TRUE)`).
-Reading percentiles/moments directly off `posterior_prob`'s cumulative
-distribution - finding where `cumsum(posterior_prob)` crosses each
-target probability - is exact relative to `grid_resolution` and has no
-resampling noise at all, unlike `quantile(samples, probs = ...)` would
-have. No amount of increasing `n` improves on reading percentiles
-directly off an already-fully-known discrete distribution, so this is
-`posterior_probs`' primary computation path, not a convenience wrapper
-around the resampled `samples` vector.
+This function computes the FULL discretized posterior distribution
+(`posterior_prob` over `value_grid`) before its final
+`sample(value_grid, size = n, prob = posterior_prob, replace = TRUE)`
+step. Reading percentiles/moments directly off `posterior_prob`'s
+cumulative distribution - finding where `cumsum(posterior_prob)` crosses
+each target probability - is exact relative to `grid_resolution` and has
+no resampling noise at all, unlike `quantile(samples, probs = ...)`. No
+amount of increasing `n` improves on reading percentiles directly off an
+already-fully-known discrete distribution, so this is `posterior_probs`'
+primary computation path, not a convenience wrapper around the resampled
+`samples` vector.
 
 ## Known limitation (raw-draws fusion vs. percentile-reconstruction fusion)
 
-A dedicated adversarial test found that for a skewed prior fused against
-a weak/wide likelihood, `soilSIM`'s `prior_fusion_method = "raw_draws"`
-route (a genuine empirical resample as the prior side) can produce a
-fused posterior mean measurably *less* close to the prior population's
-true mean than the default percentile-reconstruction route, in a way
-that first looked like a bandwidth-selection bug. Task P3.1's follow-up
-investigation ruled that out directly (forcing both routes onto the
-exact same [`stats::density()`](https://rdrr.io/r/stats/density.html)
-bandwidth left the gap essentially unchanged) and traced the real
-mechanism to `R/core-distributions.R`'s
+For a skewed prior fused against a weak/wide likelihood, the raster
+pipeline's `prior_fusion_method = "raw_draws"` route (a genuine
+empirical resample as the prior side) can produce a fused posterior mean
+measurably *less* close to the prior population's true mean than the
+default percentile-reconstruction route. This is not a
+bandwidth-selection problem (forcing both routes onto the same
+[`stats::density()`](https://rdrr.io/r/stats/density.html) bandwidth
+leaves the gap essentially unchanged); it comes from
+`core-distributions.R`'s
 [`sim_linear_cdf_batch()`](https://jjmaynard.github.io/soilSIM/reference/sim_linear_cdf_batch.md):
 reconstructing a distribution from only 5 percentile knots is an
-inherent information-loss approximation for skewed shapes (confirmed
-method-agnostic - `linear_cdf`/`spline`/`kde` reconstruction all show a
-comparable P75-P95 overshoot on the same synthetic scenario), not a
-defect in this function or in raw_draws. See that task's write-up for
-the full investigation; `winsorize_probs` remains available below as a
-harmless, independently-useful safety net for genuine extreme-outlier
-inputs, not as a fix for this finding (there was nothing here to fix).
+inherent information-loss approximation for skewed shapes (all of
+`linear_cdf`/`spline`/`kde` reconstruction show a comparable P75-P95
+overshoot on the same synthetic scenario), not a defect in this function
+or in raw_draws. `winsorize_probs` remains available as a safety net for
+genuine extreme-outlier inputs, not as a fix for this behavior.
 
 ## See also
 

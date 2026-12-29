@@ -1,7 +1,10 @@
 # Evaluate the quantile function of a fitted percentile-triplet distribution
 
-Replaces the old `transform_to_distribution()` design: a thin dispatcher
-from `family` to the matching `quantile_*()` function.
+A thin dispatcher from `family` to the matching `quantile_*()` function
+(lognormal is [`exp()`](https://rdrr.io/r/base/Log.html) of the Normal
+quantile on the log scale; beta is rescaled from `[0,1]` to
+`[lower, upper]`; an infeasible metalog falls back to the
+piecewise-linear CDF).
 
 ## Usage
 

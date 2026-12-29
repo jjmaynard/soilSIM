@@ -1,6 +1,10 @@
 # Safe Statistical Results Validation
 
-Safe Statistical Results Validation
+Lightweight validation used when `use_enhanced_chain = FALSE`. Only
+checks that correlation matrices and property statistics exist (a
+warning each if missing); the score is the mean of two components, each
+1.0 if present and 0.5 otherwise. `errors` is never populated and
+`overall_valid` is always `TRUE`.
 
 ## Usage
 
@@ -22,11 +26,11 @@ validate_statistical_results_safe(
 
 - distribution_analysis:
 
-  Distribution analysis results.
+  Distribution analysis results (unused).
 
 - outlier_analysis:
 
-  Outlier analysis results.
+  Outlier analysis results (unused).
 
 - property_statistics:
 
@@ -34,7 +38,7 @@ validate_statistical_results_safe(
 
 - config:
 
-  Analysis configuration.
+  Analysis configuration (unused).
 
 ## Value
 

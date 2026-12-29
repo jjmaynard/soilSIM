@@ -1,6 +1,7 @@
-# Validate GP Predictions
+# Diagnose GP Predictions
 
-Validate GP Predictions
+Measures the smoothness of each GP model's predicted depth curve (one
+minus the normalized mean absolute second difference).
 
 ## Usage
 
@@ -16,11 +17,12 @@ diagnose_gp_predictions(
 
 - gp_models:
 
-  GP models
+  GP models.
 
 - criteria:
 
-  Prediction criteria
+  Prediction criteria; default `test_depths = seq(0, 150, by = 10)`,
+  `uncertainty_threshold = 0.5` (unused), `smoothness_criteria = 0.1`.
 
 - verbose:
 
@@ -31,4 +33,5 @@ diagnose_gp_predictions(
 
 ## Value
 
-GP prediction validation
+List with `prediction_smoothness` (property -\> group), and the
+never-populated `uncertainty_assessment` and `extrapolation_behavior`.

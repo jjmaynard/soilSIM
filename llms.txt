@@ -44,11 +44,18 @@ quantile_from_fit(u = c(0.05, 0.5, 0.95), family = clay_fit$family, fit = clay_f
 #> [1] 11 22 33
 ```
 
-That single fit is the unit `generate_monte_carlo_realizations()` scales
-up into a full, cross-property-correlated Monte Carlo simulation across
-every horizon in a real SSURGO dataset - see
+That single fit is the unit
+[`simulate_monte_carlo()`](https://jjmaynard.github.io/soilSIM/reference/simulate_monte_carlo.md)
+scales up into a full, cross-property-correlated Monte Carlo simulation
+across every horizon in a real SSURGO dataset - see
 [`vignette("getting-started-monte-carlo")`](https://jjmaynard.github.io/soilSIM/articles/getting-started-monte-carlo.md)
-for the end-to-end pipeline against a real area of interest.
+for the end-to-end pipeline against a real area of interest. Several
+top-level orchestrators used by the vignettes (for example
+[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
+and
+[`fetch_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_data.md))
+are internal rather than exported; call them as
+`soilSIM:::run_fusion()`.
 
 ## Learn more
 
@@ -61,8 +68,11 @@ for the end-to-end pipeline against a real area of interest.
   (SSURGO x SOLUS100), per-pixel fused ensembles, and
   function-by-function tours of each subsystem.
 - **Function reference**: grouped by pipeline area (data acquisition,
-  distribution fitting, Monte Carlo, GP modeling, Bayesian fusion, and
-  the SSURGO/SOLUS100 adapters) rather than a flat alphabetical list.
+  statistics and diagnostics, distribution fitting, Monte Carlo, GP
+  modeling, profile and depth simulation, available water storage,
+  Bayesian and raster fusion, S3 result classes, and utilities) rather
+  than a flat alphabetical list; helpers that are not exported are
+  listed separately as internal.
 - **Architecture articles**: a deeper dive into each functional area’s
   internal design, call graphs, and known limitations, for anyone
   extending the package (e.g. adding a new data-source adapter).
@@ -104,11 +114,11 @@ pipeline.
 - [`process_soil_properties_comprehensive()`](https://jjmaynard.github.io/soilSIM/reference/process_soil_properties_comprehensive.md)
   : Comprehensive Soil Property Processing
 - [`process_ssurgo_components()`](https://jjmaynard.github.io/soilSIM/reference/process_ssurgo_components.md)
-  : Process Component Data (Working Compatible)
+  : Process Component Data
 - [`process_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/process_ssurgo_data.md)
   : Process SSURGO Data (Main Entry Point)
 - [`process_ssurgo_horizons()`](https://jjmaynard.github.io/soilSIM/reference/process_ssurgo_horizons.md)
-  : Process Horizon Data (Working Compatible)
+  : Process Horizon Data
 - [`property_contextual_ranges()`](https://jjmaynard.github.io/soilSIM/reference/property_contextual_ranges.md)
   : Get Property Contextual Ranges
 - [`summarize_unsuitable_horizons()`](https://jjmaynard.github.io/soilSIM/reference/summarize_unsuitable_horizons.md)
@@ -135,7 +145,7 @@ QA.
 - [`detect_comprehensive_outliers()`](https://jjmaynard.github.io/soilSIM/reference/detect_comprehensive_outliers.md)
   : Detect Comprehensive Outliers
 - [`diagnose_workflow()`](https://jjmaynard.github.io/soilSIM/reference/diagnose_workflow.md)
-  : Validate Complete Workflow
+  : Diagnose a Complete Simulation Workflow
 - [`distributions_for_properties()`](https://jjmaynard.github.io/soilSIM/reference/distributions_for_properties.md)
   : Determine candidate distributions to fit for a property
 - [`fit_property_distributions()`](https://jjmaynard.github.io/soilSIM/reference/fit_property_distributions.md)
@@ -164,6 +174,8 @@ correlation matrices (core).
   compare them
 - [`ensure_positive_definite_matrix()`](https://jjmaynard.github.io/soilSIM/reference/ensure_positive_definite_matrix.md)
   : Repair a near-correlation matrix to be positive definite
+- [`fit_beta_mle_newton()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton.md)
+  : Newton-Raphson Beta MLE from raw-scale percentile values
 - [`fit_metalog_linear()`](https://jjmaynard.github.io/soilSIM/reference/fit_metalog_linear.md)
   : Fit a metalog distribution via exact linear solve
 - [`fit_normal_triplet()`](https://jjmaynard.github.io/soilSIM/reference/fit_normal_triplet.md)
@@ -188,7 +200,7 @@ correlation matrices (core).
 - [`quantile_metalog_linear()`](https://jjmaynard.github.io/soilSIM/reference/quantile_metalog_linear.md)
   : Evaluate a metalog quantile function
 - [`quantile_triangular()`](https://jjmaynard.github.io/soilSIM/reference/quantile_triangular.md)
-  : Degenerate quantile function for a min/mode/max triangular fit
+  : Quantile function for a min/mode/max triangular fit
 - [`resolve_property_family()`](https://jjmaynard.github.io/soilSIM/reference/resolve_property_family.md)
   : Resolve a property's distribution family from its own percentile
   skew
@@ -200,7 +212,7 @@ correlation matrices (core).
 Correlated Monte Carlo simulation engine (core).
 
 - [`default_monte_carlo_config()`](https://jjmaynard.github.io/soilSIM/reference/default_monte_carlo_config.md)
-  : Get Monte Carlo Default Configuration
+  : Default Monte Carlo Configuration
 - [`simulate_monte_carlo()`](https://jjmaynard.github.io/soilSIM/reference/simulate_monte_carlo.md)
   : Generate Monte Carlo Realizations of Soil Properties
 
@@ -225,8 +237,6 @@ Gaussian-process depth-trend modeling and Monte Carlo/GP integration
   : Build Stratified GP Models
 - [`fit_individual_gp_model()`](https://jjmaynard.github.io/soilSIM/reference/fit_individual_gp_model.md)
   : Fit Individual GP Model
-- [`fit_local_gp_model_single()`](https://jjmaynard.github.io/soilSIM/reference/fit_local_gp_model_single.md)
-  : Fit a Single Local GP Model
 - [`predict(`*`<soilSIM_gp_models>`*`)`](https://jjmaynard.github.io/soilSIM/reference/predict.soilSIM_gp_models.md)
   : Predict a fitted GP depth-trend model at new depths
 - [`predict_gp_depth_trends()`](https://jjmaynard.github.io/soilSIM/reference/predict_gp_depth_trends.md)
@@ -237,6 +247,8 @@ Gaussian-process depth-trend modeling and Monte Carlo/GP integration
   : Select Optimal Grouping Strategy
 - [`validate_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.md)
   : Validate GP Models
+- [`validate_joint_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/validate_joint_correlation_structure.md)
+  : Validate Joint Depth x Property Correlation Structure
 
 ## Profile, Component & Depth Simulation
 
@@ -296,8 +308,7 @@ Scalar Bayesian updating/fusion of a prior and observed data (core).
   : Precision-weighted conjugate Normal-Normal posterior
 
 - [`fuse_property()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md)
-  : Fuse a prior and likelihood belief distribution, dispatching by
-  input shape
+  : Fuse a prior and likelihood belief distribution (S3 generic)
 
 - [`update_prior()`](https://jjmaynard.github.io/soilSIM/reference/update_prior.md)
   : Combine a prior and likelihood distribution into a posterior via
@@ -307,15 +318,15 @@ Scalar Bayesian updating/fusion of a prior and observed data (core).
 
 Raster-native fusion core plus the SSURGO and SOLUS100 adapters.
 
-- [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md)
-  :
+- [`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md)
+  : Default Cache Time-To-Live (Seconds)
 
-  Re-express one side's percentile-value rasters onto the other side's
-  probability grid when they differ (e.g. one source's 5th/95th
-  percentiles vs another's 2.5th/97.5th) - every fusion route below fits
-  both sides using ONE shared `probs` vector, so passing mismatched
-  probabilities through unchanged would silently mis-fit whichever
-  side's actual percentiles don't match the assumed labels.
+- [`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md)
+  : Simulated Property Columns Aggregated by the SSURGO Pipeline
+
+- [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md)
+  : Align two sides' percentile-value rasters onto one shared
+  probability grid
 
 - [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md)
   : Build a cache key for one AOI/property/depth-window/kind combination
@@ -331,17 +342,7 @@ Raster-native fusion core plus the SSURGO and SOLUS100 adapters.
   Store a value in the cache under `key`
 
 - [`check_metalog_feasibility_raster()`](https://jjmaynard.github.io/soilSIM/reference/check_metalog_feasibility_raster.md)
-  :
-
-  Vectorized feasibility check: a valid metalog quantile function must
-  be monotonically increasing in y (equivalent to its density staying
-  non-negative everywhere). Probes
-  [`quantile_metalog_linear_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_metalog_linear_raster.md)
-  at a fixed grid of y-values and flags cells where consecutive probe
-  values decrease - a probe, not a proof, but fully vectorized raster
-  arithmetic. Streams one probe raster at a time rather than
-  materializing all of them (avoids an allocation failure at large cell
-  counts).
+  : Metalog Feasibility Check (Raster)
 
 - [`closest_solus_depth_slice()`](https://jjmaynard.github.io/soilSIM/reference/closest_solus_depth_slice.md)
   : Snap a Depth Window to the Nearest Native SOLUS Depth Slice
@@ -355,7 +356,7 @@ Raster-native fusion core plus the SSURGO and SOLUS100 adapters.
 
 - [`fetch_solus_percentiles_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_percentiles_multiproperty.md)
   : Fetch SOLUS100 Percentile-Value Rasters for Multiple Variables, One
-  Depth Window (S1)
+  Depth Window
 
 - [`fetch_ssurgo_mukey_raster()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_mukey_raster.md)
   : Fetch a Raster of SSURGO Map Unit Keys for an AOI
@@ -365,29 +366,22 @@ Raster-native fusion core plus the SSURGO and SOLUS100 adapters.
 
 - [`fit_beta_mle_newton_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton_raster.md)
   [`quantile_beta_mle_newton_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton_raster.md)
-  : Fit a Beta distribution's (alpha, beta) rasters via vectorized
-  Newton-Raphson MLE.
+  : Vectorized Newton-Raphson Beta MLE (Raster)
 
 - [`fit_beta_mom_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mom_raster.md)
   [`quantile_beta_mom_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mom_raster.md)
-  : Method-of-moments Beta fit: alpha/beta rasters are pure arithmetic
-  on mean/variance rasters.
+  : Method-of-Moments Beta Fit (Raster)
 
 - [`fit_gamma_mom_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_gamma_mom_raster.md)
   : Method-of-moments Gamma fit from a list of percentile-value rasters
 
 - [`fit_metalog_linear_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_metalog_linear_raster.md)
   [`quantile_metalog_linear_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_metalog_linear_raster.md)
-  : Fit a metalog distribution via linear solve, vectorized as raster
-  arithmetic.
+  : Metalog Fit via Linear Solve (Raster)
 
 - [`fit_normal_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_normal_raster.md)
   [`quantile_normal_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_normal_raster.md)
-  :
-
-  Fit a Normal distribution's mu/sigma rasters from three
-  percentile-value rasters, then evaluate at a fixed target quantile
-  `q` - pure raster arithmetic throughout.
+  : Fit a Normal Distribution to Percentile Rasters
 
 - [`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md)
   : Fuse a prior and likelihood belief distribution, choosing the fusion
@@ -397,11 +391,7 @@ Raster-native fusion core plus the SSURGO and SOLUS100 adapters.
   : Map a Property Id to its Simulated-Data Column Name
 
 - [`quantile_metalog_linear_with_fallback_raster()`](https://jjmaynard.github.io/soilSIM/reference/quantile_metalog_linear_with_fallback_raster.md)
-  :
-
-  Metalog quantile with automatic fallback to `linear_cdf` for
-  infeasible cells - zero effect on feasible cells, exact `linear_cdf`
-  match on infeasible ones.
+  : Metalog Quantile with Linear-CDF Fallback (Raster)
 
 - [`remarginalize_awc()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_awc.md)
   : Per-Pixel Available Water Capacity from a Re-Marginalized Ensemble
@@ -417,7 +407,6 @@ Raster-native fusion core plus the SSURGO and SOLUS100 adapters.
   label.
 
 - [`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)
-  [`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)
   : Monte Carlo-Simulate SSURGO Property Draws for an AOI
 
 - [`solus_depth_window_weights()`](https://jjmaynard.github.io/soilSIM/reference/solus_depth_window_weights.md)
@@ -459,8 +448,10 @@ Shared validation, logging, configuration, and I/O helpers.
 
 - [`available_properties()`](https://jjmaynard.github.io/soilSIM/reference/available_properties.md)
   : Get Available Properties from Various Sources
+- [`classify_horizon_material()`](https://jjmaynard.github.io/soilSIM/reference/classify_horizon_material.md)
+  : Classify Horizon Material as Organic, Mineral, or Restrictive
 - [`default_config()`](https://jjmaynard.github.io/soilSIM/reference/default_config.md)
-  : Get Default Configuration
+  : Default Configuration
 - [`default_diagnostics_config()`](https://jjmaynard.github.io/soilSIM/reference/default_diagnostics_config.md)
   : Get Validation Defaults by Context
 - [`default_property_synonyms()`](https://jjmaynard.github.io/soilSIM/reference/default_property_synonyms.md)
@@ -469,6 +460,8 @@ Shared validation, logging, configuration, and I/O helpers.
   : Identify Unsuitable Horizons
 - [`predefined_properties()`](https://jjmaynard.github.io/soilSIM/reference/predefined_properties.md)
   : Get Predefined Property Sets
+- [`remove_organic_layer()`](https://jjmaynard.github.io/soilSIM/reference/remove_organic_layer.md)
+  : Remove Organic Layers and Re-Anchor Depths (Opt-In)
 - [`validate_data_quality()`](https://jjmaynard.github.io/soilSIM/reference/validate_data_quality.md)
   : Validate Data Quality
 
@@ -490,7 +483,7 @@ if you’re reading soilSIM’s source.
   accessor)
 
 - [`add_restriction_indicators_working()`](https://jjmaynard.github.io/soilSIM/reference/add_restriction_indicators_working.md)
-  : Add Restriction Indicators (Working Version)
+  : Add Restriction Indicators
 
 - [`adjust_one_cokey_depth_trend()`](https://jjmaynard.github.io/soilSIM/reference/adjust_one_cokey_depth_trend.md)
   : Depth-Trend GP Adjustment for a Single Cokey's Data
@@ -499,7 +492,7 @@ if you’re reading soilSIM’s source.
   : Advanced String Parser (Vectorized)
 
 - [`aggregate_rock_fragment_volume_working()`](https://jjmaynard.github.io/soilSIM/reference/aggregate_rock_fragment_volume_working.md)
-  : Aggregate Rock Fragment Volume (Working Version)
+  : Aggregate Rock Fragment Volume
 
 - [`analyze_property_distributions_safe()`](https://jjmaynard.github.io/soilSIM/reference/analyze_property_distributions_safe.md)
   : Safe Property Distribution Analysis
@@ -628,7 +621,7 @@ if you’re reading soilSIM’s source.
   : Calculate Workflow Performance
 
 - [`check_data_sufficiency()`](https://jjmaynard.github.io/soilSIM/reference/check_data_sufficiency.md)
-  : Check Data Sufficiency (FIXED VERSION)
+  : Check Data Sufficiency
 
 - [`compare_distribution_moments()`](https://jjmaynard.github.io/soilSIM/reference/compare_distribution_moments.md)
   : Compare Distribution Moments
@@ -667,8 +660,8 @@ if you’re reading soilSIM’s source.
   : Raster-Native Percentile-Based Distribution Fitting
 
 - [`distributions`](https://jjmaynard.github.io/soilSIM/reference/distributions.md)
-  : Percentile-Triplet Distribution Fitting, ILR Composition Utilities,
-  and Matrix Utilities
+  : Distribution Fitting, ILR Composition Utilities, Correlation-Matrix
+  Utilities, and Percentile Sampling
 
 - [`ensure_essential_columns_working()`](https://jjmaynard.github.io/soilSIM/reference/ensure_essential_columns_working.md)
   : Ensure Essential Columns Are Present and Typed
@@ -680,7 +673,7 @@ if you’re reading soilSIM’s source.
   : Escape Text for Inclusion in HTML
 
 - [`execute_ssurgo_query_working()`](https://jjmaynard.github.io/soilSIM/reference/execute_ssurgo_query_working.md)
-  : Execute SSURGO Query (Working Version)
+  : Execute SSURGO Query
 
 - [`extract_component_parameters()`](https://jjmaynard.github.io/soilSIM/reference/extract_component_parameters.md)
   : Extract Component Distribution Parameters
@@ -823,7 +816,7 @@ if you’re reading soilSIM’s source.
   : Perform GP Cross-Validation
 
 - [`process_aoi_and_get_mukeys_working()`](https://jjmaynard.github.io/soilSIM/reference/process_aoi_and_get_mukeys_working.md)
-  : Process AOI and Get Map Unit Keys (Working Version)
+  : Process AOI and Get Map Unit Keys
 
 - [`process_property_group()`](https://jjmaynard.github.io/soilSIM/reference/process_property_group.md)
   : Process Property Group Function
@@ -840,20 +833,12 @@ if you’re reading soilSIM’s source.
 - [`rank_distribution_fits()`](https://jjmaynard.github.io/soilSIM/reference/rank_distribution_fits.md)
   : Rank fitted distributions by AIC (lower is better)
 
-- [`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/raster_cache.md)
+- [`raster_cache`](https://jjmaynard.github.io/soilSIM/reference/raster_cache.md)
   : Disk Cache for Raster Fusion Fetch Results
 
 - [`raster_digamma()`](https://jjmaynard.github.io/soilSIM/reference/raster_digamma.md)
-  :
-
-  [`fitdistrplus::fitdist()`](https://lbbe-software.github.io/fitdistrplus/reference/fitdist.html)'s
-  generic [`optim()`](https://rdrr.io/r/stats/optim.html)-based MLE has
-  no vectorized form. The Beta log-likelihood's score/Hessian equations
-  have a known closed form in terms of
-  [`digamma()`](https://rdrr.io/r/base/Special.html)/[`trigamma()`](https://rdrr.io/r/base/Special.html)
-  (both vectorized base-R functions), so a fixed-iteration-count
-  Newton-Raphson solver updates ALL cells' `(alpha, beta)` estimates
-  simultaneously per iteration.
+  [`raster_trigamma()`](https://jjmaynard.github.io/soilSIM/reference/raster_digamma.md)
+  : Raster digamma/trigamma
 
 - [`raster_fusion`](https://jjmaynard.github.io/soilSIM/reference/raster_fusion.md)
   : Raster-Native Bayesian Fusion (Prior x Likelihood, per Cell)

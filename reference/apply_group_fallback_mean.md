@@ -31,3 +31,9 @@ apply_group_fallback_mean(group, property_col, problematic_mask)
 ## Value
 
 Data frame with fallback-filled values
+
+## Details
+
+[`infill_soil_property()`](https://jjmaynard.github.io/soilSIM/reference/infill_soil_property.md)
+calls this on one material class at a time, so an organic horizon's mean
+never includes mineral horizons or the reverse.

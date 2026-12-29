@@ -76,14 +76,17 @@ fuse_adaptive(
   Optional - opts into `prior_fusion_method = "raw_draws"` on whichever
   route runs
   ([`fuse_general_kde()`](https://jjmaynard.github.io/soilSIM/reference/fuse_general_kde.md)
-  for the general route -;
+  for the general route;
   [`fuse_closed_form()`](https://jjmaynard.github.io/soilSIM/reference/fuse_closed_form.md)
-  for the closed-form route -, added at negligible cost since that
-  route's raw_draws fit is a per-mukey precompute +
+  for the closed-form route, at negligible cost since that route's
+  raw_draws fit is a per-mukey precompute +
   [`terra::subst()`](https://rspatial.github.io/terra/reference/subst.html)
   broadcast, not a per-cell computation - see
   [`mukey_draws_closed_form_fit_raster()`](https://jjmaynard.github.io/soilSIM/reference/mukey_draws_closed_form_fit_raster.md)'s
-  docs). `NULL` (default) preserves original behavior exactly on both
+  docs). `mukey_raster` is a categorical mukey `SpatRaster` on the same
+  grid as the value rasters; `mukey_draws` is a
+  [`lookup_mukey_draws()`](https://jjmaynard.github.io/soilSIM/reference/lookup_mukey_draws.md)
+  result. `NULL` (default) uses the percentile-only prior on both
   routes.
 
 - posterior_probs:
@@ -110,11 +113,13 @@ A list:
 - `posterior`: family-native parameter list (`mu`/`sigma` for "normal",
   `alpha`/`beta` for "beta", `shape`/`rate` for "gamma") - always this
   shape regardless of which route ran. Also carries `percentiles`: a
-  named list of `SpatRaster`s (`"P01"`..`"P99"` by default), one per
-  `posterior_probs` entry, on both routes.
+  named list of `SpatRaster`s (`"P1"`, `"P5"`, `"P10"`, ..., `"P99"` by
+  default - names are `paste0("P", round(p * 100))`, not zero-padded),
+  one per `posterior_probs` entry, on both routes.
 
-- `route`: one of `"bayesian_update_general"`, `"closed_form_normal"`,
-  `"closed_form_beta"`, `"closed_form_gamma"`.
+- `route`: one of `"bayesian_update_general"` (at or below
+  `threshold_cells`), `"closed_form_normal"`, `"closed_form_beta"`,
+  `"closed_form_gamma"`.
 
 - `route_detail`: for `family %in% c("beta","gamma")` on the closed-form
   route, a `SpatRaster` of 1 (native same-family fusion) / 0 (per-cell
@@ -128,6 +133,8 @@ A list:
 ## See also
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),

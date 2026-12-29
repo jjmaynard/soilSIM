@@ -1,6 +1,9 @@
-# Validate Soil Science Realism
+# Diagnose Soil Science Realism
 
-Validate Soil Science Realism
+Runs four guarded checks on the final simulated data: property
+range/cross-property constraints, surface vs. subsurface horizon
+characteristics, pedological relationships and depth trends versus the
+original data.
 
 ## Usage
 
@@ -17,15 +20,18 @@ diagnose_soil_science_realism(
 
 - simulation_data:
 
-  Final simulation data
+  Final simulation data.
 
 - original_data:
 
-  Original SSURGO data for comparison
+  Original SSURGO data for comparison (depth-trend check).
 
 - config:
 
-  Soil science validation configuration
+  Soil science configuration; `NULL` uses
+  `default_config("soil_science")` (the full default configuration).
+  Optional keys: `data_quality_thresholds`, `constraint_criteria`,
+  `horizon_criteria`, `relationship_criteria`, `depth_trend_criteria`.
 
 - verbose:
 
@@ -36,4 +42,5 @@ diagnose_soil_science_realism(
 
 ## Value
 
-Soil science validation results
+List with `property_constraints`, `horizon_characteristics`,
+`pedological_relationships`, `depth_trend_realism`, `data_quality`.

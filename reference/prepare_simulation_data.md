@@ -1,6 +1,14 @@
 # Prepare Simulation Data
 
-Prepare Simulation Data
+Filters `soil_data` to horizons suitable for simulation: not flagged
+`unsuitable_horizon`, `hzdepb_r <= config$monte_carlo$max_depth` (when
+`hzdepb_r` exists), and with at least one non-missing `_r` value among
+the real properties. An existing `unsuitable_horizon` column is used
+as-is (the SSURGO infill pipeline sets it with organic horizons kept);
+when absent it is computed with
+`is_unsuitable(strict_mode = config$monte_carlo$strict_unsuitability)`,
+whose default `exclude_organic = FALSE` flags organic (O) horizons
+unsuitable.
 
 ## Usage
 

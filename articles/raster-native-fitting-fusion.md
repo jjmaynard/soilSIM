@@ -5,7 +5,8 @@
 `raster-fusion-ssurgo-solus.Rmd` shows the *pipeline* view of soilSIM’s
 multi-source raster fusion: call
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)/[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
-and get back a fused posterior. This vignette opens the hood.
+and get back a fused posterior (both are internal, so called as
+`soilSIM:::run_fusion()`). This vignette opens the hood.
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
 is a thin fetch-and-cache wrapper around a handful of small, composable,
 raster-native building blocks - distribution fitting functions
@@ -24,7 +25,6 @@ full function-level reference this vignette is built from.
 
 library(soilSIM)
 library(terra)
-#> terra 1.9.50
 library(ggplot2)
 ```
 
@@ -39,11 +39,11 @@ for reference only and not evaluated here:
 
 ``` r
 
-# Reference only - not run in this vignette.
+# Reference only - not run in this vignette. run_fusion() is internal (not exported).
 salinas_wkt <- "POLYGON((-121.66 36.60, -121.64 36.60, -121.64 36.62, -121.66 36.62, -121.66 36.60))"
 aoi <- terra::project(terra::vect(salinas_wkt, crs = "epsg:4326"), "epsg:5070")
 property_config <- list(id = "clay", solus_variable = "claytotal", dist = "normal")
-fusion_clay <- run_fusion(aoi, property_config, top_depth = 0, bottom_depth = 5)
+fusion_clay <- soilSIM:::run_fusion(aoi, property_config, top_depth = 0, bottom_depth = 5)
 ```
 
 ``` r
@@ -251,7 +251,7 @@ is the function every real caller should use instead of
 directly: it evaluates the raw metalog quantile function, and for
 whichever cells
 [`check_metalog_feasibility_raster()`](https://jjmaynard.github.io/soilSIM/reference/check_metalog_feasibility_raster.md)
-flagged, blends in
+flagged, blends in the internal
 [`quantile_linear_cdf_raster()`](https://jjmaynard.github.io/soilSIM/reference/quantile_linear_cdf_raster.md)’s
 nonparametric interpolation (evaluated against the *full* percentile
 set, not just the interior ones used to fit the metalog) instead:
@@ -274,6 +274,7 @@ terra::plot(blend_stack, col = grDevices::hcl.colors(50, "viridis"), nc = 3)
 ## 4. Fitting a Gamma distribution
 
 [`fit_gamma_mom_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_gamma_mom_raster.md)
+(which lives in `R/core-fusion.R`, not `R/core-distributions-raster.R`)
 is a thin raster wrapper: it computes mean/variance rasters across a
 list of percentile-value rasters (the only genuinely raster-specific
 step, via `Reduce(+, ...)`), then delegates to `R/core-fusion.R`’s
@@ -315,7 +316,7 @@ length(aligned$lik_value_rasters)    # SOLUS reinterpolated onto aligned$probs -
 picks whichever side’s probabilities span the *narrower* range as the
 shared target (`diff(range(prior_probs))` = 0.9 vs.
 `diff(range(lik_probs))` = 0.95, so the SSURGO side’s probabilities win
-here) and reinterpolates the other side onto it via
+here) and reinterpolates the other side onto it via the internal
 [`quantile_linear_cdf_raster()`](https://jjmaynard.github.io/soilSIM/reference/quantile_linear_cdf_raster.md) -
 never the reverse, since interpolating requires the target probability
 to fall within the source’s own range, and the narrower side is always
@@ -409,8 +410,11 @@ for `family = "normal"`).
 
 This AOI is small (598 cells), so it naturally takes the general route.
 Forcing `threshold_cells = 0` shows the alternate closed-form route on
-the exact same inputs, with `verbose = TRUE` (the pipeline default is
-quiet - this is a deliberate log demo):
+the exact same inputs, with `verbose = TRUE`
+([`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md)’s
+default, so each call prints the chosen route;
+[`run_fusion_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_multiproperty.md)
+is the pipeline entry point that defaults to quiet):
 
 ``` r
 
@@ -563,11 +567,12 @@ SOLUS100’s raw 95% prediction interval (`P025`-`P975`) implies a mean
 this AOI - a real, known characteristic of SOLUS100’s output (its stated
 prediction intervals are often wide), not an artifact of this pipeline.
 Since fusion weights each side by *precision* (`1/sigma^2`, see
-`core-fusion.Rmd`’s worked scalar examples of this exact tug-of-war), a
-4x wider sigma means roughly a 18x lower precision - so the posterior
-mean above (14.08) landing close to the prior’s mean (13.75) rather than
-the likelihood’s (21.28) is the fusion math doing exactly what it should
-with these particular inputs, confirmed by manually recomputing
+`bayesian-updating.Rmd`’s worked scalar examples of this exact
+tug-of-war), a 4x wider sigma means roughly a 18x lower precision - so
+the posterior mean above (14.08) landing close to the prior’s mean
+(13.75) rather than the likelihood’s (21.28) is the fusion math doing
+exactly what it should with these particular inputs, confirmed by
+manually recomputing
 [`fuse_normal_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_normal_normal.md)
 on these two independently-fit sides and getting (within
 floating-point/per-cell alignment differences) the same answer the
@@ -653,7 +658,7 @@ simplest thing to plot, but it’s also the *most* reduced view
 available - `mu`/`sigma` are a 2-number moment-match of whatever the
 real per-cell distribution actually is.
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
-took this AOI’s small cell count through
+took this AOI’s small cell count through the internal
 [`fuse_general_kde()`](https://jjmaynard.github.io/soilSIM/reference/fuse_general_kde.md)
 (`fusion_clay$route` is `"bayesian_update_general"`), which fuses via a
 real nonparametric KDE update and *also* reads 9 posterior percentiles
@@ -690,10 +695,10 @@ function (equivalent to a negative density somewhere). Every fit here is
 guarded against both failure modes and falls back to
 [`quantile_linear_cdf()`](https://jjmaynard.github.io/soilSIM/reference/quantile_linear_cdf.md)
 (plain linear interpolation between the percentile knots) whenever
-either happens - the same fallback
+either happens - the same fallback the internal
 [`quantile_metalog_linear_fallback()`](https://jjmaynard.github.io/soilSIM/reference/quantile_metalog_linear_fallback.md)
-uses internally for the second case, reimplemented inline here (with the
-extra solve-failure guard) since that helper isn’t exported:
+uses for the second case, reimplemented inline here (with the extra
+solve-failure guard) since that helper isn’t exported:
 
 ``` r
 
@@ -833,24 +838,33 @@ aoi <- terra::project(terra::vect(salinas_wkt, crs = "epsg:4326"), "epsg:5070")
 
 key <- build_cache_key(aoi, id = "clay", top_depth = 0, bottom_depth = 5, kind = "ssurgo")
 key
-#> [1] "raster_3e9ea7cad8f2_clay_0_5_ssurgo"
+#> [1] "raster_v4_299225a7a402_clay_0_5_ssurgo"
 CACHE_TTL_SECONDS / 86400  # cache max-age, in days
 #> [1] 30
 ```
 
 `cache_get(key, ttl_seconds)`/`cache_set(key, kind, value)` are the
 generic get/set pair every fetch step above uses - a miss (absent, or
-older than `ttl_seconds`) returns `NULL` rather than erroring:
+older than `ttl_seconds`) returns `NULL` rather than erroring. The cache
+lives on disk, so the demo below uses a throw-away id/kind (not the real
+`clay`/`ssurgo` key above, which would overwrite a genuine cached prior)
+and removes its file afterwards:
 
 ``` r
 
-cache_get(key)  # NULL: nothing has been cached under this exact key in this session
+demo_key <- build_cache_key(aoi, id = "vignette_demo", top_depth = 0, bottom_depth = 5, kind = "demo")
+demo_file <- file.path(tools::R_user_dir("soilSIM", "cache"), paste0(demo_key, ".rds"))
+unlink(demo_file)                 # start clean
+
+cache_get(demo_key)  # NULL: nothing cached under this key yet
 #> NULL
-cache_set(key, "ssurgo", value = list(hello = "world"))
+cache_set(demo_key, "demo", value = list(hello = "world"))
 #> [1] TRUE
-cache_get(key)
+cache_get(demo_key)
 #> $hello
 #> [1] "world"
+
+unlink(demo_file)                 # leave the user's cache untouched
 ```
 
 ### Why `SpatRaster`s need `terra::wrap()` before caching
@@ -1507,9 +1521,10 @@ identical(terra::values(r), terra::values(r_restored))  # values round-tripped e
 Since
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md)/[`cache_set()`](https://jjmaynard.github.io/soilSIM/reference/cache_set.md)
 themselves don’t wrap/unwrap automatically (not every cached value is a
-raster - e.g. cached SSURGO Monte Carlo draws are a plain data frame),
-every caller that caches raster values has to do this manually. Two
-helpers cover the two result shapes this pipeline actually caches:
+raster), every caller that caches raster values has to do this manually.
+Two internal helpers (`soilSIM:::`; only
+[`unwrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)
+is exported) cover the two result shapes this pipeline actually caches:
 
 - [`wrap_percentile_list()`](https://jjmaynard.github.io/soilSIM/reference/wrap_percentile_list.md)/[`unwrap_percentile_list()`](https://jjmaynard.github.io/soilSIM/reference/wrap_percentile_list.md) -
   for the fixed `list(values = <SpatRasters>, probs = )` percentile
@@ -1518,15 +1533,17 @@ helpers cover the two result shapes this pipeline actually caches:
   return.
 - [`wrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)/[`unwrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md) -
   a fully generic version for result structures whose shape isn’t that
-  fixed form,
-  e.g. [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)’s
-  own return value, which nests `SpatRaster`s at `prior$values`,
+  fixed form, e.g. a
+  [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)/[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
+  result, which nests `SpatRaster`s at `prior$values`,
   `likelihood$values`, and inside `posterior` (whose shape varies by
-  `dist`). It recurses into every list element, replacing each
-  `SpatRaster` it finds with its wrapped/unwrapped equivalent and
-  leaving everything else untouched - which is exactly how this
-  vignette’s own `fusion_clay` object was loaded, back in Section
-  “Reusing real data instead of fetching”:
+  `dist`);
+  [`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
+  caches its group result this way. It recurses into every list element,
+  replacing each `SpatRaster` it finds with its wrapped/unwrapped
+  equivalent and leaving everything else untouched - which is exactly
+  how this vignette’s own `fusion_clay` object was loaded, back in
+  Section “Reusing real data instead of fetching”:
 
 ``` r
 

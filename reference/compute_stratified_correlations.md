@@ -1,6 +1,8 @@
 # Compute Stratified Correlations
 
-Compute correlation matrices stratified by a grouping variable
+Computes correlation matrices separately within each level of a grouping
+column (typically the generalized horizon `genhz`). Groups with fewer
+than `minimum_observations` rows are skipped.
 
 ## Usage
 
@@ -12,27 +14,30 @@ compute_stratified_correlations(data, properties, stratify_by, methods, config)
 
 - data:
 
-  Input data
+  Input data frame.
 
 - properties:
 
-  Properties to correlate
+  Character vector of numeric properties to correlate.
 
 - stratify_by:
 
-  Grouping column
+  Name of the grouping column.
 
 - methods:
 
-  Correlation methods
+  Character vector of correlation methods.
 
 - config:
 
-  Configuration
+  Analysis configuration, flat or nested; reads
+  `minimum_observations` (10) and `handle_constant_variables`
+  (`"warn"`).
 
 ## Value
 
-Stratified correlation results
+Named list keyed by group value; each element is a list keyed by method
+of `list(matrix, n_observations, group)`.
 
 ## See also
 

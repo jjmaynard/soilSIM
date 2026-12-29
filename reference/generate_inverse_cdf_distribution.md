@@ -1,7 +1,8 @@
 # Build a piecewise-linear inverse-CDF sampler from percentile columns
 
-Backwards-compatible wrapper around
-`simulate_from_percentiles(..., method = "linear_cdf")`.
+Thin wrapper around
+`simulate_from_percentiles(..., method = "linear_cdf")` (no callers
+inside the package).
 
 ## Usage
 
@@ -27,3 +28,7 @@ generate_inverse_cdf_distribution(
 - n:
 
   Number of samples to draw.
+
+## Value
+
+A numeric vector of `n` simulated values.

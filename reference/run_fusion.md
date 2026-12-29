@@ -1,13 +1,18 @@
 # Run Stage 1 Fusion for One Property/Depth over an AOI
 
-Fetches the (cached) SSURGO prior (`R/adapter-ssurgo-simulate.R`'s
-[`fetch_ssurgo_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_percentiles.md))
-and SOLUS likelihood (`R/adapter-solus.R`'s
-[`fetch_solus_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_percentiles.md))
-percentiles, aligns the SSURGO grid onto the SOLUS grid via
-[`terra::resample()`](https://rspatial.github.io/terra/reference/resample.html),
+Gets the SSURGO prior and SOLUS likelihood percentile lists for one
+property and depth window, aligns them onto one grid
+([`align_prior_likelihood()`](https://jjmaynard.github.io/soilSIM/reference/align_prior_likelihood.md)),
 then fuses via
 [`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md).
+Each side is disk-cached (`R/cache.R`; kinds `"ssurgo"` and `"solus"`).
+The SSURGO prior is built from
+[`fetch_ssurgo_mukey_raster()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_mukey_raster.md) +
+[`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md) +
+[`percentiles_from_draws()`](https://jjmaynard.github.io/soilSIM/reference/percentiles_from_draws.md)
+(all in `R/adapter-ssurgo-simulate.R`); the SOLUS likelihood from
+[`fetch_solus_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_percentiles.md)
+(`R/adapter-solus.R`).
 
 ## Usage
 
@@ -36,12 +41,11 @@ run_fusion(
 
 - property_config:
 
-  A list with `id` (used as
-  [`fetch_ssurgo_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_percentiles.md)'s
-  property id and as the cache key), `solus_variable` (a
+  A list with `id` (used as the cache key, and as the SSURGO property id
+  when `solus_variable` is absent), `solus_variable` (a
   [`soilDB::fetchSOLUS()`](http://ncss-tech.github.io/soilDB/reference/fetchSOLUS.md)-recognized
-  variable name), and
-  `dist`/`bounds`/`boundedness`/`auto_skew_threshold`/`composition_group`
+  variable name, also used as the SSURGO property id), and
+  `dist`/`bounds`/`boundedness`/`auto_skew_threshold`/`composition_group`/`prior_fusion_method`
   as needed by
   [`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md).
 
@@ -60,14 +64,11 @@ run_fusion(
 
   Passed through to
   [`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)'s
-  `parallel`/`n_cores` (via
-  [`fetch_ssurgo_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_percentiles.md)
-  or
-  [`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md),
-  whichever path this call takes) - the SSURGO adapter's per-cokey
-  depth-trend GP fitting is this pipeline's dominant cost for AOIs with
-  many cokeys. Default `parallel = FALSE` matches prior behavior
-  exactly.
+  `parallel`/`n_cores` (directly, or via
+  [`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
+  when the property belongs to a composition group) - the SSURGO
+  adapter's per-cokey depth-trend GP fitting is this pipeline's dominant
+  cost for AOIs with many cokeys. Default `parallel = FALSE`.
 
 - seed:
 
@@ -83,31 +84,39 @@ run_fusion(
 
 - resampling:
 
-  `"down"` (default, matches all prior behavior exactly) resamples the
-  SSURGO prior onto SOLUS100's coarser 100 m grid before fusing. `"up"`
-  instead resamples SOLUS100 onto SSURGO's finer native grid
-  (nearest-neighbor block replication, not interpolation), so the fused
-  output preserves SSURGO's real map-unit boundary resolution instead of
-  blurring it away - at the cost of ~(100/native_res)^2 more output
-  cells and no gain in SOLUS100's own information content (its real
-  resolving power stays 100 m either way). See
+  `"down"` (default) resamples the SSURGO prior onto SOLUS100's coarser
+  100 m grid before fusing. `"up"` instead resamples SOLUS100 onto
+  SSURGO's finer native grid (nearest-neighbor block replication, not
+  interpolation), so the fused output preserves SSURGO's real map-unit
+  boundary resolution instead of blurring it away - at the cost of
+  ~(100/native_res)^2 more output cells and no gain in SOLUS100's own
+  information content (its real resolving power stays 100 m either way).
+  See
   [`align_prior_likelihood()`](https://jjmaynard.github.io/soilSIM/reference/align_prior_likelihood.md)'s
   docs for the full discussion.
 
 ## Value
 
+A `soilSIM_fusion` object (a list; `$`-access unchanged, see
+[`new_soilSIM_fusion()`](https://jjmaynard.github.io/soilSIM/reference/new_soilSIM_fusion.md)):
 `list(prior=, likelihood=, posterior=, dist=, dist_source=, skew_proxy=, route=, route_detail=, n_fallback_cells=)`,
 or `NULL` if the SSURGO or SOLUS side failed. `posterior`'s shape
 depends on `dist` - see
 [`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md)'s
-docs. As of , `posterior` also carries a `percentiles` field (a named
-list of `SpatRaster`s, `"P01"`..`"P99"` by default - see
+docs. `posterior` also carries a `percentiles` field (a named list of
+`SpatRaster`s named `paste0("P", round(p * 100))`, i.e. `"P1"`, `"P5"`,
+..., `"P99"` by default - see
 [FUSE_POSTERIOR_DEFAULT_PROBS](https://jjmaynard.github.io/soilSIM/reference/FUSE_POSTERIOR_DEFAULT_PROBS.md))
 regardless of `dist`, for every non-compositional property - this
 function doesn't expose its own `posterior_probs` parameter (matching
-the existing convention that `n_samples`/`grid_resolution` also aren't
-threaded this far down; the underlying `fuse_*()` route's own default
-applies).
+the convention that `n_samples`/`grid_resolution` also aren't threaded
+this far down; the underlying `fuse_*()` route's own default applies).
+For a compositional property the returned object is that member's slice
+of
+[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)'s
+result (see
+[`fuse_texture_group()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group.md)),
+whose `posterior` is `list(value, ilr_mu, ilr_Sigma, percentiles)`.
 
 ## Details
 
@@ -115,6 +124,8 @@ Compositional properties (`property_config$composition_group` set) are
 detected up front and delegated to
 [`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
 instead, since they must be fetched/fit jointly.
+
+Internal (not exported): call it as `soilSIM:::run_fusion()`.
 
 ## SSURGO simulation scope
 

@@ -3,23 +3,58 @@
 ## Overview
 
 This functional group is soilSIM’s generic, **data-source-agnostic
-statistical core**. Nothing in `R/core-distributions.R`,
-`R/core-distributions.R`, or `R/core-correlations.R` knows or cares
-whether a low/representative/high (or arbitrary-count) percentile
-triplet came from SSURGO, SOLUS, a KSSL lab table, or a
-fused/Bayesian-updated posterior - these files take plain numeric
-percentile values and physical bounds as input and hand back
-fitted-distribution objects, quantile functions, ILR-transformed
+statistical core**. Nothing in `R/core-distributions.R` or
+`R/core-correlations.R` knows or cares whether a low/representative/high
+(or arbitrary-count) percentile triplet came from SSURGO, SOLUS, a KSSL
+lab table, or a fused/Bayesian-updated posterior - these files take
+plain numeric percentile values and physical bounds as input and hand
+back fitted-distribution objects, quantile functions, ILR-transformed
 compositional coordinates, and repaired positive-definite correlation
 matrices. Because of that neutrality, this group is consumed directly by
 every downstream simulation/fusion function in the package
-(`statistics.R`, `core-montecarlo.R`, `core-fusion.R`, `core-gp.R`,
-`core-fusion.R`, `core-simulation.R`) regardless of where the percentile
-data originated. It is the single place where the package’s core
-probability-distribution math and compositional-data math live, so it is
-validated once (against `fitdistrplus`, `rmetalog`, and `compositions`
-reference implementations, per the file-header provenance notes) and
-reused everywhere rather than re-derived per data source.
+(`core-montecarlo.R`, `core-fusion.R`, `core-simulation.R`, `core-gp.R`,
+`statistics.R`, `diagnostics-checks.R`, and the SSURGO adapters)
+regardless of where the percentile data originated. It is the single
+place where the package’s core probability-distribution math and
+compositional-data math live, so it is implemented once (its Beta,
+metalog, and ILR results agree with the `fitdistrplus`, `rmetalog`, and
+`compositions` reference implementations to the tolerances quoted below)
+and reused everywhere rather than re-derived per data source.
+
+**Export status.** Exported:
+[`fit_normal_triplet()`](https://jjmaynard.github.io/soilSIM/reference/fit_normal_triplet.md),
+[`quantile_normal()`](https://jjmaynard.github.io/soilSIM/reference/fit_normal_triplet.md),
+[`fit_beta_mle_newton()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton.md),
+[`quantile_beta()`](https://jjmaynard.github.io/soilSIM/reference/quantile_beta.md),
+[`quantile_linear_cdf()`](https://jjmaynard.github.io/soilSIM/reference/quantile_linear_cdf.md),
+[`quantile_triangular()`](https://jjmaynard.github.io/soilSIM/reference/quantile_triangular.md),
+[`fit_metalog_linear()`](https://jjmaynard.github.io/soilSIM/reference/fit_metalog_linear.md),
+[`quantile_metalog_linear()`](https://jjmaynard.github.io/soilSIM/reference/quantile_metalog_linear.md),
+[`resolve_property_family()`](https://jjmaynard.github.io/soilSIM/reference/resolve_property_family.md),
+[`fit_percentile_triplet()`](https://jjmaynard.github.io/soilSIM/reference/fit_percentile_triplet.md),
+[`quantile_from_fit()`](https://jjmaynard.github.io/soilSIM/reference/quantile_from_fit.md),
+[`ilr_forward()`](https://jjmaynard.github.io/soilSIM/reference/ilr_forward.md),
+[`ilr_inverse()`](https://jjmaynard.github.io/soilSIM/reference/ilr_inverse.md),
+[`ensure_positive_definite_matrix()`](https://jjmaynard.github.io/soilSIM/reference/ensure_positive_definite_matrix.md),
+[`validate_correlation_matrix()`](https://jjmaynard.github.io/soilSIM/reference/validate_correlation_matrix.md),
+[`compare_percentile_methods()`](https://jjmaynard.github.io/soilSIM/reference/compare_percentile_methods.md),
+and
+[`classify_genhz()`](https://jjmaynard.github.io/soilSIM/reference/classify_genhz.md)
+(17 functions;
+[`simulate_monte_carlo()`](https://jjmaynard.github.io/soilSIM/reference/simulate_monte_carlo.md)
+and
+[`default_monte_carlo_config()`](https://jjmaynard.github.io/soilSIM/reference/default_monte_carlo_config.md)
+are exported from `core-montecarlo.R` and covered in the Monte Carlo
+doc). Every other function described below is internal
+(`@keywords internal`; call it with `soilSIM:::` from outside the
+package). A “fit” object throughout is a plain list;
+[`fit_percentile_triplet()`](https://jjmaynard.github.io/soilSIM/reference/fit_percentile_triplet.md)
+returns `list(family=, fit=, valid=)` and the fit shape depends on the
+family: `triangular` `min/mode/max`; `uniform` `min/max`; `normal`
+`mean/sd`; `lognormal` `mean/sd` on the log scale; `beta`
+`shape1/shape2/lower/upper`; `metalog`
+`a/term/bounds/boundedness/infeasible/fallback_probs/fallback_values`;
+`linear_cdf` `probs/values`.
 
 ## Core Functions
 
@@ -80,12 +115,20 @@ a fit with `shape1`/`shape2`, and probabilities to evaluate.
 and
 [`fit_beta_mle_newton()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton.md)
 return `list(shape1=, shape2=)`;
-[`fit_beta_mle_newton_vec()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton.md)
+[`fit_beta_mle_newton_vec()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton_vec.md)
 returns a data frame with columns `shape1`/`shape2` (one row per
 horizon);
 [`quantile_beta()`](https://jjmaynard.github.io/soilSIM/reference/quantile_beta.md)
 returns a numeric vector via
-[`qbeta()`](https://rdrr.io/r/stats/Beta.html). **Algorithm**:
+[`qbeta()`](https://rdrr.io/r/stats/Beta.html). **Export status**:
+[`fit_beta_mle_newton()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton.md)
+and
+[`quantile_beta()`](https://jjmaynard.github.io/soilSIM/reference/quantile_beta.md)
+are exported;
+[`fit_beta_mom()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mom.md)
+and
+[`fit_beta_mle_newton_vec()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton_vec.md)
+are internal. **Algorithm**:
 [`fit_beta_mom()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mom.md)
 is the closed-form method-of-moments solution, used only as the
 Newton-Raphson seed.
@@ -96,15 +139,21 @@ rescales `values` into `(eps, 1-eps)`, seeds shape parameters from
 Newton-Raphson on the Beta MLE score/Hessian (closed-form in
 [`digamma()`](https://rdrr.io/r/base/Special.html)/[`trigamma()`](https://rdrr.io/r/base/Special.html),
 standard Beta MLE theory), floor-clamping each updated shape at 0.01.
-[`fit_beta_mle_newton_vec()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton.md)
+[`fit_beta_mle_newton_vec()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton_vec.md)
 is the identical update applied row-wise across `value_matrix` in one
 pass
 ([`digamma()`](https://rdrr.io/r/base/Special.html)/[`trigamma()`](https://rdrr.io/r/base/Special.html)
-are already vectorized), intended to be called once per property across
-all horizons rather than looping the scalar version. Both were validated
-upstream against
+are already vectorized), a one-call fit for every horizon of a property
+(nothing in the package calls it yet; the engine fits per horizon
+through
+[`fit_percentile_triplet()`](https://jjmaynard.github.io/soilSIM/reference/fit_percentile_triplet.md),
+and the `terra`-native twin lives in `core-distributions-raster.R`).
+Both agree with
 [`fitdistrplus::fitdist()`](https://lbbe-software.github.io/fitdistrplus/reference/fitdist.html)
-to ~1e-3-1e-5 after 15 iterations.
+to ~1e-3-1e-5 after 15 iterations. Because the triplet values are
+treated as a sample, the fit is a maximum-likelihood approximation: for
+l/r/h = 15/25/40 on `[0, 100]` the fitted quantiles at 0.05/0.5/0.95 are
+about 11.7/25.8/44.6, not 15/25/40.
 
 #### 3. **`quantile_linear_cdf()`** - Piecewise-linear inverse-CDF
 
@@ -144,7 +193,15 @@ is a separately-maintained random-draw implementation kept distinct from
 specifically to preserve its own edge-case contract: it errors on
 invalid `n` but returns `NaN` (not an error) when `a > c`, `b < c`, or
 any parameter is infinite/`NA`. Used by `R/core-simulation.R`’s
-profile-depth simulators.
+profile-depth simulators and its component-composition simulator. For a
+triplet fit `min`/`max` are the 0th/100th percentiles, so
+[`quantile_triangular()`](https://jjmaynard.github.io/soilSIM/reference/quantile_triangular.md)
+at 0.05/0.95 does not return the low/high values (15/25/40 gives
+18.5/26.3/35.7 at 0.05/0.5/0.95).
+[`quantile_triangular()`](https://jjmaynard.github.io/soilSIM/reference/quantile_triangular.md)
+is exported;
+[`tri_dist()`](https://jjmaynard.github.io/soilSIM/reference/tri_dist.md)
+is internal.
 
 #### 5. **Metalog fitting: `fit_metalog_linear()` / `quantile_metalog_linear()` / `check_metalog_feasible()` / `quantile_metalog_linear_fallback()`**
 
@@ -185,13 +242,15 @@ metalog term count, the fit is an exactly-determined linear system:
 build the metalog basis matrix `Y` (internal
 [`metalog_basis_matrix()`](https://jjmaynard.github.io/soilSIM/reference/metalog_basis_matrix.md))
 at `interior_probs`, transform `interior_values` to unconstrained
-z-space per `boundedness` (internal `metalog_to_z()`), and solve
-`a <- solve(Y, z)` directly - not an optimization. This was validated
-upstream to ~1e-12 against `rmetalog::metalog()`, and is the same fast
-path `rmetalog` itself takes when its own solution is already feasible.
+z-space per `boundedness` (internal
+[`metalog_to_z()`](https://jjmaynard.github.io/soilSIM/reference/metalog_to_z.md)),
+and solve `a <- solve(Y, z)` directly - not an optimization. The
+coefficients agree with `rmetalog::metalog()` to ~1e-12, and the fitted
+quantile function passes exactly through every supplied percentile.
 [`quantile_metalog_linear()`](https://jjmaynard.github.io/soilSIM/reference/quantile_metalog_linear.md)
 evaluates the basis matrix at `q`, multiplies by the coefficient vector,
-and maps back from z-space (`metalog_from_z()`).
+and maps back from z-space
+([`metalog_from_z()`](https://jjmaynard.github.io/soilSIM/reference/metalog_from_z.md)).
 [`check_metalog_feasible()`](https://jjmaynard.github.io/soilSIM/reference/check_metalog_feasible.md)
 probes the quantile function across `y_grid` and flags non-monotonicity
 (equivalent to the implied density going negative) - a cheap probe, not
@@ -202,9 +261,19 @@ is the safety net
 rely on: if `infeasible` is `TRUE`, it evaluates
 [`quantile_linear_cdf()`](https://jjmaynard.github.io/soilSIM/reference/quantile_linear_cdf.md)
 on the full percentile set instead of the (invalid) metalog fit.
-**Internal-only helpers**:
+**Export status**:
+[`fit_metalog_linear()`](https://jjmaynard.github.io/soilSIM/reference/fit_metalog_linear.md)
+and
+[`quantile_metalog_linear()`](https://jjmaynard.github.io/soilSIM/reference/quantile_metalog_linear.md)
+are exported;
+[`check_metalog_feasible()`](https://jjmaynard.github.io/soilSIM/reference/check_metalog_feasible.md)
+and
+[`quantile_metalog_linear_fallback()`](https://jjmaynard.github.io/soilSIM/reference/quantile_metalog_linear_fallback.md)
+are internal. **Internal-only helpers**:
 [`metalog_basis_matrix()`](https://jjmaynard.github.io/soilSIM/reference/metalog_basis_matrix.md),
-`metalog_to_z()`, `metalog_from_z()` (all `@keywords internal`)
+[`metalog_to_z()`](https://jjmaynard.github.io/soilSIM/reference/metalog_to_z.md),
+[`metalog_from_z()`](https://jjmaynard.github.io/soilSIM/reference/metalog_from_z.md)
+(all `@keywords internal`; also reused by `core-distributions-raster.R`)
 implement the basis-function construction and boundedness transforms and
 are not meant to be called directly.
 
@@ -275,7 +344,12 @@ and immediately attaches `infeasible` (via
 plus the full `fallback_probs`/`fallback_values` needed by
 [`quantile_metalog_linear_fallback()`](https://jjmaynard.github.io/soilSIM/reference/quantile_metalog_linear_fallback.md);
 `linear_cdf` stores the raw `probs`/`values`; any other family string
-errors.
+errors. The result is not “exact at l/r/h” for every family:
+`linear_cdf` and `metalog` pass through the triplet, while `normal`
+(mean = median, sd from the spread), `beta` (MLE), and `triangular` (l/h
+as min/max) generally do not. A degenerate `(0, 0, 0)` rock-fragment
+triplet, like any `l == h` triplet, becomes the constant-`r` triangular
+fit.
 
 #### 8. **`quantile_from_fit()`** - MASTER quantile dispatcher
 
@@ -348,7 +422,17 @@ composition’s target sum (default 100). **Returns**:
 returns a 2-column matrix (`z1`, `z2`);
 [`ilr_inverse()`](https://jjmaynard.github.io/soilSIM/reference/ilr_inverse.md)
 returns a 3-column matrix (`clay`, `sand`, `silt`) summing to `total`
-for every row. **Algorithm**:
+for every row. **Export status**:
+[`ilr_forward()`](https://jjmaynard.github.io/soilSIM/reference/ilr_forward.md)
+and
+[`ilr_inverse()`](https://jjmaynard.github.io/soilSIM/reference/ilr_inverse.md)
+are exported;
+[`estimate_ilr_moments_mc()`](https://jjmaynard.github.io/soilSIM/reference/estimate_ilr_moments_mc.md),
+[`sample_ilr_posterior()`](https://jjmaynard.github.io/soilSIM/reference/sample_ilr_posterior.md),
+[`resolve_composition_groups()`](https://jjmaynard.github.io/soilSIM/reference/resolve_composition_groups.md),
+and
+[`restore_composition_properties()`](https://jjmaynard.github.io/soilSIM/reference/restore_composition_properties.md)
+are internal. **Algorithm**:
 [`ilr_forward()`](https://jjmaynard.github.io/soilSIM/reference/ilr_forward.md)
 computes `z1 = sqrt(2/3) * log(clay / sqrt(sand*silt))` and
 `z2 = sqrt(1/2) * log(sand/silt)` - the standard
@@ -385,9 +469,10 @@ which is what induces the correct negative cross-fraction correlation,
 not an assumption), ILR-transforms the closed draws via
 [`ilr_forward()`](https://jjmaynard.github.io/soilSIM/reference/ilr_forward.md),
 and takes the empirical mean/covariance of the resulting `z1`/`z2`
-samples. A cheaper closed-form delta-method shortcut was tried upstream
-and rejected: it underestimates the true covariance by 5-10x once
-per-fraction CV exceeds ~30% (common near boundary fractions).
+samples. Monte Carlo is used instead of a closed-form delta-method
+approximation because the delta method underestimates the true
+covariance by 5-10x once per-fraction CV exceeds ~30% (common near
+boundary fractions).
 
 #### 12. **`sample_ilr_posterior()`** - Draw compositional samples from a fitted ILR (mu, Sigma)
 
@@ -400,7 +485,13 @@ transforms them by the Cholesky factor and shifts by `mu`, then maps
 every draw back to composition space via
 [`ilr_inverse()`](https://jjmaynard.github.io/soilSIM/reference/ilr_inverse.md) -
 guaranteed to sum to `total` and stay in `[0, total]` for every draw by
-construction.
+construction. Both this function and
+[`estimate_ilr_moments_mc()`](https://jjmaynard.github.io/soilSIM/reference/estimate_ilr_moments_mc.md)
+draw from the global RNG and have no seed argument.
+[`sample_ilr_posterior()`](https://jjmaynard.github.io/soilSIM/reference/sample_ilr_posterior.md)
+is used by
+[`fuse_texture_group_from_triplets()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group_from_triplets.md)
+in `core-fusion.R`, not by the Monte Carlo engine.
 
 #### 13. **Composition-group orchestration: `resolve_composition_groups()` / `restore_composition_properties()`** (`core-distributions.R`, section 4)
 
@@ -445,7 +536,11 @@ is applied per horizon (vectorized over realizations) and the resulting
 `clay`/`sand`/`silt` columns are written into
 `group$members[1]`/`[2]`/`[3]` **by position**, not by name matching -
 the `members` declaration is what fixes which real property occupies
-each ILR position.
+each ILR position. The composition `total` is fixed at 100. A horizon
+whose texture triplet is not fully finite gets no ILR parameters
+upstream, so its ILR draws are `NA` and every member (sand/silt/clay) is
+`NA` in all realizations, while that horizon’s other properties simulate
+normally.
 
 ### C. Correlation-Matrix Estimation & Repair (`core-distributions.R`, section 3)
 
@@ -509,7 +604,13 @@ distinguishes “genuinely uninformative” from “a real borrowed prior”).
 **Returns**: `list(matrix=, method=, n_obs=)`. `method` is one of
 `"empirical_grouped"`, `"kssl_fallback_grouped"`,
 `"empirical_grouped_kssl_blended"`, `"empirical_pooled"`, or
-`global_fallback_method`’s value. **Algorithm**: An internal
+`global_fallback_method`’s value. `n_obs` is the per-group weight vector
+for the grouped methods, the number of complete rows for
+`"empirical_pooled"`, and `0` for the global fallback. Internal
+function; its only in-package caller is
+[`estimate_property_correlations()`](https://jjmaynard.github.io/soilSIM/reference/estimate_property_correlations.md)
+in `core-montecarlo.R`, which fixes `min_group_n = 5` (a fit needs
+strictly more than 5 complete rows). **Algorithm**: An internal
 `repair_and_symmetrize()` closure forces symmetry (`(m + t(m))/2`) and,
 if [`chol()`](https://rdrr.io/r/base/chol.html) fails (not PD), repairs
 via `Matrix::nearPD(m, corr = TRUE)$mat`. An internal `compute_one()`
@@ -530,17 +631,20 @@ pooled data (`method = "empirical_pooled"`). If that also fails, returns
 
 ### D. Arbitrary-Percentile-Count Sampling (`core-distributions.R`)
 
-This file consolidates several “simulate a distribution from summary
-percentiles” approaches behind one dispatcher, generalizing
-`core-distributions.R`’s fixed 3-point
-([`fit_percentile_triplet()`](https://jjmaynard.github.io/soilSIM/reference/fit_percentile_triplet.md))
+This part of `core-distributions.R` (documented under the
+`percentile_sampling` topic) offers several “simulate a distribution
+from summary percentiles” approaches behind one dispatcher, generalizing
+the fixed 3-point
+[`fit_percentile_triplet()`](https://jjmaynard.github.io/soilSIM/reference/fit_percentile_triplet.md)
 machinery to an arbitrary number of known percentiles
-(e.g. P0/P5/P50/P95/P100, or any other set). `method = "metalog"` is
-deliberately not offered here (it would require the `rmetalog` package,
-which the project avoids per validated hang/segfault history) -
-`core-distributions.R`’s own dependency-free
+(e.g. P0/P5/P50/P95/P100, or any other set). `method = "metalog"` is not
+offered (it would require the `rmetalog` package, which soilSIM does not
+depend on); the dependency-free
 [`fit_metalog_linear()`](https://jjmaynard.github.io/soilSIM/reference/fit_metalog_linear.md)
-covers that need instead.
+covers that need for the fixed-triplet case. Only
+[`compare_percentile_methods()`](https://jjmaynard.github.io/soilSIM/reference/compare_percentile_methods.md)
+is exported; the rest is internal. All samplers draw from the global
+RNG.
 
 #### 17. **`simulate_from_percentiles()`** - MASTER percentile-reconstruction dispatcher
 
@@ -573,7 +677,16 @@ any that are `NA` or the sentinel `-1`, requires \>= 2 valid columns,
 and returns sorted `probs`/`values`. - **`linear_cdf`**
 ([`sim_linear_cdf()`](https://jjmaynard.github.io/soilSIM/reference/sim_linear_cdf.md),
 internal): piecewise-linear inverse-CDF via `approxfun(..., rule = 2)`,
-exact at knots, tails clamped. - **`spline`**
+exact at knots, tails clamped.
+`sim_linear_cdf_batch(probs, values_mat, n)` (internal) is the batched
+form for many rows that share one `probs` vector: it returns a
+`nrow(values_mat) x n` matrix using
+[`findInterval()`](https://rdrr.io/r/base/findInterval.html) and one
+block of uniform draws, matching
+[`sim_linear_cdf()`](https://jjmaynard.github.io/soilSIM/reference/sim_linear_cdf.md)
+statistically (not stream-for-stream);
+[`fuse_general_kde()`](https://jjmaynard.github.io/soilSIM/reference/fuse_general_kde.md)
+in `core-fusion.R` calls it per raster chunk. - **`spline`**
 ([`sim_spline()`](https://jjmaynard.github.io/soilSIM/reference/sim_spline.md),
 internal): monotonic-spline inverse-CDF
 (`splinefun(..., method = "monoH.FC")`) for a smoother reconstruction
@@ -597,20 +710,26 @@ and estimates SD from the widest available non-0/1 percentile pair
 (generalizing a hardcoded P5/P95 assumption to whatever percentiles are
 actually present).
 
-#### 18. **`generate_inverse_cdf_distribution()`** - Backwards-compatible linear_cdf wrapper
+#### 18. **`generate_inverse_cdf_distribution()`** - linear_cdf wrapper
 
 **Signature**:
 `generate_inverse_cdf_distribution(quantile_df, percentile_cols = c("P0","P5","P50","P95","P100"), n = 1000)`
 **Returns**: Numeric vector; a thin call-through to
-`simulate_from_percentiles(..., method = "linear_cdf")`.
+`simulate_from_percentiles(..., method = "linear_cdf")` (internal; no
+callers inside the package).
+[`simulate_from_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/simulate_from_percentiles.md)
+itself is internal and is called by
+[`compare_percentile_methods()`](https://jjmaynard.github.io/soilSIM/reference/compare_percentile_methods.md),
+[`validate_percentile_methods_synthetic()`](https://jjmaynard.github.io/soilSIM/reference/validate_percentile_methods_synthetic.md),
+and `core-fusion.R`.
 
 #### 19. **`compare_percentile_methods()`** - Side-by-side method comparison
 
 **Signature**:
 `compare_percentile_methods(quantile_df, methods = c("linear_cdf", "spline", "kde"), percentile_cols = c("P0", "P5", "P50", "P95", "P100"), n = 1000, bounds = NULL, ...)`
-**Returns**: `list(samples=, summary=)` - `samples` a named list of
-numeric vectors (one per method, `NA_real_` with a warning if a method
-errors), `summary` a data frame of summary statistics (via
+**Returns** (exported): `list(samples=, summary=)` - `samples` a named
+list of numeric vectors (one per method, `NA_real_` with a warning if a
+method errors), `summary` a data frame of summary statistics (via
 [`compute_summary_statistics()`](https://jjmaynard.github.io/soilSIM/reference/compute_summary_statistics.md))
 with one row per method. **Algorithm**: Runs
 [`simulate_from_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/simulate_from_percentiles.md)
@@ -625,9 +744,10 @@ each other.
 `compute_summary_statistics(data, percentile_probs = seq(0.1, 0.9, by = 0.1))`
 **Parameters**: `data` - a numeric vector; `percentile_probs` -
 probabilities (0-1) to compute as dynamically-named percentile columns.
-**Returns**: A one-row data frame: `Num`, `Mean`, `STD`, `CV`, `Median`,
-`MAD`, `Min`, `Max`, `Var`, `Quart1`, `Quart3`, `SE`, plus one column
-per requested percentile (e.g. `P10`, `P20`, …).
+**Returns** (internal): A one-row data frame: `Num` (counts NAs),
+`Mean`, `STD`, `CV`, `Median`, `MAD`, `Min`, `Max`, `Var`, `Quart1`,
+`Quart3`, `SE`, plus one column per requested percentile (e.g. `P10`,
+`P20`, …); mean/sd are not computed with `na.rm`.
 
 #### 21. **`validate_percentile_methods_synthetic()`** - Ground-truth reconstruction benchmark
 
@@ -653,17 +773,21 @@ prefer for a given data shape.
 ### E. KSSL Reference Correlations (`core-correlations.R`)
 
 Static, pre-computed, genetic-horizon-keyed (O/A/E/B/C/Cr, plus R for
-the texture matrix) correlation matrices fit once from KSSL lab data,
-stored internally as package sysdata. These let `core-montecarlo.R`’s
-correlation-structure estimation optionally fall back to real
-lab-derived correlations
+the texture matrix) correlation matrices fit from KSSL lab data
+(`data-raw/build_kssl_reference_correlations.R`), stored internally as
+package sysdata (`R/sysdata.rda`). They also supply the per-genhz
+matrices used by
+[`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md).
+These let `core-montecarlo.R`’s correlation-structure estimation
+optionally fall back to real lab-derived correlations
 (`config$monte_carlo$correlation_fallback = "kssl_global"`) instead of a
 plain identity matrix when there isn’t enough SSURGO data to estimate
 correlations empirically.
 
 #### 22. **`classify_genhz()`** - Horizon name to master-horizon classifier
 
-**Signature**: `classify_genhz(hzname)` **Parameters**: `hzname` -
+**Signature**: `classify_genhz(hzname)` (exported; also used by
+`core-simulation.R` and the SSURGO adapters) **Parameters**: `hzname` -
 character vector of raw SSURGO horizon-designation text (e.g. `"Bt2"`,
 `"2Bw"`, `"Cr"`, `"R"`); `NA` preserved as `NA`. **Returns**: Character
 vector, same length, of `O`/`A`/`E`/`B`/`C`/`Cr`/`R`, or `NA_character_`
@@ -672,7 +796,7 @@ leading lithologic-discontinuity digit prefix (e.g. `"2Bt2"` -\>
 `"Bt2"`), then matches against ordered regex prefixes - `Cr` is checked
 before `C` specifically so `"Cr"`/`"Crt"` aren’t misclassified as `"C"`.
 
-#### 23. **`build_kssl_fallback_matrix()`** - MASTER KSSL fallback-matrix builder
+#### 23. **`build_kssl_fallback_matrix()`** - MASTER KSSL fallback-matrix builder (internal)
 
 **Signature**: `build_kssl_fallback_matrix(properties, genhz = NULL)`
 **Parameters**: `properties` - character vector of property names to
@@ -703,38 +827,41 @@ defensively. **Supporting internals** (not exported):
 /
 [`.kssl_texture_matrices()`](https://jjmaynard.github.io/soilSIM/reference/dot-kssl_texture_matrices.md)
 are internal accessors for the bundled sysdata (9x9 per-genhz property
-matrices; 3x3 texture-only matrices, currently unused by
+matrices; 3x3 texture-only matrices, not used by
 [`build_kssl_fallback_matrix()`](https://jjmaynard.github.io/soilSIM/reference/build_kssl_fallback_matrix.md)
 because the 9x9 property matrix’s bundled `ilr1`/`ilr2` columns already
 have solid eigenvalues, unlike the standalone texture matrix which is
-exactly singular for `E`/`Cr`/`R`). `.kssl_property_name_map` is the
-fixed lookup vector mapping soilSIM property names (`dbovendry`,
-`wthirdbar`, `wfifteenbar`, `ph1to1h2o`, `cec7`, `om`, `rfv`, `ilr1`,
-`ilr2`) to KSSL matrix column names (`db`, `wr_3b`, `wr_15b`, `ph`,
-`cec`, `soc`, `rfv`, `ilr1`, `ilr2`). Notably, `om -> soc` is a caveat:
-the KSSL matrix’s `soc` column is actually populated from `om_r`
-(organic matter %), not true lab-measured soil organic carbon, so it
-should be treated as an organic-matter proxy.
+exactly singular for `E`/`Cr`/`R`;
+[`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)
+passes them to
+[`simulate_cokey_generalized()`](https://jjmaynard.github.io/soilSIM/reference/simulate_cokey_generalized.md),
+which repairs them with
+[`ensure_positive_definite_matrix()`](https://jjmaynard.github.io/soilSIM/reference/ensure_positive_definite_matrix.md)).
+`.kssl_property_name_map` is the fixed lookup vector mapping soilSIM
+property names (`dbovendry`, `wthirdbar`, `wfifteenbar`, `ph1to1h2o`,
+`cec7`, `om`, `rfv`, `ilr1`, `ilr2`) to KSSL matrix column names (`db`,
+`wr_3b`, `wr_15b`, `ph`, `cec`, `soc`, `rfv`, `ilr1`, `ilr2`); the
+`ilr1`/`ilr2` mapping is valid for the default texture `members` order
+(sand, silt, clay). Notably, `om -> soc` is a caveat: the KSSL matrix’s
+`soc` column is actually populated from `om_r` (organic matter %), not
+true lab-measured soil organic carbon, so it should be treated as an
+organic-matter proxy.
 
-**5 chemistry properties, no KSSL data yet**: `.kssl_property_name_map`
-also maps `caco3`/`ec`/`ecec`/`gypsum`/`sar` to themselves, but none of
-them has a matching column in
+**5 chemistry properties, no KSSL data**: `.kssl_property_name_map` also
+maps `caco3`/`ec`/`ecec`/`gypsum`/`sar` to themselves, but none of them
+has a matching column in
 [`.kssl_property_matrices()`](https://jjmaynard.github.io/soilSIM/reference/dot-kssl_property_matrices.md)’s
-actual 9x9 data (fit years before these properties existed in this
-pipeline) -
+actual 9x9 data -
 [`build_kssl_fallback_matrix()`](https://jjmaynard.github.io/soilSIM/reference/build_kssl_fallback_matrix.md)’s
 own `mapped_kssl_names %in% rownames(kssl_source)` filter drops them the
 same way it drops any other unmapped name, so they land on the identity
-default (uncorrelated with everything, including each other) - a
-confirmed design decision, not an oversight.
+default (uncorrelated with everything, including each other).
 [`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)
-now calls
+calls
 [`build_kssl_fallback_matrix()`](https://jjmaynard.github.io/soilSIM/reference/build_kssl_fallback_matrix.md)
-per genhz key with the full 14-name `param_order` vocabulary (instead of
-indexing
-[`.kssl_property_matrices()`](https://jjmaynard.github.io/soilSIM/reference/dot-kssl_property_matrices.md)
-directly) specifically so these 5 are present (as identity) rather than
-missing. Upgrade path: re-fit `kssl_property_matrices` (via
+per genhz key with the full 14-name `param_order` vocabulary so these 5
+are present (as identity) rather than missing. Upgrade path: re-fit
+`kssl_property_matrices` (via
 `data-raw/build_kssl_reference_correlations.R`) from raw KSSL lab data
 that includes these 5 properties, using the same column names -
 [`build_kssl_fallback_matrix()`](https://jjmaynard.github.io/soilSIM/reference/build_kssl_fallback_matrix.md)
@@ -749,13 +876,13 @@ anywhere that calls it.
     │   ├── fit_normal_triplet()                    (normal / lognormal)
     │   ├── fit_beta_mle_newton()                   (beta)
     │   │   └── fit_beta_mom()                      (Newton-Raphson seed)
-    │   └── fit_metalog_linear()                    (metalog)
-    │       ├── metalog_basis_matrix()   [internal]
-    │       ├── metalog_to_z()           [internal]
-    │       └── check_metalog_feasible()
-    │           └── quantile_metalog_linear()
-    │               ├── metalog_basis_matrix()  [internal]
-    │               └── metalog_from_z()        [internal]
+    │   ├── fit_metalog_linear()                    (metalog)
+    │   │   ├── metalog_basis_matrix()   [internal]
+    │   │   └── metalog_to_z()           [internal]
+    │   └── check_metalog_feasible()                (metalog; attaches `infeasible`)
+    │       └── quantile_metalog_linear()
+    │           ├── metalog_basis_matrix()  [internal]
+    │           └── metalog_from_z()        [internal]
     │
     ├── quantile_from_fit() [MASTER QUANTILE DISPATCH]
     │   ├── quantile_triangular()
@@ -768,7 +895,8 @@ anywhere that calls it.
     │
     ├── fit_beta_mle_newton_vec()   [standalone vectorized twin - re-derives its
     │                                 own MoM seed inline, does NOT call
-    │                                 fit_beta_mom()/fit_beta_mle_newton()]
+    │                                 fit_beta_mom()/fit_beta_mle_newton();
+    │                                 no in-package caller]
     ├── validate_fit_parameters()   [standalone - inspects fit lists only]
     ├── tri_dist()                  [standalone random-draw sampler]
     │
@@ -776,7 +904,7 @@ anywhere that calls it.
     │   ├── estimate_ilr_moments_mc()  --> calls ilr_forward()
     │   └── sample_ilr_posterior()     --> calls ilr_inverse()
     │
-    ├── resolve_composition_groups()      --> log_message() [external: utils.R]
+    ├── resolve_composition_groups()      --> log_message() [external: logging.R]
     ├── restore_composition_properties()  --> ilr_inverse()
     │
     ├── ensure_positive_definite_matrix()  [standalone eigen-repair]
@@ -787,10 +915,10 @@ anywhere that calls it.
         └── does NOT call ensure_positive_definite_matrix() - it uses its own
             chol()/nearPD()-based repair path instead
 
-    core-distributions.R
+    core-distributions.R (percentile-sampling part)
     ├── simulate_from_percentiles() [MASTER DISPATCH]
     │   ├── extract_percentile_pairs()  [internal, shared front end]
-    │   ├── sim_linear_cdf()   [internal]
+    │   ├── sim_linear_cdf()   [internal]   (sim_linear_cdf_batch() is called directly by core-fusion.R)
     │   ├── sim_spline()       [internal]
     │   ├── sim_kde()          [internal] --> requires truncnorm
     │   ├── sim_beta()         [internal] --> requires fitdistrplus
@@ -818,7 +946,7 @@ anywhere that calls it.
     +-------------------------------+       +--------------------------------------+
     | fit_percentile_triplet()      |  OR   | simulate_from_percentiles()          |
     | (fixed 3-point: l/r/h)        |       | (arbitrary percentile count)         |
-    | core-distributions.R               |       | core-distributions.R                |
+    | core-distributions.R          |       | core-distributions.R (sampling part) |
     +-------------------------------+       +--------------------------------------+
             |                                          |
             v                                          v
@@ -835,13 +963,13 @@ anywhere that calls it.
     (if property is part of a texture-like composition group)
             |
             v
-      ilr_forward() / estimate_ilr_moments_mc()  -->  correlated ILR-space draws
+      estimate_ilr_moments_mc() (uses ilr_forward())  -->  normal fits for ilr1/ilr2,
+      drawn through the correlated (Cholesky) copula like any other property
             |
             v
-      sample_ilr_posterior() / restore_composition_properties()
-            |
-            v
-      ilr_inverse()  -->  valid clay/sand/silt composition (sums to 100, in-bounds)
+      restore_composition_properties() --> ilr_inverse()  -->  valid composition (sums to 100, in-bounds)
+      (sample_ilr_posterior() is the analogous draw step used by
+       fuse_texture_group_from_triplets() in core-fusion.R)
 
     Meanwhile, in parallel: correlation structure needed by the Cholesky-copula step
             |
@@ -879,29 +1007,33 @@ simulated_values <- quantile_from_fit(correlated_uniforms, triplet_fit$family, t
 
 ``` r
 
-# Forward: observed l/r/h triplets for sand/silt/clay -> ILR-space (mu, Sigma)
-ilr_moments <- estimate_ilr_moments_mc(low_clay, rep_clay, high_clay,
+# Internal functions (soilSIM::: prefix). Forward: observed l/r/h triplets for the three
+# fractions (role order clay/sand/silt = positions 1/2/3) -> ILR-space (mu, Sigma)
+ilr_moments <- soilSIM:::estimate_ilr_moments_mc(low_clay, rep_clay, high_clay,
                                         low_sand, rep_sand, high_sand,
                                         low_silt, rep_silt, high_silt, z = qnorm(0.95))
 # Inverse: correlated ILR draws -> a valid, bounded, sum-to-100 composition
-composition <- sample_ilr_posterior(ilr_moments$mu, ilr_moments$Sigma, n = 1000)
+composition <- soilSIM:::sample_ilr_posterior(ilr_moments$mu, ilr_moments$Sigma, n = 1000)
 ```
 
 ### 3. Correlation-matrix estimation with a KSSL lab-data fallback
 
 ``` r
 
-# core-montecarlo.R builds group_fallback_matrices from KSSL data before calling
-# the robust estimator, so sparse SSURGO groups borrow real lab correlations
-# instead of an uninformative identity matrix
+# core-montecarlo.R's estimate_property_correlations() (config correlation_fallback =
+# "kssl_global") builds group_fallback_matrices for every genhz present, plus a
+# KSSL-pooled global fallback, before calling the robust estimator, so sparse SSURGO
+# groups borrow real lab correlations instead of an uninformative identity matrix
+genhz_present <- unique(data$genhz[!is.na(data$genhz)])
 kssl_fallbacks <- setNames(
-  lapply(c("A","B","C"), function(g) build_kssl_fallback_matrix(properties, genhz = g)),
-  c("A","B","C")
+  lapply(genhz_present, function(g) build_kssl_fallback_matrix(properties, genhz = g)),
+  genhz_present
 )
 corr_result <- estimate_correlation_matrix_robust(
   data, group_var = "genhz",
+  global_fallback = build_kssl_fallback_matrix(properties),
   group_fallback_matrices = kssl_fallbacks,
-  global_fallback_method = "kssl_global"
+  global_fallback_method = "kssl_global_fallback"
 )
 ```
 
@@ -909,9 +1041,10 @@ corr_result <- estimate_correlation_matrix_robust(
 
 ``` r
 
-# Both estimate_correlation_matrix_robust() (via its own chol()/nearPD() path)
-# and build_kssl_fallback_matrix() route their final matrix through the same
-# eigenvalue-floor repair before it reaches the Cholesky-copula step
+# estimate_correlation_matrix_robust() repairs with its own chol()/nearPD() path.
+# build_kssl_fallback_matrix() and the Monte Carlo engine
+# (configure_correlation_structure(), simulate_correlated_properties()) apply the
+# eigenvalue-floor repair to the matrix that reaches the Cholesky-copula step
 final_matrix <- ensure_positive_definite_matrix(candidate_matrix, min_eigenvalue = 1e-6)
 ```
 
@@ -940,8 +1073,9 @@ final_matrix <- ensure_positive_definite_matrix(candidate_matrix, min_eigenvalue
   [`sim_beta()`](https://jjmaynard.github.io/soilSIM/reference/sim_beta.md)
   for a general MLE Beta fit (loaded lazily via
   [`requireNamespace()`](https://rdrr.io/r/base/ns-load.html); not used
-  by `core-distributions.R`’s own closed-form Beta fitter, which needs
-  no external package).
+  by the closed-form Beta fitter
+  [`fit_beta_mle_newton()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton.md),
+  which needs no external package).
 - **`Matrix`** - `nearPD()`, used inside
   [`estimate_correlation_matrix_robust()`](https://jjmaynard.github.io/soilSIM/reference/estimate_correlation_matrix_robust.md)’s
   repair closure as the fallback when
@@ -965,24 +1099,49 @@ final_matrix <- ensure_positive_definite_matrix(candidate_matrix, min_eigenvalue
   handle texture composition groups;
   [`estimate_correlation_matrix_robust()`](https://jjmaynard.github.io/soilSIM/reference/estimate_correlation_matrix_robust.md)/[`build_kssl_fallback_matrix()`](https://jjmaynard.github.io/soilSIM/reference/build_kssl_fallback_matrix.md)
   supply its correlation structure.
-- **`statistics.R`** - shares
+- **`statistics.R`** - uses
+  [`ilr_forward()`](https://jjmaynard.github.io/soilSIM/reference/ilr_forward.md)
+  and
+  [`validate_correlation_matrix()`](https://jjmaynard.github.io/soilSIM/reference/validate_correlation_matrix.md).
+- **`core-fusion.R`** - uses the ILR pieces
+  ([`ilr_forward()`](https://jjmaynard.github.io/soilSIM/reference/ilr_forward.md),
+  [`ilr_inverse()`](https://jjmaynard.github.io/soilSIM/reference/ilr_inverse.md),
+  [`estimate_ilr_moments_mc()`](https://jjmaynard.github.io/soilSIM/reference/estimate_ilr_moments_mc.md),
+  [`sample_ilr_posterior()`](https://jjmaynard.github.io/soilSIM/reference/sample_ilr_posterior.md))
+  for texture posterior updates, and
+  [`simulate_from_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/simulate_from_percentiles.md),
+  [`sim_linear_cdf_batch()`](https://jjmaynard.github.io/soilSIM/reference/sim_linear_cdf_batch.md),
+  [`extract_percentile_pairs()`](https://jjmaynard.github.io/soilSIM/reference/extract_percentile_pairs.md)
+  for percentile resampling in the general KDE fusion route.
+- **`core-gp.R`** - calls
   [`ensure_positive_definite_matrix()`](https://jjmaynard.github.io/soilSIM/reference/ensure_positive_definite_matrix.md)
-  and (per the file header) other matrix/fit utilities for its own
-  summary-statistics and correlation work.
-- **`core-fusion.R`** - uses the ILR transform pieces
-  ([`ilr_forward()`](https://jjmaynard.github.io/soilSIM/reference/ilr_forward.md)/[`ilr_inverse()`](https://jjmaynard.github.io/soilSIM/reference/ilr_inverse.md)/[`sample_ilr_posterior()`](https://jjmaynard.github.io/soilSIM/reference/sample_ilr_posterior.md))
-  for compositional posterior updates.
-- **`core-gp.R`** - consumes fitted-distribution/quantile machinery for
-  Gaussian-process-based property prediction workflows.
-- **`core-fusion.R`** - fuses percentile rasters from multiple sources,
-  relying on this group’s percentile-triplet/quantile-function machinery
-  at the per-cell level.
+  and drives
+  [`simulate_monte_carlo()`](https://jjmaynard.github.io/soilSIM/reference/simulate_monte_carlo.md)
+  per cokey.
 - **`core-simulation.R`** - uses
   [`tri_dist()`](https://jjmaynard.github.io/soilSIM/reference/tri_dist.md)
-  directly for profile-depth simulation.
+  (depth and component-composition draws),
+  [`ilr_forward()`](https://jjmaynard.github.io/soilSIM/reference/ilr_forward.md)/[`ilr_inverse()`](https://jjmaynard.github.io/soilSIM/reference/ilr_inverse.md),
+  [`ensure_positive_definite_matrix()`](https://jjmaynard.github.io/soilSIM/reference/ensure_positive_definite_matrix.md),
+  and
+  [`classify_genhz()`](https://jjmaynard.github.io/soilSIM/reference/classify_genhz.md).
+- **`diagnostics-checks.R`** - uses
+  [`quantile_from_fit()`](https://jjmaynard.github.io/soilSIM/reference/quantile_from_fit.md)
+  to build reference samples.
+- **SSURGO adapters** (`adapter-ssurgo-simulate.R`,
+  `adapter-ssurgo-acquire.R`) - use
+  [`classify_genhz()`](https://jjmaynard.github.io/soilSIM/reference/classify_genhz.md),
+  [`build_kssl_fallback_matrix()`](https://jjmaynard.github.io/soilSIM/reference/build_kssl_fallback_matrix.md),
+  and the KSSL matrix accessors.
 - **`core-distributions-raster.R`** - the
   [`terra::SpatRaster`](https://rspatial.github.io/terra/reference/SpatRaster-class.html)-native
-  sibling implementation of this file’s closed-form fitters.
+  sibling implementation of the closed-form fitters; it reuses
+  [`metalog_basis_matrix()`](https://jjmaynard.github.io/soilSIM/reference/metalog_basis_matrix.md),
+  [`metalog_to_z()`](https://jjmaynard.github.io/soilSIM/reference/metalog_to_z.md),
+  [`metalog_from_z()`](https://jjmaynard.github.io/soilSIM/reference/metalog_from_z.md),
+  and
+  [`fit_metalog_linear()`](https://jjmaynard.github.io/soilSIM/reference/fit_metalog_linear.md)
+  from this file.
 
 ## Data Flow In/Out
 

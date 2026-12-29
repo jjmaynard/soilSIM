@@ -8,7 +8,8 @@ horizon, the bottom and top depths are simulated using a triangular
 distribution via
 [`tri_dist()`](https://jjmaynard.github.io/soilSIM/reference/tri_dist.md).
 The function ensures that there are no gaps between horizons and that
-the top of the uppermost horizon is set to 0.
+the top of the uppermost horizon is set to 0. It needs at least two
+horizons.
 
 ## Usage
 

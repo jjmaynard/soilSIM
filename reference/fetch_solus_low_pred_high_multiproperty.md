@@ -1,19 +1,17 @@
-# Fetch SOLUS100 Low/Prediction/High Rasters for Multiple Variables, One Depth Window (S1)
+# Fetch SOLUS100 Low/Prediction/High Rasters for Multiple Variables, One Depth Window
 
 Batched sibling of
 [`fetch_solus_low_pred_high()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_low_pred_high.md):
 [`soilDB::fetchSOLUS()`](http://ncss-tech.github.io/soilDB/reference/fetchSOLUS.md)
 accepts `variables`, `depth_slices`, and `output_type` all as vectors
-simultaneously (live-verified 2026-09-04 - see ), so every variable's
-low/prediction/high rasters for a window can be fetched in **one**
-network call instead of `3 * length(solus_variables)` separate ones. The
-returned layer-naming convention
-(`paste0(variable, "_", depth, "_cm_", suffix)`) was confirmed identical
-to the single-variable case for the fully-batched request (`nlyr`
-matched `length(variables) * length(depth_slices) * length(output_type)`
-exactly, no layers dropped,
-[`names()`](https://rdrr.io/r/base/names.html) order not request order
-but that does not matter since layers are looked up by exact name).
+simultaneously, so every variable's low/prediction/high rasters for a
+window are fetched in **one** network call instead of
+`3 * length(solus_variables)` separate ones. The returned layer-naming
+convention (`paste0(variable, "_", depth, "_cm_", suffix)`) is identical
+to the single-variable case (`nlyr` equals
+`length(variables) * length(depth_slices) * length(output_type)`;
+[`names()`](https://rdrr.io/r/base/names.html) order is not the request
+order, which does not matter since layers are looked up by exact name).
 
 ## Usage
 

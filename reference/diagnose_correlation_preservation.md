@@ -1,6 +1,11 @@
-# Validate Correlation Preservation
+# Diagnose Correlation Preservation
 
-Validate Correlation Preservation
+Compares the simulated data's Pearson correlation matrix with the
+original global correlation matrix on the shared properties, then
+repeats the comparison within up to five distinct `hzdept_r` depths
+(first five in order of appearance, each with at least
+`min_samples_for_validation` rows), always against the global original
+matrix.
 
 ## Usage
 
@@ -17,15 +22,17 @@ diagnose_correlation_preservation(
 
 - original_correlations:
 
-  Original correlation matrices
+  List with a `global_correlation_matrix` entry.
 
 - simulation_data:
 
-  Final simulation data
+  Final simulation data.
 
 - criteria:
 
-  Preservation criteria
+  Preservation criteria; default `max_correlation_difference = 0.1`
+  (unused), `correlation_rmse_threshold = 0.05` (unused),
+  `min_samples_for_validation = 30`.
 
 - verbose:
 
@@ -36,4 +43,6 @@ diagnose_correlation_preservation(
 
 ## Value
 
-Correlation preservation assessment
+List with `overall_preservation` (max/mean difference and RMSE),
+`depth_specific_preservation` (keyed by depth) and
+`property_specific_preservation` (never populated).

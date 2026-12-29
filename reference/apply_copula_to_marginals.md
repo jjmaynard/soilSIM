@@ -45,8 +45,7 @@ apply_copula_to_marginals(Z, property_matrices, gp_predictions = NULL)
   [`predict_gp_depth_trends()`](https://jjmaynard.github.io/soilSIM/reference/predict_gp_depth_trends.md).
   When supplied for a property, that property's marginal at each depth
   is re-centered (a location shift only - shape/spread preserved) onto
-  the GP-predicted mean before the quantile mapping, replacing the old
-  sequential `gp_ratio` nudge with a single direct shift.
+  the GP-predicted mean before the quantile mapping.
 
 ## Value
 

@@ -61,11 +61,12 @@ fuse_general_kde(
 
 - mukey_raster, mukey_draws:
 
-  Optional - opts into `prior_fusion_method = "raw_draws"` (see ).
-  `mukey_raster` must already be aligned to the same grid as
-  `prior_value_rasters`/`lik_value_rasters` (nearest-neighbor resampled,
-  since it's categorical - bilinear would fabricate nonsensical mukey
-  codes). `mukey_draws` is a
+  Optional - opts into `prior_fusion_method = "raw_draws"` (see
+  [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)'s
+  "Fusion fidelity" section). `mukey_raster` must already be aligned to
+  the same grid as `prior_value_rasters`/`lik_value_rasters`
+  (nearest-neighbor resampled, since it's categorical - bilinear would
+  fabricate nonsensical mukey codes). `mukey_draws` is a
   [`lookup_mukey_draws()`](https://jjmaynard.github.io/soilSIM/reference/lookup_mukey_draws.md)
   result. When both are supplied, the PRIOR side's samples for a cell
   are drawn from that cell's mukey's real Monte Carlo draws (computed
@@ -75,10 +76,8 @@ fuse_general_kde(
   improvement, not just a speed one, since the real draws carry
   information the 5-percentile summary lost. The LIKELIHOOD (SOLUS) side
   is unaffected either way, since it has no raw-draws equivalent (see
-  that function's own docs). `NULL` (default) for either parameter
-  preserves the original percentile-reconstruction behavior for the
-  prior side exactly - bit-identical output to before this parameter
-  existed.
+  that function's own docs). `NULL` (default) for either parameter uses
+  the percentile-reconstruction route for the prior side.
 
 - posterior_probs:
 
@@ -90,11 +89,22 @@ fuse_general_kde(
   [FUSE_POSTERIOR_DEFAULT_PROBS](https://jjmaynard.github.io/soilSIM/reference/FUSE_POSTERIOR_DEFAULT_PROBS.md) -
   unlike
   [`update_prior()`](https://jjmaynard.github.io/soilSIM/reference/update_prior.md)'s
-  own `NULL` default (which means "no percentiles, preserve the original
-  plain-vector return"), this is an internal orchestration parameter
-  with no external plain-vector consumers, so its `NULL` means "use the
-  standard rich default" instead. Also used to compute `mu`/`sigma` (via
-  the exact grid-based mean/var, not
+  own `NULL` default (which means "no percentiles, return a plain sample
+  vector"), this is an internal orchestration parameter with no external
+  plain-vector consumers, so its `NULL` means "use the standard rich
+  default" instead. Also used to compute `mu`/`sigma` (from the exact
+  grid-based mean/var, not
   [`mean()`](https://rdrr.io/r/base/mean.html)/[`var()`](https://rdrr.io/r/stats/cor.html)
-  on a resampled vector - a strictly more accurate replacement for the
-  previous computation, at no extra cost).
+  on a resampled vector).
+
+## Value
+
+`list(posterior = , route_detail = NULL, n_fallback_cells = 0)`.
+`posterior` holds the requested family's parameter rasters
+(`mu`/`sigma`; `alpha`/`beta` on the bounds-scaled `[0, 1]` space;
+`shape`/`rate`), moment-matched from the grid-exact posterior
+mean/variance, plus `percentiles` (named list of `SpatRaster`s,
+`"P<pct>"` per `posterior_probs` entry). Cells that fail (too many NA
+percentile values, or an
+[`update_prior()`](https://jjmaynard.github.io/soilSIM/reference/update_prior.md)
+error) are `NA` rather than aborting the raster.

@@ -7,8 +7,8 @@ per candidate. Shared helper used by
 [`optimize_gp_hyperparameters()`](https://jjmaynard.github.io/soilSIM/reference/optimize_gp_hyperparameters.md)
 and
 [`perform_gp_cross_validation()`](https://jjmaynard.github.io/soilSIM/reference/perform_gp_cross_validation.md)
-(diagnostics.R) so the fold-splitting logic is not duplicated across
-files.
+(diagnostics-checks.R) so the fold-splitting logic is not duplicated
+across files.
 
 ## Usage
 
@@ -49,4 +49,6 @@ k_fold_gp_cv(X, Y, n_folds, corr_candidates, gp_control = c(20, 10, 2))
 ## Value
 
 List with `mean_rmse_by_candidate`, a named list of mean held-out RMSE
-per candidate (`NA` for a candidate that failed on every fold).
+per candidate (`NA` for a candidate that failed on every fold), and
+`folds` (the number of folds used). Fold membership is drawn with
+[`sample()`](https://rdrr.io/r/base/sample.html) from the global RNG.

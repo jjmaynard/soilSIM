@@ -18,24 +18,30 @@ compute_confidence_intervals(
 
 - data:
 
-  Input data
+  Numeric vector (`NA`s are dropped with a warning that reports how
+  many).
 
 - statistic:
 
-  Statistic to calculate ("mean", "median", "proportion")
+  `"mean"`, `"median"` or `"proportion"` (treated as a mean). Honoured
+  only for `method = "bootstrap"`; the `"normal"` and `"t"` intervals
+  are always around the mean.
 
 - confidence_level:
 
-  Confidence level (default = 0.95)
+  Confidence level (default 0.95).
 
 - method:
 
-  Method for calculation ("normal", "bootstrap", "t")
+  `"normal"` (z interval), `"t"` (t interval, `n - 1` degrees of
+  freedom) or `"bootstrap"` (percentile interval; uses the ambient RNG
+  state).
 
 - n_bootstrap:
 
-  Number of bootstrap samples
+  Number of bootstrap resamples.
 
 ## Value
 
-Confidence interval
+List with `lower`, `upper`, `estimate`, `confidence_level`, `method`
+(all `NA` entries when no data remain).

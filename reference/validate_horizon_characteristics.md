@@ -2,8 +2,10 @@
 
 Checks whether surface (`hzdept_r <= 30`) and subsurface horizons fall
 within realistic property ranges (`criteria$realistic_ranges`,
-defaulting to `get_realistic_property_ranges()`), and measures the
-smoothness of the depth transition for the first available property.
+defaulting to
+[`get_realistic_property_ranges()`](https://jjmaynard.github.io/soilSIM/reference/get_realistic_property_ranges.md)),
+and measures the smoothness of the depth transition for the first
+available property.
 
 ## Usage
 

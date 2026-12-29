@@ -2,13 +2,15 @@
 
 Orchestrates the full SSURGO percentile-prior pipeline for one
 AOI/depth-window: fetch (cached) tabular SSURGO data, infill missing
-values, derive `genhz`, simulate component composition
+values, derive `genhz`, attach OSD-derived boundary distinctness,
+simulate component composition
 ([`simulate_component_composition()`](https://jjmaynard.github.io/soilSIM/reference/simulate_component_composition.md))
 and join it onto horizons, simulate correlated properties per cokey
 ([`simulate_cokey_generalized()`](https://jjmaynard.github.io/soilSIM/reference/simulate_cokey_generalized.md),
-using the KSSL reference correlation matrices), optionally remove
-organic horizons and apply depth-trend GP adjustment, then aggregate to
-the requested depth window.
+using the KSSL reference correlation matrices, extended with identity
+rows/columns for the five chemistry properties), apply the depth-trend
+GP / vertical-correlation adjustment, then aggregate to the requested
+depth window(s).
 
 ## Usage
 
@@ -26,13 +28,7 @@ simulate_ssurgo_mapunit_draws(
   requested_properties = NULL,
   seed = NULL
 )
-
-SSURGO_SIM_PROPERTY_COLUMNS
 ```
-
-## Format
-
-An object of class `character` of length 15.
 
 ## Arguments
 
@@ -44,7 +40,13 @@ An object of class `character` of length 15.
 
 - top_depth, bottom_depth:
 
-  Numeric depth window bounds in cm.
+  Numeric depth window bounds in cm, measured from the true ground
+  surface (depth 0) - including any organic (O) horizon material present
+  there, not from the top of the mineral soil. A profile with e.g. a 30
+  cm-thick O horizon over mineral soil has that O horizon at `[0, 30]`
+  and its mineral horizon starting at `hzdept_r = 30`; a `[0, 5]` query
+  returns the organic horizon's own properties, not the underlying
+  mineral horizon's.
 
 - n_mc:
 
@@ -59,7 +61,7 @@ An object of class `character` of length 15.
   `parallel`/`n_cores` - the depth-trend GP adjustment step is this
   function's dominant cost for AOIs with many cokeys, and each cokey's
   GP fitting is independent of every other cokey's. Default
-  `parallel = FALSE` matches prior behavior exactly.
+  `parallel = FALSE` (sequential).
 
 - config:
 
@@ -69,10 +71,10 @@ An object of class `character` of length 15.
   [`apply_local_gp_adjustments()`](https://jjmaynard.github.io/soilSIM/reference/apply_local_gp_adjustments.md)
   -\>
   [`apply_gp_depth_trends()`](https://jjmaynard.github.io/soilSIM/reference/apply_gp_depth_trends.md).
-  `config$monte_carlo$vertical_correlation_method` (default
-  `"joint_copula"` default, or `"gp_quantile_retrofit"`) selects this
-  top-level entry point's vertical-correlation method; `NULL` (default)
-  resolves to `"joint_copula"`, matching
+  `config$monte_carlo$vertical_correlation_method` (`"joint_copula"` or
+  `"gp_quantile_retrofit"`) selects this top-level entry point's
+  vertical-correlation method; `NULL` (default) resolves to
+  `"joint_copula"`, matching
   [`default_monte_carlo_config()`](https://jjmaynard.github.io/soilSIM/reference/default_monte_carlo_config.md)'s
   own default.
 
@@ -94,18 +96,18 @@ An object of class `character` of length 15.
 
   Optional list of `c(top, bottom)` numeric pairs. `NULL` (default) -
   one aggregation over `[top_depth, bottom_depth]`, returning a single
-  data frame exactly as before (bit-identical). When supplied, the
-  (expensive) per-horizon simulation runs once and is then aggregated
-  once per window, returning a **named list** of data frames (names
-  `"top-bottom"`). `top_depth`/`bottom_depth` are ignored in this mode -
-  pass the overall span for them. Built for
+  data frame. When supplied, the (expensive) per-horizon simulation runs
+  once and is then aggregated once per window, returning a **named
+  list** of data frames (names `"top-bottom"`).
+  `top_depth`/`bottom_depth` are ignored in this mode - pass the overall
+  span for them. Built for
   [`extract_mukey_joint_ensemble()`](https://jjmaynard.github.io/soilSIM/reference/extract_mukey_joint_ensemble.md),
   which needs the SOLUS depth windows from one simulation.
 
 - requested_properties:
 
-  `NULL` (default) simulates every recognized property, bit-identical to
-  before. Otherwise a character vector (any vocabulary
+  `NULL` (default) simulates every recognized property. Otherwise a
+  character vector (any vocabulary
   [`normalize_requested_properties()`](https://jjmaynard.github.io/soilSIM/reference/normalize_requested_properties.md)
   accepts) restricting
   [`simulate_cokey_generalized()`](https://jjmaynard.github.io/soilSIM/reference/simulate_cokey_generalized.md)
@@ -146,6 +148,17 @@ sibling let them be recovered - see
 [`download_ssurgo_tabular()`](https://jjmaynard.github.io/soilSIM/reference/download_ssurgo_tabular.md)'s
 "Component recovery" section.
 
+## Details
+
+Organic (O) horizons are NOT stripped: every horizon keeps its true
+`hzdept_r`/`hzdepb_r`, so depth 0 is the true ground surface and a
+`[0, N]` window over an O-horizon profile returns that O horizon's own
+(organic-appropriate, infilled) properties.
+[`remove_organic_layer()`](https://jjmaynard.github.io/soilSIM/reference/remove_organic_layer.md)
+is not called; it remains available as an explicit, opt-in utility. A
+`log_message("WARN", ...)` is emitted if any `hzdept_r` is negative (not
+a valid SSURGO encoding here).
+
 ## Cache invalidation
 
 This function's own disk cache
@@ -174,7 +187,12 @@ see also
 
 ## See also
 
+`SSURGO_SIM_PROPERTY_COLUMNS`,
+[`fetch_ssurgo_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_percentiles.md)
+
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),

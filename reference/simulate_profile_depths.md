@@ -1,11 +1,9 @@
 # Simulate soil profile depths, dispatching on input type
 
-A single entry point for horizon depth/thickness simulation, replacing
-the pre-0.2.1 `simulate_profile_depths()` / `_by_collection()` /
-`_by_collection_parallel()` trio. Each profile in the collection is
-simulated via
+A single entry point for horizon depth/thickness simulation. Each
+profile in the collection is simulated via
 [`simulate_and_perturb_soil_profiles()`](https://jjmaynard.github.io/soilSIM/reference/simulate_and_perturb_soil_profiles.md),
-then combined into one `SoilProfileCollection`.
+then all results are combined into one `SoilProfileCollection`.
 
 ## Usage
 
@@ -40,9 +38,7 @@ simulate_profile_depths(x, n_simulations = 100, seed = 123, ...)
 - parallel:
 
   Logical; run the per-profile simulation in parallel via
-  `future`/`future.apply` (default `FALSE`, matching the pre-0.2.1
-  default - the parallel path was previously a separate function,
-  `simulate_profile_depths(parallel = TRUE)`).
+  `future`/`future.apply` (default `FALSE`).
 
 - n_cores:
 
@@ -53,7 +49,8 @@ simulate_profile_depths(x, n_simulations = 100, seed = 123, ...)
   Integer, the number of triangular draws per component used to derive
   `sim_comppct` via
   [`simulate_component_composition()`](https://jjmaynard.github.io/soilSIM/reference/simulate_component_composition.md)
-  (default `100`). `default` method only.
+  (default `100`), i.e. the number of realizations per component is
+  about `n_simulations * comppct_r / 100`. `default` method only.
 
 ## Value
 
@@ -72,3 +69,9 @@ actually installed and attached in the calling session, not merely
 `devtools::load_all()`'d. The caller's own
 [`future::plan()`](https://future.futureverse.org/reference/plan.html)
 (if any) is restored afterward regardless of success/failure.
+
+## Seeding
+
+In the `default` method the `sim_comppct` draw happens before `seed` is
+applied (the seed is set by the `SoilProfileCollection` method), so
+`seed` controls the depth simulation only.

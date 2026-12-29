@@ -16,7 +16,8 @@ generate_html_report(report_content, output_file)
 
 - report_content:
 
-  Report content from `create_report_content()`.
+  Report content from
+  [`create_report_content()`](https://jjmaynard.github.io/soilSIM/reference/create_report_content.md).
 
 - output_file:
 

@@ -1,15 +1,13 @@
 # Look up a compositional group's member property ids, in configured order
 
-Reuses soilSIM's own `config$monte_carlo$composition_groups` convention
+Reads soilSIM's own `config$monte_carlo$composition_groups` convention
 (see `R/core-distributions.R`'s
-[`resolve_composition_groups()`](https://jjmaynard.github.io/soilSIM/reference/resolve_composition_groups.md))
-rather than the original source bundle's separate
-`PROPERTIES`/`config.R` global registry - order is trusted from the
-config, not hardcoded to literal "clay"/"sand"/"silt" names, exactly
-like the already-ported
+[`resolve_composition_groups()`](https://jjmaynard.github.io/soilSIM/reference/resolve_composition_groups.md)) -
+order is trusted from the config, not hardcoded to literal
+"clay"/"sand"/"silt" names, exactly like
 [`fuse_texture_group_from_triplets()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group_from_triplets.md)
-(`core-fusion.R`) already documents ("positional-role placeholders...
-not an identity requirement").
+documents ("positional-role placeholders... not an identity
+requirement").
 
 ## Usage
 

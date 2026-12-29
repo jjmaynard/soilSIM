@@ -1,6 +1,9 @@
-# Validate Correlation Structures
+# Diagnose Correlation Structures
 
-Validate Correlation Structures
+Runs four guarded checks: matrix quality, preservation of the
+correlation structure in the simulated data, within-depth-bin
+correlations, and Cholesky decomposability. Step results are stored
+under `matrix_quality`, `preservation`, `depth_specific` and `cholesky`.
 
 ## Usage
 
@@ -17,15 +20,20 @@ diagnose_correlation_structures(
 
 - correlation_matrices:
 
-  Correlation matrices from correlation_structure module
+  List of correlation matrices; a `global_correlation_matrix` entry
+  enables the preservation check, every matrix entry is checked for
+  quality and Cholesky decomposition.
 
 - simulation_data:
 
-  Final simulation data
+  Final simulation data (long data frame with `cokey`,
+  `simulation_number`, `hzdept_r`).
 
 - config:
 
-  Correlation validation configuration
+  Correlation configuration; `NULL` uses `default_config("correlation")`
+  (the full default configuration). Optional keys: `matrix_criteria`,
+  `preservation_criteria`, `depth_criteria`, `cholesky_criteria`.
 
 - verbose:
 
@@ -36,4 +44,7 @@ diagnose_correlation_structures(
 
 ## Value
 
-Correlation validation results
+List with `matrix_quality`, `preservation`, `depth_specific`,
+`cholesky`, `data_quality` (and the empty scaffold slots
+`preservation_assessment`, `depth_specific_validation`,
+`cholesky_validation`).

@@ -1,6 +1,10 @@
 # Safe Configuration Merging
 
-Safe configuration merging that handles missing base configurations
+Wraps
+[`merge_configurations()`](https://jjmaynard.github.io/soilSIM/reference/merge_configurations.md)
+(`config.R`) in a `tryCatch`; on error the override configuration is
+returned unchanged. Used by
+[`default_monte_carlo_config()`](https://jjmaynard.github.io/soilSIM/reference/default_monte_carlo_config.md).
 
 ## Usage
 

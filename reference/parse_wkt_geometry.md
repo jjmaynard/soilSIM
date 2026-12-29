@@ -24,9 +24,9 @@ Parsing results with geometry object and statistics
 
 ## Usage note
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package (confirmed by source grep) - standalone public API,
-not dead/broken code.
+Fully implemented but internal (`@keywords internal`, not exported) and
+not currently called from anywhere else in the package (confirmed by
+source grep) - a standalone helper, not dead/broken code.
 [`validate_wkt_geometry`](https://jjmaynard.github.io/soilSIM/reference/validate_wkt_geometry.md)
 (the package's live WKT validation entry point) parses independently
 rather than delegating here, since its area-statistics calculation

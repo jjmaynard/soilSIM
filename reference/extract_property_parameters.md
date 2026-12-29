@@ -5,7 +5,14 @@ Resolves the property's distribution family - from
 else `config$monte_carlo$distribution_type` (default `"triangular"`) -
 and fits family-appropriate parameters from its SSURGO `_l/_r/_h`
 triplet via `core-distributions.R`'s
-[`fit_percentile_triplet()`](https://jjmaynard.github.io/soilSIM/reference/fit_percentile_triplet.md).
+[`fit_percentile_triplet()`](https://jjmaynard.github.io/soilSIM/reference/fit_percentile_triplet.md)
+(`source = "complete"`; a zero-width triplet such as an exact
+`(0, 0, 0)` rock-fragment value becomes a degenerate triangular fit that
+always draws `r`). When only the representative value is finite, a
+triangular estimate of +/- 20% around the representative value (lower
+end floored at 0, `source = "estimated"`) is used; when `r` is not
+finite the property is invalid for that horizon. A `beta` family needs
+`bounds` in the property's `property_distributions` entry.
 
 ## Usage
 

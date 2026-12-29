@@ -1,7 +1,7 @@
 # Calculate Missing-Data Handling Improvement
 
-Real reduction in missing-value rate (averaged across shared numeric
-columns) between `original_data` and `processed_data`.
+Reduction in missing-value rate (averaged across shared numeric columns)
+between `original_data` and `processed_data`.
 
 ## Usage
 

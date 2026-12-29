@@ -1,6 +1,7 @@
-# Assess Cholesky Decomposition
+# Diagnose Cholesky Decomposition
 
-Assess Cholesky Decomposition
+Attempts a Cholesky decomposition of every matrix in
+`correlation_matrices` and measures the reconstruction error.
 
 ## Usage
 
@@ -16,11 +17,13 @@ diagnose_cholesky(
 
 - correlation_matrices:
 
-  Correlation matrices and decompositions
+  Named list; non-matrix entries are skipped.
 
 - criteria:
 
-  Cholesky validation criteria
+  Cholesky criteria; default `reconstruction_tolerance = 1e-10` (used),
+  `condition_number_threshold = 1e12` and `eigenvalue_threshold = 1e-8`
+  (unused).
 
 - verbose:
 
@@ -31,4 +34,5 @@ diagnose_cholesky(
 
 ## Value
 
-Cholesky decomposition assessment
+List with `decomposition_quality` (per matrix), and the never-populated
+`numerical_stability` and `reconstruction_accuracy`.

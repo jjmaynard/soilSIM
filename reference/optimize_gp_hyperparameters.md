@@ -48,4 +48,6 @@ optimize_gp_hyperparameters(X, Y, n_folds = 5, gp_control = c(20, 10, 2))
 A `"GP"`-classed
 [`GPfit::GP_fit()`](https://rdrr.io/pkg/GPfit/man/GP_fit.html) model,
 with a `cv_results` attribute describing the cross-validation that
-selected it.
+selected it. Cross-validation only runs when there are at least
+`2 * n_folds` points; otherwise a single default-correlation model is
+fitted and `cv_results$best_candidate` is `NA`.

@@ -4,11 +4,11 @@ Draws each fraction's own marginal Normal (clamped `> 0.01`), CLOSES
 each draw (renormalizes the 3 draws to sum to 100 - the standard
 compositional-data "closure" operation, which is what induces the
 correct negative cross-fraction correlation, not an assumption),
-ILR-transforms, and takes the empirical mean/covariance. A cheaper
-closed-form delta-method shortcut was tried upstream and REJECTED: it
-underestimates the true covariance by 5-10x once per-fraction CV exceeds
-~30% (common near boundary fractions) - do not substitute it for this
-Monte Carlo version.
+ILR-transforms, and takes the empirical mean/covariance. Monte Carlo is
+used instead of a closed-form delta-method approximation because the
+delta method underestimates the true covariance by 5-10x once
+per-fraction CV exceeds ~30% (common near boundary fractions). Consumes
+the global RNG (no seed argument).
 
 ## Usage
 

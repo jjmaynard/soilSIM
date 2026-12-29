@@ -1,6 +1,9 @@
-# Validate Distribution Fidelity
+# Diagnose Distribution Fidelity
 
-Validate Distribution Fidelity
+For each property in `simulation_metadata$distribution_parameters`,
+compares the simulated values with the fitted distribution (two-sample
+KS test, mean/variance and 10/50/90th percentile differences) and
+reports the IQR outlier share.
 
 ## Usage
 
@@ -17,15 +20,17 @@ diagnose_distribution_fidelity(
 
 - simulation_data:
 
-  Simulation results
+  Simulation results (long data frame).
 
 - simulation_metadata:
 
-  Metadata from Monte Carlo generation
+  Metadata with `distribution_parameters[[prop]]` = `list(family, fit)`.
 
 - criteria:
 
-  Distribution validation criteria
+  Distribution criteria; default `ks_test_alpha = 0.05`,
+  `moment_tolerance = 0.1`, `quantile_tolerance = 0.05` (optional
+  `outlier_threshold`, default 0.05).
 
 - verbose:
 
@@ -36,4 +41,6 @@ diagnose_distribution_fidelity(
 
 ## Value
 
-Distribution fidelity assessment
+List with `distribution_tests`, `moment_comparisons`,
+`quantile_comparisons`, `outlier_assessment` (all empty when no
+`distribution_parameters` are supplied).

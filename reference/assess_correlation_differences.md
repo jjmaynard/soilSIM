@@ -1,8 +1,7 @@
 # Assess Correlation Differences
 
-Unlike most of its neighbors in this section, this one performs real
-computation: element-wise absolute difference between two correlation
-matrices, summarized as max/mean/RMSE.
+Element-wise absolute difference between two correlation matrices,
+summarized as max, mean and RMSE.
 
 ## Usage
 
@@ -26,4 +25,5 @@ assess_correlation_differences(orig_cor, sim_cor, criteria)
 
 ## Value
 
-List with `max_difference`, `mean_difference`, `correlation_rmse`.
+List with `max_difference`, `mean_difference`, `correlation_rmse` and
+`assessment_quality` (fixed label).

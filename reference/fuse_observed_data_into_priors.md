@@ -134,11 +134,11 @@ already uses. Fusion runs once per horizon via
 observed triplet as the likelihood side), replacing
 `simulation_params[[i]][["ilr1"]]`/`[["ilr2"]]`.
 
-Note: this only narrows each property's MARGINAL prior spread. It does
-NOT change the cross-property correlation/dependency structure used by
-the Cholesky copula in
-[`simulate_correlated_properties()`](https://jjmaynard.github.io/soilSIM/reference/simulate_correlated_properties.md) -
-[`estimate_property_correlations()`](https://jjmaynard.github.io/soilSIM/reference/estimate_property_correlations.md)
-(Step 5, when `auto_correlation=TRUE`) estimates that from
-`simulation_data`'s raw representative values, which fusion does not
-touch.
+Note: fusion only replaces each property's per-horizon MARGINAL fit; it
+does not add any cross-property dependence. The Cholesky copula in
+[`simulate_correlated_properties()`](https://jjmaynard.github.io/soilSIM/reference/simulate_correlated_properties.md)
+uses a correlation matrix that is a user-supplied matrix, the identity,
+or (with `auto_correlation = TRUE`) an across-horizon estimate from
+[`estimate_property_correlations()`](https://jjmaynard.github.io/soilSIM/reference/estimate_property_correlations.md).
+That estimate is computed AFTER fusion, from each horizon's
+representative value read out of its (fused) fitted parameters.

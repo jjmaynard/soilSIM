@@ -12,20 +12,24 @@ detect_outliers(data, method = "iqr", threshold = NULL, return_indices = FALSE)
 
 - data:
 
-  Input data
+  Numeric vector.
 
 - method:
 
-  Detection method ("iqr", "zscore", "modified_zscore")
+  `"iqr"` (default; outside `Q1 - k*IQR`, `Q3 + k*IQR`), `"zscore"`
+  (`|z| > k`) or `"modified_zscore"`
+  (`|0.6745 * (x - median) / MAD| > k`).
 
 - threshold:
 
-  Threshold parameter
+  The multiplier/cut-off `k`; `NULL` selects 1.5 (iqr), 3 (zscore) or
+  3.5 (modified_zscore).
 
 - return_indices:
 
-  Whether to return indices instead of logical vector
+  If `TRUE`, return [`which()`](https://rdrr.io/r/base/which.html)
+  indices instead of a logical vector.
 
 ## Value
 
-Outlier indicators or indices
+Logical vector (same length as `data`) or integer indices.

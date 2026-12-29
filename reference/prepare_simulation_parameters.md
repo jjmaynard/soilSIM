@@ -56,4 +56,8 @@ prepare_simulation_parameters(
 
 ## Value
 
-simulation parameters
+A list with one element per row of `simulation_data`; each is a named
+list (by property) of `list(family=, fit=, source=)`. `source` is
+`"complete"` or `"estimated"` for ordinary properties and `"ilr_mc"` for
+composition pseudo-properties. A property (or a whole group) with no
+usable triplet is absent from that horizon's list.

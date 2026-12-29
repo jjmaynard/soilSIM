@@ -1,6 +1,13 @@
 # Validate Statistical Configuration
 
-Validate statistical analysis configuration
+Validates the statistical-analysis keys of a configuration (unwrapping
+`config$statistical_analysis` if present) against a fixed specification
+with `validate_parameters(strict_mode = FALSE)`. `minimum_observations`,
+`missing_data_threshold`, `min_quality_score`, `correlation_methods`,
+`missing_value_strategy` and `error_recovery_action` are required;
+`outlier_methods` and `distribution_methods` are optional. Out-of-range
+values only produce warnings; missing required keys, wrong types and
+invalid choices are errors. Returns a report list and never throws.
 
 ## Usage
 
@@ -12,11 +19,11 @@ validate_statistical_config(config)
 
 - config:
 
-  Configuration to validate
+  Configuration to validate.
 
 ## Value
 
-Validation results
+List with `valid`, `errors`, `warnings` and `corrected_parameters`.
 
 ## See also
 

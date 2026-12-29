@@ -1,6 +1,9 @@
 # Generate Statistical Quality Report
 
-Generate Statistical Quality Report
+Enhanced quality report: a composite `overall_quality_score` (mean of
+the available data-validation, results-validation and per-component
+quality scores), input-data and analysis quality blocks, a validation
+summary and textual recommendations.
 
 ## Usage
 
@@ -22,43 +25,48 @@ generate_statistical_quality_report(
 
 - original_data:
 
-  Original input data
+  Original input data.
 
 - processed_data:
 
-  Processed data
+  Processed data (used for the missing-data improvement).
 
 - correlation_analysis:
 
-  Correlation results
+  Correlation results.
 
 - distribution_analysis:
 
-  Distribution results
+  Distribution results.
 
 - outlier_analysis:
 
-  Outlier results
+  Outlier results.
 
 - property_statistics:
 
-  Property statistics
+  Property statistics.
 
 - validation_results:
 
-  Validation results
+  Validation results.
 
 - data_validation:
 
-  Data validation results
+  Data validation results (from
+  [`validate_data_quality()`](https://jjmaynard.github.io/soilSIM/reference/validate_data_quality.md)).
 
 - config:
 
-  Configuration
+  Configuration (unused).
 
 ## Value
 
-quality report
+`list(overall_quality_score, data_quality, analysis_quality, validation_summary, recommendations)`.
+`data_quality` is
+`list(input_quality, missing_data_handled, property_coverage)`;
+`analysis_quality` is
+`list(correlation_quality, distribution_quality, outlier_quality)`.
 
 ## See also
 

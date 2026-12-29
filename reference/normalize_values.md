@@ -32,6 +32,6 @@ Normalized values
 
 ## Usage note
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package (confirmed by source grep) - standalone public API
-for callers who need it, not dead/broken code.
+Internal (not exported; reach it with `soilSIM:::normalize_values()`).
+No other function in the package calls it. Unsupported `method` values
+raise an error; an all-`NA` input is returned unchanged.

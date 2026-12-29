@@ -22,4 +22,5 @@ extract_component_parameters(component_row, config)
 
 ## Value
 
-`list(min=, mode=, max=)`.
+`list(min=, mode=, max=)`. A row with no finite `comppct_r` yields
+`list(min = 0, mode = 10, max = 20)`.

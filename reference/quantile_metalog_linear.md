@@ -1,10 +1,12 @@
 # Evaluate a metalog quantile function
 
-Unlike the raster-native original (which evaluates one shared `q` across
-many cells' coefficient rasters), here `fit` is a single set of
-coefficients and `q` may be a vector - so this multiplies the basis
-matrix evaluated at `q` by the coefficient vector directly, rather than
-the raster version's "select row 1" pattern.
+`fit` is a single set of coefficients and `q` may be a vector: the basis
+matrix evaluated at `q` is multiplied by the coefficient vector and
+mapped back from z-space according to `fit$boundedness`. (The
+raster-native
+[`quantile_metalog_linear_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_metalog_linear_raster.md)
+in `core-distributions-raster.R` evaluates one shared `q` across many
+cells' coefficient rasters instead.)
 
 ## Usage
 
@@ -22,6 +24,10 @@ quantile_metalog_linear(fit, q)
 - q:
 
   Vector of probabilities in (0,1).
+
+## Value
+
+Numeric vector of quantiles, one per element of `q`.
 
 ## See also
 

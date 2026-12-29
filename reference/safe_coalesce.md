@@ -13,20 +13,24 @@ safe_coalesce(data, column_names, target_type = "numeric", default_value = NA)
 
 - data:
 
-  Input data
+  Input data frame.
 
 - column_names:
 
-  Vector of column names in priority order
+  Character vector of candidate column names in priority order (names
+  not in `data` are ignored).
 
 - target_type:
 
-  Target data type ("numeric", "character", "logical")
+  `"numeric"`, `"character"` or `"logical"`; each column is coerced to
+  it.
 
 - default_value:
 
-  Default value if all columns are NA
+  Value used where every candidate is `NA` (or, for non-numeric targets,
+  empty).
 
 ## Value
 
-Coalesced values
+Vector of length `nrow(data)`; all `default_value` (with a warning) if
+no candidate column exists.

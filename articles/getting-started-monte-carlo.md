@@ -38,15 +38,16 @@ amador_wkt <- "POLYGON((-120.5 38.5, -120.4 38.5, -120.4 38.6, -120.5 38.6, -120
 ```
 
 [`fetch_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_data.md)
-queries NRCS Soil Data Access live for this AOI, then filters to a
-maximum depth. That call is shown here for reference, but this vignette
-loads a cached copy of its real output so the vignette builds without a
-live network dependency:
+(an internal function, so it is called as
+`soilSIM:::fetch_ssurgo_data()`) queries NRCS Soil Data Access live for
+this AOI, then filters to a maximum depth. That call is shown here for
+reference, but this vignette loads a cached copy of its real output so
+the vignette builds without a live network dependency:
 
 ``` r
 
 # The real call this vignette's cached data came from:
-ssurgo_amador <- fetch_ssurgo_data(
+ssurgo_amador <- soilSIM:::fetch_ssurgo_data(
   aoi_wkt = amador_wkt,
   properties = c("sandtotal", "claytotal", "silttotal", "dbovendry", "ph1to1h2o",
                  "cec7", "om", "wthirdbar", "wfifteenbar"),
@@ -69,8 +70,9 @@ length(unique(raw_data$mukey))
 This AOI resolves to 66 real map units and 116 soil components.
 [`process_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/process_ssurgo_data.md)
 cleans and standardizes the raw download - flagging unsuitable horizons
-(bedrock, cemented pans, organic layers) that shouldn’t feed property
-simulation:
+(bedrock, cemented pans, and organic layers, which are flagged at this
+stage). The next step recomputes the flag so that organic horizons,
+unlike restrictive layers, are treated as real material and infilled:
 
 ``` r
 
@@ -135,14 +137,14 @@ mc_result <- simulate_monte_carlo(
 )
 
 dim(mc_result$simulation_data)  # [horizon, property, realization]
-#> [1] 491   4 200
+#> [1] 517   4 200
 mc_result$metadata$success_rate
 #> [1] 1
 mc_result$quality_assessment$overall_quality_score
 #> [1] 1
 ```
 
-491 suitable horizons x 4 properties x 200 realizations, at a 100%
+517 suitable horizons x 4 properties x 200 realizations, at a 100%
 success rate. Distribution of simulated clay content across all
 realizations, for the first horizon:
 
@@ -183,6 +185,34 @@ for (h in seq_len(n_horizons)) {
   realizations_by_property <- t(mc_result$simulation_data[h, , ])
   cor_by_horizon[, , h] <- cor(realizations_by_property, use = "pairwise.complete.obs")
 }
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
+#> Warning in cor(realizations_by_property, use = "pairwise.complete.obs"): the
+#> standard deviation is zero
 mean_cor <- apply(cor_by_horizon, c(1, 2), mean, na.rm = TRUE)
 dimnames(mean_cor) <- list(prop_names, prop_names)
 
@@ -294,9 +324,11 @@ ggplot(gp_depth_trend, aes(x = depth, y = mean)) +
 
 ![](getting-started-monte-carlo_files/figure-html/unnamed-chunk-14-1.png)
 
-From here,
+From here, the internal
 [`apply_depth_gp_to_simulation()`](https://jjmaynard.github.io/soilSIM/reference/apply_depth_gp_to_simulation.md)
-(see the “GP Modeling & Multivariate Adjustment” architecture article)
+(built on the exported
+[`apply_gp_depth_trends()`](https://jjmaynard.github.io/soilSIM/reference/apply_gp_depth_trends.md);
+see the “GP Modeling & Multivariate Adjustment” architecture article)
 combines these depth-trend models with a Monte Carlo simulation like
 `mc_result` above, nudging each realization toward its group’s fitted
 depth trend while preserving the cross-property correlation structure -
@@ -305,7 +337,8 @@ the natural next step beyond this vignette’s scope.
 ## Where this data came from
 
 The cached data this vignette loads (`inst/extdata/ssurgo_amador.rds`)
-was produced once by `data-raw/build_vignette_data.R`, which calls
+was produced once by `data-raw/build_vignette_data.R`, which calls the
+internal
 [`fetch_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_data.md)
 live against NRCS Soil Data Access for the AOI above. Re-run that script
 to refresh it.

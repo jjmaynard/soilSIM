@@ -44,11 +44,18 @@ quantile_from_fit(u = c(0.05, 0.5, 0.95), family = clay_fit$family, fit = clay_f
 #> [1] 11 22 33
 ```
 
-That single fit is the unit `generate_monte_carlo_realizations()` scales
-up into a full, cross-property-correlated Monte Carlo simulation across
-every horizon in a real SSURGO dataset - see
+That single fit is the unit
+[`simulate_monte_carlo()`](https://jjmaynard.github.io/soilSIM/reference/simulate_monte_carlo.md)
+scales up into a full, cross-property-correlated Monte Carlo simulation
+across every horizon in a real SSURGO dataset - see
 [`vignette("getting-started-monte-carlo")`](https://jjmaynard.github.io/soilSIM/articles/getting-started-monte-carlo.md)
-for the end-to-end pipeline against a real area of interest.
+for the end-to-end pipeline against a real area of interest. Several
+top-level orchestrators used by the vignettes (for example
+[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
+and
+[`fetch_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_data.md))
+are internal rather than exported; call them as
+`soilSIM:::run_fusion()`.
 
 ## Learn more
 
@@ -61,8 +68,11 @@ for the end-to-end pipeline against a real area of interest.
   (SSURGO x SOLUS100), per-pixel fused ensembles, and
   function-by-function tours of each subsystem.
 - **Function reference**: grouped by pipeline area (data acquisition,
-  distribution fitting, Monte Carlo, GP modeling, Bayesian fusion, and
-  the SSURGO/SOLUS100 adapters) rather than a flat alphabetical list.
+  statistics and diagnostics, distribution fitting, Monte Carlo, GP
+  modeling, profile and depth simulation, available water storage,
+  Bayesian and raster fusion, S3 result classes, and utilities) rather
+  than a flat alphabetical list; helpers that are not exported are
+  listed separately as internal.
 - **Architecture articles**: a deeper dive into each functional area’s
   internal design, call graphs, and known limitations, for anyone
   extending the package (e.g. adding a new data-source adapter).

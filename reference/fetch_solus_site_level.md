@@ -1,12 +1,11 @@
-# Fetch SOLUS100 Rasters for a Site-Level (Depth-Independent) Variable (S2)
+# Fetch SOLUS100 Rasters for a Site-Level (Depth-Independent) Variable
 
 Some
 [`soilDB::fetchSOLUS()`](http://ncss-tech.github.io/soilDB/reference/fetchSOLUS.md)
 variables are **site-level** - a single prediction per pixel with no
 depth dependence (e.g. `anylithicdpt`/`resdept`, depth to
 bedrock/restriction) - requested via the special `depth_slices = "all"`
-value rather than a numeric depth. Confirmed live during the S1 spike
-(2026-09-04): the returned layer is named
+value rather than a numeric depth. The returned layer is named
 `paste0(variable, "_all_cm_", suffix)`, exactly one layer per output
 type, so unlike
 [`fetch_solus_low_pred_high()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_low_pred_high.md)

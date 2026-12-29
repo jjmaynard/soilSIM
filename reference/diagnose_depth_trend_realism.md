@@ -1,6 +1,7 @@
-# Assess Depth Trend Realism
+# Diagnose Depth Trend Realism
 
-Assess Depth Trend Realism
+Predicts each GP model's depth trend and checks monotonicity and
+plausible value ranges.
 
 ## Usage
 
@@ -16,11 +17,13 @@ diagnose_depth_trend_realism(
 
 - gp_models:
 
-  GP models
+  GP models.
 
 - criteria:
 
-  Realism criteria
+  Realism criteria; default `test_depths = seq(0, 200, by = 5)`,
+  `realistic_ranges = get_realistic_property_ranges()`,
+  `monotonicity_tolerance` and `gradient_limits` (both unused).
 
 - verbose:
 
@@ -31,4 +34,6 @@ diagnose_depth_trend_realism(
 
 ## Value
 
-Depth trend realism assessment
+List with `trend_predictions` (per property/group assessment; the raw
+predictions are not kept), `realism_assessment` (never populated) and
+`constraint_violations`.

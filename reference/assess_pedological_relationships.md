@@ -1,9 +1,11 @@
 # Assess Pedological Relationships
 
-Checks a small set of cheap, well-established pedological relationship
-directions when the relevant properties are present: clay content
-positively associated with CEC, and organic matter negatively associated
-with depth.
+Checks the direction of two well-established relationships when the
+columns are present: clay content positively associated with CEC
+(`claytotal`, `cec7`) and organic matter negatively associated with
+depth (`om`, `hzdept_r`), plus the texture sum (`sandtotal`,
+`claytotal`, `silttotal`). Column names have no `_r` suffix (except
+`hzdept_r`), so SSURGO `_r`-named data yields `NA`.
 
 ## Usage
 
@@ -19,7 +21,7 @@ assess_pedological_relationships(simulation_data, criteria)
 
 - criteria:
 
-  Unused (no per-relationship configuration currently defined upstream).
+  Unused.
 
 ## Value
 

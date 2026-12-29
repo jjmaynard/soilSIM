@@ -1,6 +1,7 @@
-# Validate GP Model Performance
+# Diagnose GP Model Performance
 
-Validate GP Model Performance
+Training RMSE and derived R-squared for each property/group GP model,
+plus overall means.
 
 ## Usage
 
@@ -17,15 +18,16 @@ diagnose_gp_performance(
 
 - gp_models:
 
-  GP models
+  GP models.
 
 - training_data:
 
-  Training data
+  Training data (unused).
 
 - criteria:
 
-  Performance criteria
+  Performance criteria; default `max_training_rmse = 0.5`,
+  `min_r_squared = 0.6`, `max_condition_number = 1e12` (unused).
 
 - verbose:
 
@@ -36,4 +38,5 @@ diagnose_gp_performance(
 
 ## Value
 
-GP model performance assessment
+List with `individual_model_performance` (property -\> group) and
+`overall_performance`.

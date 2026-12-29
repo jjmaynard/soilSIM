@@ -3,7 +3,17 @@
 The single dispatcher
 [`extract_property_parameters()`](https://jjmaynard.github.io/soilSIM/reference/extract_property_parameters.md)
 (`core-montecarlo.R`) calls to turn a SSURGO `_l/_r/_h` triplet into a
-family-appropriate fit.
+family-appropriate fit. A zero-width interval (`l == h`, e.g. an exact
+`(0, 0, 0)` rock-fragment triplet) is returned as a degenerate
+triangular fit (`min = mode = max = r`) whatever family was requested.
+`"normal"`, `"beta"`, and `"triangular"` fits do not pass through
+`l`/`h` at `lh_probs` (see
+[`fit_normal_triplet()`](https://jjmaynard.github.io/soilSIM/reference/fit_normal_triplet.md),
+[`fit_beta_mle_newton()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mle_newton.md),
+[`quantile_triangular()`](https://jjmaynard.github.io/soilSIM/reference/quantile_triangular.md));
+`"linear_cdf"` and `"metalog"` do. Pair the result with
+[`quantile_from_fit()`](https://jjmaynard.github.io/soilSIM/reference/quantile_from_fit.md)
+to evaluate quantiles.
 
 ## Usage
 

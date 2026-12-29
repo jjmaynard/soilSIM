@@ -2,14 +2,14 @@
 
 Raw Pearson correlations among compositional (simplex-constrained) parts
 like sand/silt/clay percentages are spuriously negative due to the
-sum-to-100 constraint - `ilr_correlations` (isometric log-ratio space,
+sum-to-100 constraint. `ilr_correlations` (isometric log-ratio space,
 via the dependency-free
 [`ilr_forward()`](https://jjmaynard.github.io/soilSIM/reference/ilr_forward.md)
 in `core-distributions.R`) avoids that artifact and is the statistically
 defensible view for compositional data. Both are reported:
-`raw_correlations` for continuity with prior behavior,
-`ilr_correlations` as the added analytical value (only computed when all
-three fractions are present with at least 5 complete observations).
+`raw_correlations` (requires at least two texture columns) and
+`ilr_correlations` (only computed when all three fractions are present
+with more than 4 complete observations).
 
 ## Usage
 
@@ -38,7 +38,9 @@ analyze_texture_correlations(data, texture_properties, methods, config)
 
 ## Value
 
-`list(raw_correlations=, ilr_correlations=, n_observations=, note=)`.
+`list(raw_correlations=, ilr_correlations=, n_observations=, note=)`;
+`ilr_correlations` and `n_observations` are absent/`NULL` when the ILR
+view could not be computed.
 
 ## See also
 

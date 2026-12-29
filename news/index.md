@@ -2,6 +2,109 @@
 
 ## soilSIM (development version)
 
+### Rock-fragment volume now totals every `chfrags` record (BREAKING)
+
+- Records without a fragment size were ignored, as were all but the
+  first record of each size, so rocky horizons were undercounted or
+  reported as 0%. **This changes simulated output for rocky soils.**
+  Totals are capped at 95, and an unreported low or high total stays
+  `NA` instead of 0.
+- Rock-fragment records no longer duplicate horizon rows in the tabular
+  download, which no longer returns a `fragsize_r` column.
+
+### Organic and mineral horizons no longer borrow from each other (BREAKING)
+
+- Infilling runs every strategy that borrows from other horizons on
+  organic and mineral rows separately, using a class fixed from reported
+  data. A value with no same-class source and no estimator stays `NA`,
+  where it could previously take a value from the other material.
+- Organic horizons no longer receive Saxton-Rawls water retention or a
+  mineral organic-matter estimate. Organic matter is infilled before
+  bulk density.
+- Organic estimates keep reported `_l`/`_h` values, and range infilling
+  no longer clamps organic horizons to mineral limits.
+- Missing organic pH or bulk density in one row no longer changes how
+  mineral rows are filled.
+- Measured values on O horizons without `om_r` are no longer removed by
+  mineral range limits.
+- Organic horizons with no organic donor get organic-width default
+  `_l`/`_h` ranges for water retention, CEC, bulk density and organic
+  matter instead of the narrow mineral spreads.
+- The organic CEC estimate is now `om_r * 2` cmol(+)/kg (was
+  `om_r * 8`), held to 80-350.
+- Cache keys now carry a schema version, so fusion results cached by
+  earlier code are recomputed.
+
+### Restrictive-layer detection now matches Cr, Cd, Cx and cemented horizons (BREAKING)
+
+- [`is_unsuitable()`](https://jjmaynard.github.io/soilSIM/reference/is_unsuitable.md)
+  and
+  [`classify_horizon_material()`](https://jjmaynard.github.io/soilSIM/reference/classify_horizon_material.md)
+  flag `Cr`, `Cd`, `Cx` and trailing lower-case `m` names, which were
+  never matched before. Those layers are now left out of infilling,
+  depth trends and simulation.
+
+### Organic (O) horizon handling redesigned across the SSURGO simulation pipeline (BREAKING)
+
+- [`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)
+  no longer calls
+  [`remove_organic_layer()`](https://jjmaynard.github.io/soilSIM/reference/remove_organic_layer.md).
+  Every organic (O) horizon - thin surface litter or a thick
+  Histosol/muck/peat profile - now keeps its true `hzdept_r`/`hzdepb_r`
+  depth and is represented with organic-appropriate estimated properties
+  instead of being stripped and having the rest of the profile
+  re-anchored to depth 0. **This changes simulated output for any mukey
+  with an O horizon** - a `[0, N]` depth-window query over an O-horizon
+  profile now returns that O horizon’s own properties, not a deeper
+  mineral horizon’s (this was the root cause of a real Histosol, mukey
+  115257 “Pungo muck”, returning bulk density ~7x too high for a `[0,5]`
+  query).
+  [`remove_organic_layer()`](https://jjmaynard.github.io/soilSIM/reference/remove_organic_layer.md)
+  remains available (now exported) for callers who explicitly want the
+  old mineral-surface-datum behavior; it only strips organic layers
+  whose total thickness is under `ORGANIC_LAYER_STRIP_MAX_THICKNESS_CM`
+  (20 cm) and returns thicker organic profiles unchanged.
+  [`classify_horizon_material()`](https://jjmaynard.github.io/soilSIM/reference/classify_horizon_material.md)
+  is exported as well;
+  [`is_organic_material()`](https://jjmaynard.github.io/soilSIM/reference/is_organic_material.md)
+  is an internal shorthand for it.
+- [`is_unsuitable()`](https://jjmaynard.github.io/soilSIM/reference/is_unsuitable.md)
+  gained an `exclude_organic` parameter (default `FALSE`, fully backward
+  compatible - every existing caller and test is unaffected) so organic
+  horizons can be treated as real, infillable soil material by the
+  infill pipeline while bedrock/fragipan/duripan restrictive layers
+  remain excluded exactly as before.
+- New
+  [`classify_horizon_material()`](https://jjmaynard.github.io/soilSIM/reference/classify_horizon_material.md)/internal
+  [`is_organic_material()`](https://jjmaynard.github.io/soilSIM/reference/is_organic_material.md)
+  (`R/utils.R`) is now the single canonical organic-material signal
+  package-wide (structural hzname/desgnmaster OR compositional
+  `om_r >= 20%`), replacing three previously-disconnected ad hoc checks
+  (the `organic_horizon` column,
+  [`is_unsuitable()`](https://jjmaynard.github.io/soilSIM/reference/is_unsuitable.md)’s
+  own O-pattern check, and scattered `om_r >= 20` checks that only ever
+  applied to bulk density).
+- New organic-material pedotransfer estimates for water retention
+  ([`estimate_organic_water_retention()`](https://jjmaynard.github.io/soilSIM/reference/estimate_organic_water_retention.md),
+  a bulk-density-driven decomposition-index proxy), CEC, pH, and
+  rock-fragment volume (`R/adapter-ssurgo-infill.R`), extending the
+  existing Adams (1973) organic bulk-density model’s pattern. Real
+  SSURGO-reported values on organic horizons are never overwritten by
+  these - organic-material texture in particular is left as genuinely
+  missing rather than invented, since peat/muck has no meaningful
+  mineral sand/silt/clay fraction. Water-retention, CEC, and pH organic
+  estimates are documented approximations pending real KSSL
+  organic-horizon lab data for a calibrated fit.
+- Fixed
+  [`simulate_cokey_generalized()`](https://jjmaynard.github.io/soilSIM/reference/simulate_cokey_generalized.md)
+  silently discarding an entire horizon’s simulated properties (bulk
+  density, om, etc.) whenever just one unrelated property (e.g. pH) had
+  a leftover NA in its low/representative/high triplet -
+  `get_param_set()` now excludes that one property up front, and the
+  remaining per-row simulation falls back to independent per-property
+  draws (preserving every other property) if the joint correlated draw
+  itself ever fails.
+
 ### Bug fix: rock fragment volume was never fetched at all by the default SSURGO pipeline
 
 - [`execute_ssurgo_query_working()`](https://jjmaynard.github.io/soilSIM/reference/execute_ssurgo_query_working.md)‘s
@@ -14,7 +117,7 @@
   and the newly-exported
   [`fetch_ssurgo_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_percentiles.md)’s)
   output never had rock-fragment data to work with, regardless of the
-  zero-`chfrags`-rows fix above. `"rfv"` was also missing from
+  zero-`chfrags`-rows fix below. `"rfv"` was also missing from
   [`download_ssurgo_tabular()`](https://jjmaynard.github.io/soilSIM/reference/download_ssurgo_tabular.md)’s
   default `properties` list entirely. Both fixed:
   [`build_ssurgo_property_lookup()`](https://jjmaynard.github.io/soilSIM/reference/build_ssurgo_property_lookup.md)
@@ -66,10 +169,6 @@
   [`fetch_ssurgo_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_percentiles.md)’s
   real per-cokey Monte Carlo simulation directly instead of
   re-implementing a fixed-percentile approximation of their own.
-- [`solus_depth_window_weights()`](https://jjmaynard.github.io/soilSIM/reference/solus_depth_window_weights.md)
-  (`R/adapter-solus.R`) was exported in the prior entry above but missed
-  in `planning-docs/export-tiers.csv` - corrected to `public` to match
-  `NAMESPACE`; no code change.
 
 ### Newly exported SOLUS100 depth-harmonization functions
 
@@ -387,10 +486,12 @@ surface them now.
   releases; the change should be read as a bug fix, not a regression. No
   change was needed to the KSSL reference correlation matrix
   (correlation is invariant under a linear rescale of one variable).
-- New `fetch_solus_low_pred_high_multi()` /
-  `fetch_solus_percentiles_multi()`: fetch every needed SOLUS100
-  variable’s low/prediction/high rasters for one depth window in a
-  **single**
+- New
+  [`fetch_solus_low_pred_high_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_low_pred_high_multiproperty.md)
+  /
+  [`fetch_solus_percentiles_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_percentiles_multiproperty.md):
+  fetch every needed SOLUS100 variable’s low/prediction/high rasters for
+  one depth window in a **single**
   [`soilDB::fetchSOLUS()`](http://ncss-tech.github.io/soilDB/reference/fetchSOLUS.md)
   call (`variables`, `depth_slices`, and `output_type` are all requested
   as vectors at once), instead of one call per
@@ -411,7 +512,8 @@ surface them now.
   `caco3`, `ec`, `ecec`, `gypsum`, `sar` (SSURGO chorizon column names
   live-confirmed against a real gSSURGO query).
   [`download_ssurgo_tabular()`](https://jjmaynard.github.io/soilSIM/reference/download_ssurgo_tabular.md)’s
-  default `properties`, `create_ssurgo_property_lookup_working()`,
+  default `properties`,
+  [`build_ssurgo_property_lookup()`](https://jjmaynard.github.io/soilSIM/reference/build_ssurgo_property_lookup.md),
   [`simulate_cokey_generalized()`](https://jjmaynard.github.io/soilSIM/reference/simulate_cokey_generalized.md)’s
   `param_order`,
   [`property_to_sim_column()`](https://jjmaynard.github.io/soilSIM/reference/property_to_sim_column.md),
@@ -441,7 +543,8 @@ surface them now.
   sparser than the original 9 in spot-checks (e.g. `ecec` was populated
   in only ~25% of sampled horizons for one AOI) - expect more `NA` in
   their fused output.
-- New optional `restriction_depth` argument on `remarginalized_awc()`:
+- New optional `restriction_depth` argument on
+  [`remarginalize_awc()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_awc.md):
   bedrock/restriction-depth- aware AWC truncation. SOLUS100 predicts
   every property at every depth even for shallow soils, so without this,
   a pixel with bedrock at 40 cm was credited with water storage in depth

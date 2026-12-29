@@ -1,12 +1,14 @@
 # Determine candidate distributions to fit for a property
 
-Computes the existing type-appropriate heuristic candidate list, then,
-if `config$distribution_methods` is supplied, narrows to the
-intersection of the two - keeping the heuristic as a soft prior rather
-than silently discarding an explicit user request. If the intersection
-is empty (the user asked only for families the heuristic wouldn't have
-suggested), falls back to the user's list unfiltered, with a logged
-warning, rather than ignoring it entirely.
+Computes the type-appropriate candidate list (`c("beta", "normal")` for
+`sandtotal_r`/`silttotal_r`/ `claytotal_r`, `c("normal", "gamma")` for
+`ph1to1h2o_r`, `c("normal", "lognormal", "gamma", "weibull")`
+otherwise). If `distribution_methods` is supplied in `config` (nested
+under `statistical_analysis` or flat), the result is narrowed to the
+intersection of the two, keeping the heuristic as a soft prior. If the
+intersection is empty (the user asked only for families the heuristic
+would not have suggested), the user's list is returned unfiltered with a
+logged warning rather than ignored.
 
 ## Usage
 
@@ -23,12 +25,11 @@ distributions_for_properties(property_name, values, config = NULL)
 - values:
 
   Numeric vector of observed property values (currently unused by the
-  heuristic itself, but taken for interface symmetry with callers and
-  potential future data-driven refinement).
+  heuristic itself, but taken for interface symmetry with callers).
 
 - config:
 
-  Optional analysis configuration; reads `config$distribution_methods`.
+  Optional analysis configuration; reads `distribution_methods`.
 
 ## Value
 

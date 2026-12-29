@@ -1,6 +1,16 @@
 # Validate Monte Carlo Configuration
 
-Validate Monte Carlo configuration
+Runs
+[`validate_parameters()`](https://jjmaynard.github.io/soilSIM/reference/validate_parameters.md)
+(`strict_mode = FALSE`, so out-of-range numbers are warnings while wrong
+types/choices and missing required keys are errors) over
+`distribution_type`, `max_depth` (10-1000), `min_quality_score`,
+`min_success_rate`, `outlier_threshold` (1-5), `max_outlier_rate`,
+`error_recovery_action`, `normalization_method`, and
+`correlation_fallback`; the optional keys `vertical_correlation_method`
+and `vertical_correlation_gating` are checked only when present. A
+large-`n_realizations` warning is added only if the config has an
+explicit `parallel = FALSE` entry.
 
 ## Usage
 
@@ -16,7 +26,7 @@ validate_monte_carlo_config(
 
 - config:
 
-  Configuration to validate
+  Configuration to validate (nested under `monte_carlo` or flat)
 
 - n_realizations:
 
@@ -31,4 +41,5 @@ validate_monte_carlo_config(
 
 ## Value
 
-Validation results
+`list(valid, errors, warnings, corrected_parameters)` (from
+[`validate_parameters()`](https://jjmaynard.github.io/soilSIM/reference/validate_parameters.md))

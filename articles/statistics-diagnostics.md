@@ -27,11 +27,15 @@ controls:
     [`detect_comprehensive_outliers()`](https://jjmaynard.github.io/soilSIM/reference/detect_comprehensive_outliers.md)
 5.  Texture-specific correlation handling -
     [`analyze_texture_correlations()`](https://jjmaynard.github.io/soilSIM/reference/analyze_texture_correlations.md)
-6.  The QA/reporting layer -
+6.  The statistics QA/reporting layer -
     [`validate_statistical_results()`](https://jjmaynard.github.io/soilSIM/reference/validate_statistical_results.md),
     [`generate_statistical_quality_report()`](https://jjmaynard.github.io/soilSIM/reference/generate_statistical_quality_report.md),
     [`default_statistics_config()`](https://jjmaynard.github.io/soilSIM/reference/default_statistics_config.md),
     [`validate_statistical_config()`](https://jjmaynard.github.io/soilSIM/reference/validate_statistical_config.md)
+7.  Workflow diagnostics -
+    [`diagnose_workflow()`](https://jjmaynard.github.io/soilSIM/reference/diagnose_workflow.md)
+    (shown with non-evaluated code, since it needs the outputs of a
+    completed simulation workflow)
 
 See the “Statistics & Diagnostics” architecture article for the full
 function-level architecture reference behind this group.
@@ -116,10 +120,10 @@ soil_synth$ph1to1h2o_r[outlier_idx[2]]  <- 3.0  # implausibly acidic
 soil_synth$om_r[outlier_idx[3]]         <- 15   # implausibly high organic matter
 
 soil_synth[outlier_idx, c("cokey", "claytotal_r", "om_r", "ph1to1h2o_r")]
-#>            cokey claytotal_r      om_r ph1to1h2o_r
-#> 5  synthetic-005    95.00000  1.951439    5.302611
-#> 40 synthetic-040    40.11579  2.941149    3.000000
-#> 85 synthetic-085    24.94969 15.000000    6.289639
+#>            cokey claytotal_r       om_r ph1to1h2o_r
+#> 5  synthetic-005    95.00000  0.6913971    5.873870
+#> 40 synthetic-040    28.72878  1.3819619    3.000000
+#> 85 synthetic-085    24.18705 15.0000000    6.336982
 ```
 
 A flat configuration list is used throughout sections 2-4, matching what
@@ -146,13 +150,13 @@ flat_config <- list(
 )
 ```
 
-Note that this is *not* the same shape as
-[`default_statistics_config()`](https://jjmaynard.github.io/soilSIM/reference/default_statistics_config.md)’s
-return value (see section 6) - that function nests these same keys under
-a `$statistical_analysis` element for
-[`analyze_soil_statistics()`](https://jjmaynard.github.io/soilSIM/reference/analyze_soil_statistics.md)’s
-own internal use, while the standalone functions demonstrated below read
-them unnested.
+[`default_statistics_config()`](https://jjmaynard.github.io/soilSIM/reference/default_statistics_config.md)
+(see section 6) nests these same keys under a `$statistical_analysis`
+element. The enhanced functions demonstrated below resolve each key
+through an internal helper that looks under
+`config$statistical_analysis` first, then at the top level of `config`,
+then falls back to a built-in default - so a flat list like this one and
+the nested default shape both work.
 
 ## 1. Descriptive statistics
 
@@ -162,10 +166,16 @@ them unnested.
 is the orchestrator used by the getting-started vignette: validate data
 quality, identify numeric properties, handle missing values, then run
 correlation, distribution, and outlier analysis before assembling a
-quality report. Two of its arguments directly toggle whole pipeline
-stages - `distribution_fitting` and `outlier_detection` - so their
-effect is visible in the shape of the returned list, not just in log
-output:
+quality report. By default (`use_enhanced_chain = FALSE`) it runs a
+lightweight chain: global correlation matrices, descriptive per-property
+summaries in place of fitted distributions, and IQR-only outlier counts.
+With `use_enhanced_chain = TRUE` it runs the richer functions
+demonstrated in sections 2-4 and 6 instead (the two chains return
+differently shaped `distribution_analysis`, `outlier_analysis` and
+`quality_report` elements). Two of its arguments directly toggle whole
+pipeline stages - `distribution_fitting` and `outlier_detection` - so
+their effect is visible in the shape of the returned list, not just in
+log output:
 
 ``` r
 
@@ -194,10 +204,11 @@ is.null(stats_no_outliers$outlier_analysis)
 
 `analysis_config` is merged on top of
 [`default_statistics_config()`](https://jjmaynard.github.io/soilSIM/reference/default_statistics_config.md)
-via
-[`merge_configurations()`](https://jjmaynard.github.io/soilSIM/reference/merge_configurations.md);
-`correlation_methods` controls which correlation methods Step 4
-computes. Per-property descriptive statistics (from Step 7’s internal
+via the internal
+[`merge_configurations()`](https://jjmaynard.github.io/soilSIM/reference/merge_configurations.md)
+(`soilSIM:::merge_configurations()`); `correlation_methods` controls
+which correlation methods Step 4 computes. Per-property descriptive
+statistics (from Step 7’s internal
 [`compute_property_statistics()`](https://jjmaynard.github.io/soilSIM/reference/compute_property_statistics.md)
 call - see below) are always present:
 
@@ -208,16 +219,16 @@ stats_full$property_statistics$claytotal_r[c("n_observations", "mean", "sd", "sk
 #> [1] 90
 #> 
 #> $mean
-#> [1] 26.72292
+#> [1] 25.96871
 #> 
 #> $sd
-#> [1] 10.64954
+#> [1] 10.65837
 #> 
 #> $skewness
-#> [1] 2.747037
+#> [1] 2.943316
 #> 
 #> $kurtosis
-#> [1] 16.61952
+#> [1] 17.41004
 ```
 
 ### `compute_property_statistics()` - the descriptive-statistics building block
@@ -243,16 +254,16 @@ prop_stats <- compute_property_statistics(
 )
 prop_stats$claytotal_r[c("mean", "sd", "skewness", "shapiro_p")]
 #> $mean
-#> [1] 26.72292
+#> [1] 25.96871
 #> 
 #> $sd
-#> [1] 10.64954
+#> [1] 10.65837
 #> 
 #> $skewness
-#> [1] 2.747037
+#> [1] 2.943316
 #> 
 #> $shapiro_p
-#> [1] 8.392679e-10
+#> [1] 3.679777e-10
 
 prop_stats_no_outlier <- compute_property_statistics(
   soil_synth[-outlier_idx[1], ],
@@ -261,16 +272,16 @@ prop_stats_no_outlier <- compute_property_statistics(
 )
 prop_stats_no_outlier$claytotal_r[c("mean", "sd", "skewness", "shapiro_p")]
 #> $mean
-#> [1] 25.95576
+#> [1] 25.19308
 #> 
 #> $sd
-#> [1] 7.818675
+#> [1] 7.754485
 #> 
 #> $skewness
-#> [1] -0.1707517
+#> [1] 0.09970575
 #> 
 #> $shapiro_p
-#> [1] 0.8877306
+#> [1] 0.7443282
 ```
 
 A single extreme value moves the mean, inflates the standard deviation,
@@ -305,18 +316,20 @@ names(corr_result)
 #> [1] "matrices"   "summary"    "validation" "stratified"
 corr_result$matrices$pearson$matrix
 #>             claytotal_r       om_r ph1to1h2o_r
-#> claytotal_r   1.0000000  0.2416377  -0.5007475
-#> om_r          0.2416377  1.0000000  -0.1679191
-#> ph1to1h2o_r  -0.5007475 -0.1679191   1.0000000
+#> claytotal_r   1.0000000  0.1681769  -0.4133874
+#> om_r          0.1681769  1.0000000  -0.1190677
+#> ph1to1h2o_r  -0.4133874 -0.1190677   1.0000000
 corr_result$matrices$pearson$condition_number
-#> [1] 3.314674
+#> [1] 2.565753
 ```
 
-The recovered Pearson correlations (~0.5-0.6 for clay-om, ~-0.4 for
-clay-pH, ~-0.3 for om-pH) track the `Sigma` matrix the synthetic data
-was built from in the previous section - correlation analysis is being
-validated against a *known* ground truth here, not just checked for
-“doesn’t error.”
+The recovered Pearson correlations should approximately track the
+`Sigma` matrix the synthetic data was built from in the previous section
+(positive for clay-om, negative for clay-pH and om-pH); compare the
+printed matrix against `Sigma`. Sampling noise (n = 90) and the three
+injected outliers move the values somewhat, but the signs and rough
+magnitudes give a *known* ground truth to check against, not just a
+“doesn’t error” test.
 
 ``` r
 
@@ -335,8 +348,9 @@ ggplot(cor_df, aes(x = property_1, y = property_2, fill = correlation)) +
 
 `config$include_texture_analysis` and `config$stratify_by_horizon` (both
 `TRUE` in `flat_config`) turned on two extra blocks - `texture_analysis`
-(section 5) and `stratified` (below), computed only when a `genhz`
-column exists:
+(section 5; computed when at least two of the sand/silt/clay columns are
+among the properties) and `stratified` (below; computed only when a
+`genhz` column exists):
 
 ``` r
 
@@ -373,9 +387,9 @@ names(stratified)
 #> [1] "A"  "Bt" "C"
 stratified$A$pearson$matrix
 #>             claytotal_r       om_r ph1to1h2o_r
-#> claytotal_r   1.0000000  0.2844146  -0.4688768
-#> om_r          0.2844146  1.0000000  -0.2784810
-#> ph1to1h2o_r  -0.4688768 -0.2784810   1.0000000
+#> claytotal_r   1.0000000  0.1118667  -0.3872251
+#> om_r          0.1118667  1.0000000  -0.2545495
+#> ph1to1h2o_r  -0.3872251 -0.2545495   1.0000000
 stratified$A$pearson$n_observations
 #> [1] 30
 ```
@@ -468,7 +482,7 @@ names(om_fits)
 #> [1] "gamma"     "weibull"   "lognormal" "normal"
 sapply(om_fits, function(f) f$aic)
 #>     gamma   weibull lognormal    normal 
-#>  324.5587  328.3939  343.0529  362.0600
+#>  315.0651  321.3441  331.1991  360.6496
 ```
 
 The best-fitting family (lowest AIC, listed first) here should recover
@@ -480,8 +494,8 @@ finite sample size.
 ### `analyze_property_distributions()` - the full per-property pipeline
 
 `analyze_property_distributions(data, properties, config)` combines
-fitting with goodness-of-fit testing
-([`perform_distribution_tests()`](https://jjmaynard.github.io/soilSIM/reference/perform_distribution_tests.md),
+fitting with goodness-of-fit testing (the internal
+[`perform_distribution_tests()`](https://jjmaynard.github.io/soilSIM/reference/perform_distribution_tests.md),
 via
 [`fitdistrplus::gofstat()`](https://lbbe-software.github.io/fitdistrplus/reference/gofstat.html))
 for every property with at least `config$minimum_observations` finite
@@ -532,14 +546,14 @@ outlier_result <- detect_comprehensive_outliers(
 names(outlier_result$property_outliers$claytotal_r)
 #> [1] "iqr"             "zscore"          "modified_zscore"
 outlier_result$property_outliers$claytotal_r$iqr$n_outliers
-#> [1] 2
+#> [1] 4
 ```
 
 Do the univariate methods actually catch the three injected outliers at
-their known row positions (5, 40, 85)? The IQR method’s `outliers`
-vector is indexed against the finite values of that property in row
-order, so for `claytotal_r` (no missing values) row 5’s flag can be read
-directly:
+their known row positions (5, 40, 85)? Each method’s `outliers` vector
+is a logical vector aligned with the rows of the input data (`NA` where
+the value itself is missing), so the flag for a known row can be read
+directly by its row index:
 
 ``` r
 
@@ -551,8 +565,9 @@ outlier_result$property_outliers$om_r$iqr$outliers[outlier_idx[3]]
 #> [1] TRUE
 ```
 
-Each injected outlier is caught by the IQR check on its own property.
-The multivariate check looks across all three properties jointly via
+Each injected value is far outside the bulk of its own property, so the
+IQR check should flag it (see the printed `TRUE` values above). The
+multivariate check looks across all three properties jointly via
 Mahalanobis distance:
 
 ``` r
@@ -574,7 +589,7 @@ outlier_loose <- detect_comprehensive_outliers(soil_synth, properties, loose_con
 sum(outlier_loose$property_outliers$claytotal_r$iqr$outliers)
 #> [1] 1
 sum(outlier_result$property_outliers$claytotal_r$iqr$outliers)
-#> [1] 2
+#> [1] 4
 ```
 
 `config$mahalanobis_alpha` controls the multivariate flagging rate
@@ -616,21 +631,21 @@ texture_result <- analyze_texture_correlations(
 )
 texture_result$raw_correlations$pearson
 #>             sandtotal_r silttotal_r claytotal_r
-#> sandtotal_r   1.0000000  -0.5224611  -0.3046480
-#> silttotal_r  -0.5224611   1.0000000  -0.4325944
-#> claytotal_r  -0.3046480  -0.4325944   1.0000000
+#> sandtotal_r   1.0000000  -0.5732323  -0.3826390
+#> silttotal_r  -0.5732323   1.0000000  -0.2324548
+#> claytotal_r  -0.3826390  -0.2324548   1.0000000
 texture_result$ilr_correlations$pearson
 #>           z1        z2
-#> z1 1.0000000 0.1561642
-#> z2 0.1561642 1.0000000
+#> z1  1.000000 -0.129074
+#> z2 -0.129074  1.000000
 texture_result$note
 #> [1] "Raw Pearson/Spearman correlations among compositional (simplex-constrained) parts like sand/silt/clay percentages are spuriously negative due to the sum-to-100 constraint; ilr_correlations (isometric log-ratio space) avoids that artifact and is the more defensible compositional-data view."
 ```
 
-Sand and clay in particular tend to look more strongly (and more
-spuriously) anti-correlated in raw space than in ILR space - the raw
-view is dominated by the closure constraint, while the ILR view reflects
-the underlying relationship between the properties.
+Sand and clay in particular can look more strongly (and more spuriously)
+anti-correlated in raw space than in ILR space - the raw view is
+dominated by the closure constraint, while the ILR view reflects the
+underlying relationship between the properties.
 [`analyze_texture_correlations()`](https://jjmaynard.github.io/soilSIM/reference/analyze_texture_correlations.md)
 only computes `ilr_correlations` when all three fractions are present
 with more than 4 complete rows; otherwise it stays `NULL` and only
@@ -764,7 +779,7 @@ quality_report <- generate_statistical_quality_report(
   config = flat_config
 )
 quality_report$overall_quality_score
-#> [1] 0.9948148
+#> [1] 0.9925926
 quality_report$analysis_quality
 #> $correlation_quality
 #> $correlation_quality$quality_score
@@ -787,21 +802,83 @@ quality_report$analysis_quality
 #> 
 #> $outlier_quality
 #> $outlier_quality$quality_score
-#> [1] 0.9740741
+#> [1] 0.962963
 #> 
 #> $outlier_quality$total_outliers
-#> [1] 7
+#> [1] 10
 #> 
 #> $outlier_quality$outlier_rate
-#> [1] 0.02592593
+#> [1] 0.03703704
 quality_report$recommendations
 #> character(0)
 ```
 
-This is the same composite report structure
-[`analyze_soil_statistics()`](https://jjmaynard.github.io/soilSIM/reference/analyze_soil_statistics.md)
-returns as `$quality_report` in section 1 -
+This is the report that
+`analyze_soil_statistics(use_enhanced_chain = TRUE)` returns as
+`$quality_report` -
 [`generate_statistical_quality_report()`](https://jjmaynard.github.io/soilSIM/reference/generate_statistical_quality_report.md)
 is simply that step made callable on its own, over whatever
 correlation/distribution/outlier results you have already computed by
-hand.
+hand. (The default lightweight chain builds a thinner report whose
+`overall_quality_score` is just the input data-quality score and whose
+`recommendations` are empty.)
+
+## 7. Workflow diagnostics: `diagnose_workflow()`
+
+The statistics functions above characterize a *data set*.
+[`diagnose_workflow()`](https://jjmaynard.github.io/soilSIM/reference/diagnose_workflow.md)
+instead audits a completed *simulation workflow*: it checks Monte Carlo
+convergence and coverage, whether simulated correlations preserve the
+original correlation structure, GP depth-model performance and
+depth-trend realism, and the soil-science plausibility of the final
+simulated values, then combines these into one quality score, grade, and
+`"PASSED"`/`"FAILED"` status. Every step is wrapped so that a missing or
+malformed component is recorded as `validation_skipped` or
+`validation_failed` rather than stopping the call. The chunk below is
+not evaluated because it needs the outputs of a full workflow.
+
+The diagnostics expect a **long-format** simulation data frame (one row
+per horizon per realization, with `cokey`, `simulation_number`,
+`hzdept_r`, `hzdepb_r` and numeric property columns), not the
+`[horizon, property, realization]` array that
+[`simulate_monte_carlo()`](https://jjmaynard.github.io/soilSIM/reference/simulate_monte_carlo.md)
+returns. The correlation-preservation checks read
+`correlation_matrices$global_correlation_matrix`, the
+distribution-fidelity checks read `metadata$distribution_parameters`,
+and the soil-science checks run only when `integrated_data` is supplied.
+Inputs that do not match degrade the affected steps rather than raising
+errors.
+
+``` r
+
+diag_result <- diagnose_workflow(
+  workflow_results = list(
+    simulation_data      = simulation_df,        # long data frame, see above
+    integrated_data      = final_simulation_df,  # enables the soil-science checks
+    gp_models            = gp_models,            # from fit_depth_gp_models()
+    correlation_matrices = list(global_correlation_matrix = cor_matrix),
+    training_data        = training_df
+  ),
+  original_data = processed_data,
+  generate_plots = FALSE
+)
+
+class(diag_result)                              # "soilSIM_diagnostics" ...
+diag_result$overall_assessment$quality_score
+diag_result$overall_assessment$quality_grade
+diag_result$overall_assessment$workflow_status  # "PASSED" or "FAILED"
+summary(diag_result)                            # component scores, issues, recommendations
+
+# Rendering a report uses an internal function:
+soilSIM:::generate_validation_report(diag_result, output_format = "markdown",
+                                     output_file = "validation_report.md")
+```
+
+Two behaviors to be aware of when reading the scores: the default
+component weights are stored as a list, so the overall score is an
+unweighted mean of the component scores that could be computed; and
+component scores that the diagnostics cannot derive (for example when
+property names in the data do not match the built-in range tables, which
+use names such as `clay_total` and `ph`) are `NA` and are dropped from
+that mean. Inspect the individual `*_validation` elements of the result
+for the detailed sub-check output.

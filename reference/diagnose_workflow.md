@@ -1,6 +1,13 @@
-# Validate Complete Workflow
+# Diagnose a Complete Simulation Workflow
 
-Assesses the entire soil simulation workflow end to end.
+End-to-end quality assurance for a simulation workflow. Extracts the
+recognised components from `workflow_results`, runs four diagnostics
+(Monte Carlo output, correlation structure, GP depth models,
+soil-science plausibility), then computes workflow performance metrics,
+an overall quality score/grade/status, optional diagnostic plots and
+recommendations. Every step is wrapped in `tryCatch`: a missing
+component is recorded as `validation_skipped`, a failing step as
+`validation_failed`, and the call itself does not stop.
 
 ## Usage
 
@@ -19,23 +26,31 @@ diagnose_workflow(
 
 - workflow_results:
 
-  Complete workflow results including all intermediate steps
+  List of workflow outputs (see Details for the recognised elements).
 
 - original_data:
 
-  Original SSURGO/NRCS data for comparison
+  Original SSURGO/NRCS data for comparison (coverage and depth-trend
+  checks).
 
 - validation_config:
 
-  Configuration for validation parameters (uses package defaults)
+  Configuration list; `NULL` uses `default_config("validation")`, a flat
+  list without per-diagnostic sub-configs, so each diagnostic falls back
+  to its built-in criteria. Top-level keys read: `quality_weights`,
+  `minimum_acceptable_score` (default 0.7), and the optional sub-configs
+  `monte_carlo`, `correlation`, `gp_models`, `soil_science`.
 
 - generate_plots:
 
-  Whether to generate diagnostic plots (default = TRUE)
+  Whether to generate diagnostic plots (default `TRUE`; needs
+  `ggplot2`/`corrplot`, which are in Suggests, and degrades to empty
+  lists without them).
 
 - output_dir:
 
-  Directory for saving validation outputs
+  Directory in which to save plot files (created if needed); `NULL`
+  returns plot objects without writing.
 
 - verbose:
 
@@ -46,7 +61,29 @@ diagnose_workflow(
 
 ## Value
 
-Comprehensive validation results, as a `soilSIM_diagnostics` object
+A `soilSIM_diagnostics` object (classed list) with elements
+`workflow_summary` (empty), `monte_carlo_validation`,
+`correlation_validation`, `gp_model_validation` (empty scaffold slot),
+`gp_models_validation`, `soil_science_validation`,
+`performance_metrics`, `overall_assessment` (`quality_score`,
+`quality_grade`, `component_scores`, `critical_issues`,
+`workflow_status`, `confidence_level`, `assessment_metadata`),
+`diagnostic_plots`, `recommendations` and `validation_metadata`.
+
+## Details
+
+The diagnostics expect a long-format simulation data frame (`cokey`,
+`simulation_number`, `hzdept_r`, `hzdepb_r` and numeric property
+columns), `metadata$distribution_parameters[[prop]]` (`family`, `fit`)
+for the distribution-fidelity checks, and
+`correlation_matrices$global_correlation_matrix` for the preservation
+checks. Recognised `workflow_results` elements: `simulation_data` (with
+optional `metadata`, `correlation_structure`), `integrated_data` (with
+`original_simulation_data`, `original_metadata`; required for the
+soil-science step), `gp_models`, `correlation_matrices`,
+`training_data`. Because the weights in the default configuration are a
+list, the component scores are combined with an unweighted mean, and
+component scores that cannot be computed are `NA` and dropped.
 
 ## See also
 

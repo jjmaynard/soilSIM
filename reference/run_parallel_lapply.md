@@ -46,17 +46,16 @@ run_parallel_lapply(
 
   Passed through to
   [`future.apply::future_lapply()`](https://future.apply.futureverse.org/reference/future_lapply.html)'s
-  `future.seed` argument. Use `TRUE` whenever `FUN` (or anything it
-  calls) uses R's RNG, to get `future`'s parallel-safe RNG streams -
-  this is more callers than it first appears: besides the obvious cases
-  (Monte Carlo draws, profile perturbation),
-  [`GPfit::GP_fit()`](https://rdrr.io/pkg/GPfit/man/GP_fit.html)'s
-  internal hyperparameter search is a genetic algorithm and genuinely
-  uses RNG too (confirmed empirically via `future_lapply()`'s
-  "UNRELIABLE VALUE" warning when this was left `FALSE` for a GP-fitting
-  caller in this package), even though its fitted result is highly
-  stable across runs. Default `FALSE` matches `future_lapply()`'s own
-  default; only leave it `FALSE` for `FUN` you've confirmed doesn't
+  `future.seed` argument. Use `TRUE` (or an integer seed) whenever
+  `FUN`, or anything it calls, uses R's RNG, to get `future`'s
+  parallel-safe RNG streams. That includes Monte Carlo draws and profile
+  perturbation, and also
+  [`GPfit::GP_fit()`](https://rdrr.io/pkg/GPfit/man/GP_fit.html), whose
+  hyperparameter search is a genetic algorithm that uses the RNG
+  (leaving this `FALSE` for a GP-fitting caller triggers
+  `future_lapply()`'s "UNRELIABLE VALUE" warning), even though its
+  fitted result is stable across runs. Default `FALSE` matches
+  `future_lapply()`; leave it `FALSE` only for a `FUN` that does not
   touch the RNG anywhere in its call chain.
 
 - op_name:

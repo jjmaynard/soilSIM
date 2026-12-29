@@ -56,9 +56,8 @@ run_fusion_group(
 - property_configs:
 
   A named list, keyed by each member id `composition_groups` lists, of
-  per-member config lists (each needs at least `id`/`solus_variable`) -
-  the per-call replacement for the original bundle's global `PROPERTIES`
-  registry.
+  per-member config lists (each needs at least `id`/`solus_variable`;
+  `prior_fusion_method` is read here too).
 
 - top_depth, bottom_depth:
 
@@ -104,9 +103,12 @@ own dispatch slices this down to the single requested member
 return contract consistent regardless of `dist`. `percentiles` is THIS
 member's own fraction's percentiles (a named list of `SpatRaster`s) -
 see
-[`fuse_texture_group()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group.md)'s
-`@section Sum-to-100 caveat`: unlike `value`, these do NOT generally sum
-to 100 across the group's three members.
+[`texture_group_percentiles_raster()`](https://jjmaynard.github.io/soilSIM/reference/texture_group_percentiles_raster.md)'s
+"Sum-to-100 caveat" section: unlike `value`, these do NOT generally sum
+to 100 across the group's three members. The group result is a plain
+list (not a `soilSIM_fusion` object);
+[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
+wraps its single-member slice.
 
 ## Higher-fidelity fusion (opt-in)
 

@@ -1,6 +1,6 @@
 # Predict GP Depth Trends
 
-Predict GP Depth Trends
+Predicts a fitted GP depth-trend model at new depths.
 
 ## Usage
 
@@ -16,7 +16,9 @@ predict_gp_depth_trends(
 
 - gp_model_info:
 
-  GP model information from fit_individual_gp_model()
+  Leaf model from
+  [`fit_individual_gp_model()`](https://jjmaynard.github.io/soilSIM/reference/fit_individual_gp_model.md)
+  (`result$model`), i.e. a list with `gp_model` and `depth_scaling`
 
 - new_depths:
 
@@ -31,7 +33,10 @@ predict_gp_depth_trends(
 
 ## Value
 
-Vector of predictions
+Numeric vector of fitted means (`Y_hat`, no uncertainty) of length
+`length(new_depths)`; all `NA` when `gp_model_info` is invalid or
+prediction fails. Depths are rescaled with the model's stored
+`depth_scaling` and clamped to the training range.
 
 ## See also
 
@@ -44,8 +49,8 @@ Other gp-modeling:
 [`extract_depth_length_scale()`](https://jjmaynard.github.io/soilSIM/reference/extract_depth_length_scale.md),
 [`fit_depth_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/fit_depth_gp_models.md),
 [`fit_individual_gp_model()`](https://jjmaynard.github.io/soilSIM/reference/fit_individual_gp_model.md),
-[`fit_local_gp_model_single()`](https://jjmaynard.github.io/soilSIM/reference/fit_local_gp_model_single.md),
 [`predict.soilSIM_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/predict.soilSIM_gp_models.md),
 [`prepare_nrcs_training_data()`](https://jjmaynard.github.io/soilSIM/reference/prepare_nrcs_training_data.md),
 [`select_optimal_grouping()`](https://jjmaynard.github.io/soilSIM/reference/select_optimal_grouping.md),
-[`validate_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.md)
+[`validate_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.md),
+[`validate_joint_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/validate_joint_correlation_structure.md)

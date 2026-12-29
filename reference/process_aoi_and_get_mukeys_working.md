@@ -1,6 +1,10 @@
-# Process AOI and Get Map Unit Keys (Working Version)
+# Process AOI and Get Map Unit Keys
 
-Handles spatial processing exactly as in working code
+Converts the WKT AOI (EPSG:4326) to a terra vector, projects it to
+EPSG:5070 and collapses it to its bounding-box polygon, then obtains the
+gridded gSSURGO mukey coverage (via
+[`soilDB::mukey.wcs()`](http://ncss-tech.github.io/soilDB/reference/mukey.wcs.md)
+unless `mukey_raster` is supplied) and its unique non-NA mukeys.
 
 ## Usage
 
@@ -37,4 +41,6 @@ process_aoi_and_get_mukeys_working(
 
 ## Value
 
-List with processed AOI, map units, and mukey list
+List with `aoi` (bounding-box polygon, EPSG:5070), `mu`
+([`terra::SpatRaster`](https://rspatial.github.io/terra/reference/SpatRaster-class.html)
+of mukeys) and `mukey_list` (unique non-NA mukeys).

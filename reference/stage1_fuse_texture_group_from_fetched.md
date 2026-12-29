@@ -53,10 +53,8 @@ stage1_fuse_texture_group_from_fetched(
   [`align_prior_likelihood()`](https://jjmaynard.github.io/soilSIM/reference/align_prior_likelihood.md)'s
   `reference_grid` from aligning the first member) - the mukey raster is
   aligned onto this same grid, regardless of which side (prior or
-  likelihood) it came from. Defaults to `fetched[[1]]$lik[[1]]` for
-  backward compatibility with callers that haven't been updated to pass
-  it explicitly (matches the original `resampling = "down"`-only
-  behavior).
+  likelihood) it came from. Defaults to `fetched[[1]]$lik[[1]]`, i.e.
+  the SOLUS grid of the default `resampling = "down"` alignment.
 
 ## Value
 

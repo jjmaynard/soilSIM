@@ -7,7 +7,10 @@ per horizon (vectorized over realizations) and reassembles a
 `properties` vector - non-group properties are copied through unchanged,
 group members are filled from the inverse-ILR output (guaranteed
 sum-to-`total` and in-bounds for every realization by construction), and
-the pseudo-properties are dropped.
+the pseudo-properties are dropped. `total` is fixed at 100. A horizon
+whose ILR draws are `NA` (its texture triplet was not fully finite, so
+no ILR parameters were fitted) yields `NA` for every member in every
+realization.
 
 ## Usage
 

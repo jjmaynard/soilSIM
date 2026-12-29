@@ -1,6 +1,13 @@
-# Validate Monte Carlo Quality
+# Diagnose Monte Carlo Simulation Quality
 
-Validate Monte Carlo Quality
+Runs four guarded assessments on Monte Carlo output: batch-mean
+convergence, coverage of the original data, distribution fidelity
+against the fitted distributions, and
+[`generate_simulation_diagnostics()`](https://jjmaynard.github.io/soilSIM/reference/generate_simulation_diagnostics.md).
+Step results are stored as `convergence_assessment`,
+`coverage_assessment`, `distribution_assessment` and
+`diagnostics_assessment`; a failing step becomes
+`list(validation_failed = TRUE, error = <msg>)`.
 
 ## Usage
 
@@ -17,15 +24,21 @@ diagnose_simulation(
 
 - monte_carlo_results:
 
-  Results from monte_carlo module
+  List with `simulation_data` (long data frame with `cokey`,
+  `simulation_number`), `metadata` (`properties`,
+  `distribution_parameters`) and `correlation_structure`.
 
 - original_data:
 
-  Original SSURGO data for comparison
+  Original SSURGO data for comparison.
 
 - config:
 
-  Monte Carlo validation configuration
+  Monte Carlo validation configuration; `NULL` uses
+  `default_config("monte_carlo")` (the full default configuration; its
+  keys do not define the criteria below, so built-in defaults apply).
+  Optional keys: `data_quality_thresholds`, `convergence_criteria`,
+  `coverage_criteria`, `distribution_criteria`.
 
 - verbose:
 
@@ -36,4 +49,7 @@ diagnose_simulation(
 
 ## Value
 
-Monte Carlo validation results
+List with `convergence_assessment`, `coverage_assessment`,
+`distribution_assessment`, `diagnostics_assessment`, `data_quality` (and
+the empty scaffold slots `distribution_fidelity` and
+`simulation_diagnostics`).

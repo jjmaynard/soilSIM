@@ -5,11 +5,13 @@ The raw-draws analogue of
 groups `draws` by `mukey` the same way, but keeps each mukey's full
 vector of simulated values instead of collapsing it to a handful of
 quantiles. This is what lets raster-fusion routes (`R/core-fusion.R`'s
-[`fuse_general_kde()`](https://jjmaynard.github.io/soilSIM/reference/fuse_general_kde.md)/[`fuse_texture_group_batch_core()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group_batch.md),
-once they opt into `prior_fusion_method = "raw_draws"`) fuse directly
-against the real empirical distribution computed once per unique mukey,
-rather than resampling a lower-fidelity reconstruction from just a few
-percentile values.
+[`fuse_general_kde()`](https://jjmaynard.github.io/soilSIM/reference/fuse_general_kde.md)/[`fuse_closed_form()`](https://jjmaynard.github.io/soilSIM/reference/fuse_closed_form.md),
+used when `prior_fusion_method = "raw_draws"` is explicit or defaulted
+by
+[`resolve_want_raw_draws()`](https://jjmaynard.github.io/soilSIM/reference/resolve_want_raw_draws.md))
+fuse directly against the real empirical distribution computed once per
+unique mukey, rather than resampling a lower-fidelity reconstruction
+from just a few percentile values.
 
 ## Usage
 

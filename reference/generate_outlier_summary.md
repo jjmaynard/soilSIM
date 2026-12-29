@@ -3,7 +3,8 @@
 Aggregates
 [`detect_comprehensive_outliers()`](https://jjmaynard.github.io/soilSIM/reference/detect_comprehensive_outliers.md)'s
 `property_outliers` (per property, per method) and
-`multivariate_outliers` into overall counts.
+`multivariate_outliers` into overall counts. `total_outliers` adds the
+maximum over methods for each property to the multivariate count.
 
 ## Usage
 

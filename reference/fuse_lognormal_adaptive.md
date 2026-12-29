@@ -1,8 +1,15 @@
 # Lognormal adapter for `fuse_property_adaptive()`: size-adaptive general/closed-form route on log-transformed values.
 
-Lognormal adapter for
-[`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md):
-size-adaptive general/closed-form route on log-transformed values.
+Small AOI (`ncell <= threshold_cells`):
+`fuse_adaptive(family = "normal", threshold_cells = Inf)` on the raw
+values (the general KDE route makes no distributional assumption, so it
+needs no log-space detour). Large AOI: both sides are fit Normal, moved
+to log space with
+[`convert_normal_to_lognormal()`](https://jjmaynard.github.io/soilSIM/reference/convert_normal_to_lognormal.md),
+fused with
+[`fuse_normal_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_normal_normal.md),
+and moment-matched back with
+[`convert_lognormal_to_normal()`](https://jjmaynard.github.io/soilSIM/reference/convert_lognormal_to_normal.md).
 
 ## Usage
 
@@ -25,6 +32,31 @@ fuse_lognormal_adaptive(
 
 ## Arguments
 
+- prior_value_rasters, lik_value_rasters:
+
+  Lists of percentile-value SpatRasters.
+
+- prior_probs, lik_probs:
+
+  Probability vectors matching each side's value-raster list (already
+  aligned to one shared vector by
+  [`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md)).
+
+- ncell:
+
+  AOI cell count
+  ([`terra::ncell()`](https://rspatial.github.io/terra/reference/dimensions.html)
+  of the first prior layer).
+
+- threshold_cells:
+
+  AOI cell count at or below which the small-AOI general branch runs.
+
+- n_samples, grid_resolution, verbose:
+
+  Small-AOI branch only; passed to
+  [`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md).
+
 - posterior_probs:
 
   Numeric probabilities (0-1) at which to report posterior percentiles.
@@ -46,9 +78,17 @@ fuse_lognormal_adaptive(
   [`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md)'s
   docs). Small-AOI branch: forwarded to
   [`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md)'s
-  general route unchanged. Large-AOI closed-form branch Raw-draws
-  inputs: each mukey's real draws are fit directly in log-space
+  general route unchanged. Large-AOI closed-form branch: each mukey's
+  real draws are fit directly in log-space
   (`mukey_draws_closed_form_fit_raster(..., family = "lognormal")`) and
   merged over the percentile-triplet-derived log-space fit wherever a
   mukey has draws coverage - the same merge pattern used for
   normal/beta/gamma on the closed-form route.
+
+## Value
+
+`list(posterior = , route = , route_detail = NULL, n_fallback_cells = 0)`.
+`route` is `"closed_form_lognormal"` on the large-AOI branch, or
+[`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md)'s
+route name (`"bayesian_update_general"`) on the small-AOI branch.
+`posterior` is `list(mu, sigma, percentiles)` in raw space.

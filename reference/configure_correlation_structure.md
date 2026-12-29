@@ -1,6 +1,15 @@
 # Configure Correlation Structure
 
-Configure Correlation Structure
+Chooses the property correlation matrix for the copula: a valid
+user-supplied matrix (`method = "user_provided"`; an invalid one falls
+back to identity with WARN, `"identity_fallback"`), else an
+across-horizon estimate when `config$monte_carlo$auto_correlation` is
+`TRUE` (`"estimated_from_data"`), else the identity
+(`"identity_default"`). A user matrix is not reordered: it must already
+be in `properties` order. The final matrix is named by `properties`,
+made positive definite with
+[`ensure_positive_definite_matrix()`](https://jjmaynard.github.io/soilSIM/reference/ensure_positive_definite_matrix.md),
+summarized with `calculate_matrix_statistics()`, and validated.
 
 ## Usage
 
@@ -49,4 +58,6 @@ configure_correlation_structure(
 
 ## Value
 
-correlation configuration
+`list(matrix, method, properties, validation, statistics)`, plus
+`estimation_info = list(method, n_obs)` when the matrix was estimated
+from data.

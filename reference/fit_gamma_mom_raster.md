@@ -1,10 +1,10 @@
 # Method-of-moments Gamma fit from a list of percentile-value rasters
 
-Thin raster wrapper around the existing scalar
-[`convert_moments_to_gamma()`](https://jjmaynard.github.io/soilSIM/reference/convert_moments_to_gamma.md)
-(`core-fusion.R`) - the mean/variance computation is the only genuinely
-raster-specific part (combining a *list* of rasters via
-[`Reduce()`](https://rdrr.io/r/base/funprog.html)).
+Thin raster wrapper around the scalar
+[`convert_moments_to_gamma()`](https://jjmaynard.github.io/soilSIM/reference/convert_moments_to_gamma.md) -
+the mean/variance computation (population variance across the percentile
+layers) is the only genuinely raster-specific part (combining a *list*
+of rasters via [`Reduce()`](https://rdrr.io/r/base/funprog.html)).
 
 ## Usage
 
@@ -25,6 +25,8 @@ fit_gamma_mom_raster(value_rasters)
 ## See also
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),

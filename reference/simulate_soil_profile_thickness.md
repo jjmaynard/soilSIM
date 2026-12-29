@@ -36,3 +36,8 @@ name. - `top`: The representative top depth of the horizon (from
 `hzdept_r`). - `bottom`: The representative bottom depth of the horizon
 (from `hzdepb_r`). - `thickness_sd`: The standard deviation of the
 horizon thickness (bottom - top) across the simulations.
+
+## Details
+
+Horizons are identified by `hzname` alone: horizons that repeat a name
+within one profile are pooled into a single `thickness_sd`.

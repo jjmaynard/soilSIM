@@ -1,6 +1,14 @@
 # Apply Simulation Constraints
 
-Apply Simulation Constraints
+Applies, in order, range clamps (sand/silt/clay 0-100, `dbovendry`
+0.3-3.0, pH 2.5-11), proportional sum-to-100 rescaling for a texture
+subset (skipped when the texture composition group is active), the
+`wfifteenbar <= wthirdbar` ordering, and (only when
+`config$monte_carlo$apply_physical_constraints` is `TRUE`) the wider
+physical-limits clamps. Range, sum, and relationship constraints are
+always applied; the
+`apply_range_constraints`/`apply_sum_constraints`/`apply_relationship_constraints`
+config entries are not consulted.
 
 ## Usage
 
@@ -48,4 +56,6 @@ apply_simulation_constraints(
 
 ## Value
 
-Constrained simulation results with quality metrics
+The constrained array, with a `constraint_summary` attribute (a list
+with any of `range_applied`, `sum_applied`, `relationship_applied`,
+`physical_applied`, each `list(adjustments = n)`).

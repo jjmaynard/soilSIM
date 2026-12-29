@@ -1,6 +1,8 @@
 # Check SSURGO Data Cache
 
-Check SSURGO Data Cache
+Looks for `<cache_dir>/<generate_ssurgo_cache_key()>.rds` and returns it
+if it exists, is not older than `max_age_days` and holds `data`, `mu`
+and `metadata`.
 
 ## Usage
 

@@ -24,6 +24,24 @@ fuse_metalog_adapter(
 
 ## Arguments
 
+- prior_value_rasters, lik_value_rasters:
+
+  Lists of percentile-value SpatRasters (the FULL set, including p=0/p=1
+  if present; only the interior percentiles are used for the metalog
+  fit).
+
+- prior_probs, lik_probs:
+
+  Probability vectors matching each side's value-raster list.
+
+- property_config:
+
+  List with `bounds` and optionally `boundedness` (default `"b"`).
+
+- verbose:
+
+  If TRUE (default), print the chosen route.
+
 - posterior_probs:
 
   Numeric probabilities (0-1) at which to report posterior percentiles.
@@ -52,9 +70,8 @@ fuse_metalog_adapter(
   interpolating through each mukey's REAL empirical percentiles
   ([`mukey_draws_percentiles_raster()`](https://jjmaynard.github.io/soilSIM/reference/mukey_draws_percentiles_raster.md))
   instead of the percentile-reconstruction values, wherever a mukey has
-  draws coverage. `NULL` (default, or absorbed via `...` if passed
-  positionally-incompatible) preserves the original
-  percentile-reconstruction behavior exactly.
+  draws coverage. `NULL` (default) uses the percentile-reconstruction
+  values.
 
 - ...:
 
@@ -63,3 +80,9 @@ fuse_metalog_adapter(
   `...` passthrough (which also forwards `n_samples`/`grid_resolution`
   meant for other routes) without erroring on arguments this route
   doesn't use.
+
+## Value
+
+`list(posterior = , route = "closed_form_metalog_adapter", route_detail = list(prior_infeasible = , lik_infeasible = ), n_fallback_cells = )`.
+`posterior` is `list(mu, sigma, percentiles)`; `n_fallback_cells` counts
+cells infeasible on either side.

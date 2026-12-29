@@ -13,11 +13,16 @@ quantile_linear_cdf(probs, values, q)
 
 - probs, values:
 
-  Matching, sorted percentile probabilities/values.
+  Matching percentile probabilities/values (sorted internally by
+  `probs`).
 
 - q:
 
   Vector of probabilities to evaluate at.
+
+## Value
+
+Numeric vector of interpolated values, one per element of `q`.
 
 ## See also
 

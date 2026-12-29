@@ -1,6 +1,13 @@
 # Setup Distributions
 
-Setup Distributions
+Validates each horizon/property fit
+([`validate_distribution_parameters()`](https://jjmaynard.github.io/soilSIM/reference/validate_distribution_parameters.md)),
+wraps valid ones with `create_distribution_config()`, and substitutes a
+`create_fallback_distribution()` entry for invalid ones, then summarizes
+counts by family. The result is reported as `$distribution_setup` of
+[`simulate_monte_carlo()`](https://jjmaynard.github.io/soilSIM/reference/simulate_monte_carlo.md);
+the draws themselves are generated from `simulation_params`, not from
+this object.
 
 ## Usage
 
@@ -36,4 +43,4 @@ setup_distributions(
 
 ## Value
 
-distribution configuration
+`list(distributions, summary_stats, validation_results, configuration)`

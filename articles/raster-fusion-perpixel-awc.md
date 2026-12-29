@@ -13,7 +13,8 @@ distribution.
 
 The bridge is a **rank-preserving re-marginalization** of a single joint
 Monte Carlo ensemble, not an independent per-property resample. Three
-functions:
+functions (the first is internal and is called as
+`soilSIM:::extract_mukey_joint_ensemble()`; the other two are exported):
 
 | Function | Role |
 |----|----|
@@ -28,11 +29,19 @@ organic carbon - are fused and re-marginalized, and water retention is
 derived from them per (pixel, realization) via the Saxton-Rawls
 pedotransfer function.
 
-See
-`docs/the "Multi-Source Raster Fusion Pipeline" architecture article`
--\> “Statistical structure of the per-pixel bridge” for the full
+See the “Multi-Source Raster Fusion Pipeline” architecture article,
+section “Statistical structure of the per-pixel bridge”, for the full
 treatment of what the resulting uncertainty band does and does not
-capture; this vignette walks the mechanics with real data.
+capture; this vignette walks the mechanics with real data. The
+orchestrators used to build the inputs
+([`run_fusion_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_multiproperty.md),
+[`extract_mukey_joint_ensemble()`](https://jjmaynard.github.io/soilSIM/reference/extract_mukey_joint_ensemble.md),
+[`fetch_solus_restriction_depth()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_restriction_depth.md))
+are internal, so the `eval = FALSE` chunks call them with `soilSIM:::`;
+[`remarginalize_ensemble_to_posterior()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_ensemble_to_posterior.md)
+and
+[`remarginalize_awc()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_awc.md)
+are exported.
 
 ``` r
 
@@ -68,7 +77,7 @@ the *same simulated profile*.
 
 # The real call this vignette's cached data came from:
 windows <- list(c(0, 5), c(5, 15), c(15, 30))
-ens <- extract_mukey_joint_ensemble(aoi, windows)
+ens <- soilSIM:::extract_mukey_joint_ensemble(aoi, windows)
 ```
 
 ``` r
@@ -113,11 +122,11 @@ vapply(ens$window_names,
 
 ## Step 2: fuse every Saxton-Rawls input against SOLUS in one pass
 
-[`run_fusion_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_multiproperty.md)
-produces a per-cell SSURGO x SOLUS posterior for **many** properties
-across **many** depth windows, running the (expensive) SSURGO Monte
-Carlo simulation just once and reusing that one draw set for every
-property/window. Calling the single-property
+`soilSIM:::run_fusion_multiproperty()` (internal) produces a per-cell
+SSURGO x SOLUS posterior for **many** properties across **many** depth
+windows, running the (expensive) SSURGO Monte Carlo simulation just once
+and reusing that one draw set for every property/window. Calling the
+single-property
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
 in a loop instead would re-run the full simulation for each of the
 `5 inputs x 3 windows = 15` combinations, each discarding all but one of
@@ -142,7 +151,7 @@ property_configs <- setNames(
   lapply(names(sr_inputs), function(nm) cfg(nm, sr_inputs[[nm]])),
   names(sr_inputs)
 )
-post <- run_fusion_multiproperty(aoi, property_configs, windows, simplify = TRUE)
+post <- soilSIM:::run_fusion_multiproperty(aoi, property_configs, windows, simplify = TRUE)
 ```
 
 ``` r
@@ -239,7 +248,7 @@ clamped flat).
 [`remarginalize_awc()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_awc.md)
 (default `method = "saxton_rawls"`) takes, for each realization / pixel
 / window, the jointly-consistent `(sand, clay, silt, db, om)` values,
-derives field capacity and wilting point via
+derives field capacity and wilting point via the internal
 [`saxton_rawls_raster()`](https://jjmaynard.github.io/soilSIM/reference/saxton_rawls_raster.md),
 and accumulates `AWC = sum_windows (fc - wp)/100 * thickness` for that
 realization.
@@ -290,10 +299,10 @@ restriction, so a shallow-soil pixel can be credited with water storage
 below bedrock.
 [`remarginalize_awc()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_awc.md)’s
 optional `restriction_depth` argument fixes this: pass a
-restriction-depth raster (typically
-[`fetch_solus_restriction_depth()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_restriction_depth.md),
-which defaults to SOLUS’s `anylithicdpt` - depth to bedrock, trained
-specifically on lithic/paralithic restriction records - and is already
+restriction-depth raster (typically the internal
+`soilSIM:::fetch_solus_restriction_depth()`, which defaults to SOLUS’s
+`anylithicdpt` - depth to bedrock, trained specifically on
+lithic/paralithic restriction records - and is already
 right-censoring-guarded at 201 cm) and each window’s thickness
 contribution becomes the per-pixel *effective* thickness instead of its
 nominal one.
@@ -305,7 +314,7 @@ above exactly):
 
 ``` r
 
-restriction_depth <- fetch_solus_restriction_depth(aoi)  # default variable = "anylithicdpt"
+restriction_depth <- soilSIM:::fetch_solus_restriction_depth(aoi)  # default variable = "anylithicdpt"
 awc_truncated <- remarginalize_awc(ens, post, n_out = 150, restriction_depth = restriction_depth)
 terra::plot(awc_truncated$awc_cm$P50,
             main = "Median AWC, 0-30 cm, truncated at bedrock (cm)",
@@ -351,8 +360,9 @@ c(mean_within_mapunit_sd = mean(within[[2]], na.rm = TRUE),
 ```
 
 Whether the ratio is negligible is **property-dependent**: benchmarking
-on a comparable AOI found it around 0.01 for clay content and pH (a
-map-unit-collapsed feed loses almost nothing) but around 0.42 for bulk
+on a comparable AOI (2 km, 25 map units) found it around 0.01 for clay
+content and 0.04 for pH (a map-unit-collapsed feed loses almost
+nothing), about 0.13 for soil organic carbon, but around 0.42 for bulk
 density. Because AWC is strongly bulk-density-sensitive, the per-pixel
 path is the right default for it -
 [`zonal_distribution_from_posterior()`](https://jjmaynard.github.io/soilSIM/reference/zonal_distribution_from_posterior.md)

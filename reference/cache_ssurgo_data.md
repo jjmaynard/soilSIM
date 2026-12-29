@@ -1,6 +1,8 @@
 # Cache SSURGO Data
 
-Cache SSURGO Data
+Writes the downloaded data, the `mu` mukey raster and a small metadata
+list to `<cache_dir>/<generate_ssurgo_cache_key()>.rds` (creating
+`cache_dir` if needed).
 
 ## Usage
 

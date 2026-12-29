@@ -1,6 +1,12 @@
 # Analyze Property Distributions
 
-Analyze Property Distributions
+Enhanced distribution step: for each property with at least
+`minimum_observations` finite values it fits the candidate families
+([`fit_property_distributions()`](https://jjmaynard.github.io/soilSIM/reference/fit_property_distributions.md))
+and runs goodness-of-fit tests
+([`perform_distribution_tests()`](https://jjmaynard.github.io/soilSIM/reference/perform_distribution_tests.md),
+which refits every candidate), then summarizes. Requires the
+`fitdistrplus` package.
 
 ## Usage
 
@@ -12,19 +18,25 @@ analyze_property_distributions(data, properties, config)
 
 - data:
 
-  Input data
+  Input data frame.
 
 - properties:
 
-  Properties to analyze
+  Character vector of properties to analyze.
 
 - config:
 
-  Configuration
+  Analysis configuration, flat or nested; reads
+  `minimum_observations` (10) and `distribution_methods` (see
+  [`distributions_for_properties()`](https://jjmaynard.github.io/soilSIM/reference/distributions_for_properties.md)).
 
 ## Value
 
-distribution analysis results
+`list(fitted_distributions, distribution_tests, summary)`.
+`fitted_distributions[[prop]]` is the best-AIC-first list returned by
+[`fit_property_distributions()`](https://jjmaynard.github.io/soilSIM/reference/fit_property_distributions.md);
+`distribution_tests[[prop]]` is `list(fits, gof)`; `summary` is
+`list(total_properties, avg_distributions_per_property)`.
 
 ## See also
 

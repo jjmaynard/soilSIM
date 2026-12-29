@@ -1,6 +1,8 @@
 # Evaluate a fitted Beta quantile function on \\\[0,1\]\\
 
-Evaluate a fitted Beta quantile function on \\\[0,1\]\\
+Returns quantiles on the rescaled unit interval;
+[`quantile_from_fit()`](https://jjmaynard.github.io/soilSIM/reference/quantile_from_fit.md)
+applies the `lower`/`upper` rescale back to raw units.
 
 ## Usage
 
@@ -18,6 +20,10 @@ quantile_beta(fit, q)
 - q:
 
   Vector of probabilities.
+
+## Value
+
+Numeric vector of quantiles on `[0,1]`, one per element of `q`.
 
 ## See also
 

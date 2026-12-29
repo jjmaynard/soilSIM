@@ -1,6 +1,11 @@
-# Process Component Data (Working Compatible)
+# Process Component Data
 
-Process Component Data (Working Compatible)
+Component-level (one row per `cokey`) view used by
+[`process_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/process_ssurgo_data.md):
+selects the known component columns present in `raw_data` as distinct
+rows, optionally standardizes names and drops invalid records (missing
+`cokey`, `comppct_r` outside 0-100), and adds `is_major_component`
+(`comppct_r >= 15`) and `has_taxonomic_classification`.
 
 ## Usage
 
@@ -33,7 +38,10 @@ process_ssurgo_components(
 
 ## Value
 
-List with processed component data and processing statistics
+List with `processed_data` (component data frame; empty when no known
+component column is present) and `processing_stats` (`initial_rows`,
+`removed_invalid`, `final_rows`, `rows_retained`, `unique_cokeys`,
+`component_percent_range`, `avg_component_percent`).
 
 ## See also
 

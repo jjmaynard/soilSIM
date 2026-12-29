@@ -1,6 +1,10 @@
 # Detect Comprehensive Outliers
 
-Detect Comprehensive Outliers
+Enhanced outlier step: runs every method in `outlier_methods` on each
+property with at least `minimum_observations` non-missing values, and,
+when at least two properties are supplied and
+`detect_multivariate_outliers` is on, a Mahalanobis-distance
+multivariate check.
 
 ## Usage
 
@@ -12,19 +16,30 @@ detect_comprehensive_outliers(data, properties, config)
 
 - data:
 
-  Input data
+  Input data frame.
 
 - properties:
 
-  Properties to analyze
+  Character vector of properties to analyze.
 
 - config:
 
-  Configuration
+  Analysis configuration, flat or nested. Keys read (defaults):
+  `minimum_observations` (10), `outlier_methods`
+  (`c("iqr","zscore","modified_zscore")`), `outlier_thresholds`
+  (`list(iqr = 1.5, zscore = 3, modified_zscore = 3.5)`),
+  `detect_multivariate_outliers` (`TRUE`), `mahalanobis_alpha` (0.975).
 
 ## Value
 
-outlier analysis results
+`list(property_outliers, multivariate_outliers, summary)`.
+`property_outliers[[prop]][[method]]` is
+`list(outliers, n_outliers, outlier_rate)`, where `outliers` is a
+logical vector aligned with the rows of `data`. `multivariate_outliers`
+is `list(outliers, n_outliers, method, threshold)`. `summary` is
+`list(total_outliers, property_outlier_counts, multivariate_outlier_count)`;
+`total_outliers` adds the per-property maximum over methods to the
+multivariate count.
 
 ## See also
 

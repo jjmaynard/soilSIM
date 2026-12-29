@@ -28,23 +28,30 @@ simulate_soil_properties(
 
 - nrcs_gp_models:
 
-  Your fitted NRCS GP models (optional)
+  Fitted NRCS GP models from
+  [`fit_depth_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/fit_depth_gp_models.md)
+  (optional)
 
 - cokey_mapping:
 
-  Mapping from match_simulated_soils_to_gp_models (optional)
+  Cokey-to-group mapping from
+  [`match_soils_to_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/match_soils_to_gp_models.md)
+  (optional)
 
 - sim_data:
 
-  Your processed simulation data for this cokey
+  Processed per-horizon simulation input (filtered to `target_cokey`
+  internally)
 
 - correlation_matrices:
 
-  Your existing correlation matrices by genetic horizon
+  Correlation matrices by genetic horizon (a genhz-keyed list) or one
+  flat matrix
 
 - txt_correlation_matrices:
 
-  Your existing texture correlation matrices
+  Texture correlation matrices (same shape; used when
+  `correlation_matrices` is unusable)
 
 - n_simulations:
 
@@ -52,7 +59,8 @@ simulate_soil_properties(
 
 - use_nrcs_gp:
 
-  Whether to use NRCS GP models (TRUE) or local GP models (FALSE)
+  Whether to use NRCS GP models (TRUE) or locally fitted GP models
+  (FALSE)
 
 - preserve_correlations:
 
@@ -67,5 +75,6 @@ simulate_soil_properties(
 
 ## Value
 
-simulation results with realistic depth trends and preserved
-correlations
+Long-format data frame of enhanced simulations for the cokey (empty when
+the cokey has no data), with attributes `validation`, `n_simulations`,
+`use_nrcs_gp` and `preserve_correlations`.

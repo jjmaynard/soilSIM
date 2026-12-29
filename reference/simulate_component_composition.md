@@ -26,18 +26,24 @@ simulate_component_composition(data, n_simulations = 1000)
 
 ## Value
 
-A data frame, one row per component, with an added `sim_comppct` column.
+A data frame, one row per component, with columns `mukey`, `cokey`,
+`compname`, `comppct_l`, `comppct_r`, `comppct_h` (the low/high values
+after any fallback fill) and an added `sim_comppct` column.
 
-## Grain mismatch with `R/core-simulation.R`
+## Grain
 
-This returns one row per **component** (`cokey`), but
-[`simulate_and_perturb_soil_profiles()`](https://jjmaynard.github.io/soilSIM/reference/simulate_and_perturb_soil_profiles.md)/
-[`simulate_profile_depths()`](https://jjmaynard.github.io/soilSIM/reference/simulate_profile_depths.md)
+component, not horizon: This returns one row per **component**
+(`cokey`), but
+[`simulate_cokey_generalized()`](https://jjmaynard.github.io/soilSIM/reference/simulate_cokey_generalized.md)
+and
+[`simulate_and_perturb_soil_profiles()`](https://jjmaynard.github.io/soilSIM/reference/simulate_and_perturb_soil_profiles.md)
 need `sim_comppct` on every **horizon** row. Callers must
-[`dplyr::left_join()`](https://dplyr.tidyverse.org/reference/mutate-joins.html)
-this output onto horizon-level data by `cokey` before passing it to
-those functions - this function alone does not satisfy their
-requirement.
+`dplyr::left_join(horizon_data, <this output>[, c("cokey", "sim_comppct")], by = "cokey")`
+before passing horizon data to those functions
+([`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)
+and
+[`simulate_profile_depths()`](https://jjmaynard.github.io/soilSIM/reference/simulate_profile_depths.md)
+both do this internally).
 
 ## `sim_comppct`'s derivation
 
@@ -45,3 +51,12 @@ requirement.
 which is `round(n_simulations * comppct_r / 100)` in expectation (e.g.
 `comppct_r = 30`, `n_simulations = 1000` -\> `sim_comppct` ~= 300). It
 is not an independently-meaningful simulation count.
+
+## Missing bounds and randomness
+
+A missing `comppct_l`/`comppct_h` is filled with `comppct_r -/+ 2`
+(`RANGE_FALLBACK_HALFWIDTH`) before drawing. The draws use
+[`tri_dist()`](https://jjmaynard.github.io/soilSIM/reference/tri_dist.md)
+and therefore the global RNG stream (there is no seed argument; call
+[`set.seed()`](https://rdrr.io/r/base/Random.html) beforehand for
+reproducibility).

@@ -29,11 +29,11 @@ align_prior_likelihood(prior_values, lik_values, resampling = c("down", "up"))
 
 - resampling:
 
-  `"down"` (default, matches all prior behavior exactly) resamples the
-  prior DOWN onto the likelihood's grid via bilinear interpolation - the
-  fused output sits at the likelihood's own resolution, which for the
-  SSURGO/SOLUS100 pipeline means SSURGO's finer native grid (~30 m) is
-  blurred/averaged into SOLUS100's coarser 100 m cells.
+  `"down"` (default) resamples the prior DOWN onto the likelihood's grid
+  via bilinear interpolation - the fused output sits at the likelihood's
+  own resolution, which for the SSURGO/SOLUS100 pipeline means SSURGO's
+  finer native grid (~30 m) is blurred/averaged into SOLUS100's coarser
+  100 m cells.
 
   `"up"` instead resamples the likelihood UP onto the prior's grid via
   nearest-neighbor ("block replication" - every fine cell takes its

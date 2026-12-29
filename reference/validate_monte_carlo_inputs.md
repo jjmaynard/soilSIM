@@ -1,6 +1,13 @@
 # Validate Monte Carlo Inputs
 
-Comprehensive input validation
+Checks `n_realizations` (range 1-100000, an error when violated), data
+quality
+([`validate_data_quality()`](https://jjmaynard.github.io/soilSIM/reference/validate_data_quality.md)
+on `cokey` and the `_l/_r/_h` columns), property names
+([`validate_properties_with_synonyms()`](https://jjmaynard.github.io/soilSIM/reference/validate_properties_with_synonyms.md);
+errors only under `strict_property_validation`), an optional user
+correlation matrix (warning only), and data sufficiency. Operates on the
+caller-facing `properties`, before composition resolution.
 
 ## Usage
 
@@ -46,4 +53,4 @@ validate_monte_carlo_inputs(
 
 ## Value
 
-Validation results
+`list(valid, errors, warnings, data_validation, property_validation, parameter_validation)`

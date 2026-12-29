@@ -1,11 +1,10 @@
-# Fit a Beta distribution's (alpha, beta) rasters via vectorized Newton-Raphson MLE.
+# Vectorized Newton-Raphson Beta MLE (Raster)
 
-If a percentile value lands exactly on `bounds` (rescaled x = 0 or 1
-exactly), `log(x)`/`log(1-x)` in the score equations would be `-Inf`,
-degenerating the fit to the clamp floor for every cell uniformly -
-unlikely with real empirical percentiles but a real risk for synthetic
-or explicitly bound-recorded data. Clamped away from the exact boundary
-by a tiny epsilon - a no-op for realistic input.
+Fits a Beta distribution's (alpha, beta) rasters via vectorized
+Newton-Raphson MLE. Each percentile-value raster is rescaled to `[0, 1]`
+within `bounds` and treated as one equally-weighted observation; the
+method-of-moments fit (floored at 0.1) seeds `n_iter` fixed
+Newton-Raphson steps whose updates are floored at 0.01.
 
 ## Usage
 
@@ -43,11 +42,26 @@ quantile_beta_mle_newton_raster(fit, q)
 
 ## Value
 
-list(alpha = SpatRaster, beta = SpatRaster)
+`fit_beta_mle_newton_raster()`:
+`list(alpha = SpatRaster, beta = SpatRaster)` in the `bounds`-rescaled
+`[0, 1]` space. `quantile_beta_mle_newton_raster()`: a `SpatRaster` of
+`qbeta(q, alpha, beta)` in that same rescaled space (callers rescale
+back to physical units).
+
+## Details
+
+If a percentile value lands exactly on `bounds` (rescaled x = 0 or 1
+exactly), `log(x)`/`log(1-x)` in the score equations would be `-Inf`,
+degenerating the fit to the clamp floor for every cell uniformly -
+unlikely with real empirical percentiles but a real risk for synthetic
+or explicitly bound-recorded data. Values are clamped away from the
+exact boundary by a tiny epsilon - a no-op for realistic input.
 
 ## See also
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),
@@ -75,6 +89,8 @@ Other raster-fusion:
 [`wrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),

@@ -1,15 +1,16 @@
-# Aggregate Rock Fragment Volume (Working Version)
+# Aggregate Rock Fragment Volume
 
-Sums `chfrags`' per-fragment-size-class `rfv_l`/`rfv_r`/`rfv_h` values
-into one horizon-level (`chkey`) total. A chorizon with zero `chfrags`
-rows (genuinely 0% rock fragments - common for fine-textured horizons)
-is explicitly set to `rfv_l = rfv_r = rfv_h = 0`, distinguishing it from
-a chorizon whose fragment data was never queried at all (which stays
-`NA`) - both would otherwise collapse to the same `NA` after the
-aggregate's `left_join()`, and downstream
+Sums `rfv_l`/`rfv_r`/`rfv_h` over every `chfrags` record of a horizon
+(`chkey`). A horizon can have several records (size classes, fragment
+kinds), with or without a fragment size. Each record is counted once,
+identified by `chfragskey`, which removes the fan-out of the other
+one-to-many joins. A total is `NA` when no record reports that value,
+and is capped at 95, the upper limit
+[`apply_basic_range_limits()`](https://jjmaynard.github.io/soilSIM/reference/apply_basic_range_limits.md)
+accepts. A horizon with no `chfrags` record (genuinely 0% rock
+fragments) gets `rfv_l = rfv_r = rfv_h = 0`, not `NA`, so
 [`impute_rfv_values()`](https://jjmaynard.github.io/soilSIM/reference/impute_rfv_values.md)
-treats any `NA` as "missing," fabricating a non-zero estimate for what
-was actually a real zero.
+does not estimate a value for it.
 
 ## Usage
 
@@ -21,7 +22,7 @@ aggregate_rock_fragment_volume_working(ssurgo_data, verbose = FALSE)
 
 - ssurgo_data:
 
-  SSURGO data frame
+  SSURGO data frame with `chkey`, `chfragskey` and `rfv_*` columns
 
 - verbose:
 
@@ -29,5 +30,5 @@ aggregate_rock_fragment_volume_working(ssurgo_data, verbose = FALSE)
 
 ## Value
 
-Data frame with aggregated RFV values (0, not `NA`, for genuinely
-fragment-free horizons)
+Data frame with the horizon totals in `rfv_*`, without the `chfragskey`
+column and the rows that differed only by it

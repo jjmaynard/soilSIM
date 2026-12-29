@@ -1,9 +1,9 @@
 # Assess Depth-Trend Realism
 
-Reuses the already-real `assess_trend_monotonicity()` and
-`assess_realistic_values()` (`core-gp.R`) to judge whether a predicted
-depth trend is realistic, and counts constraint violations against
-`criteria$realistic_ranges` when supplied.
+Uses `assess_trend_monotonicity()` and `assess_realistic_values()`
+(`core-gp.R`) to judge whether a predicted depth trend is realistic, and
+counts values outside `criteria$realistic_ranges[[prop]]` when that
+entry exists (otherwise counts non-finite predictions).
 
 ## Usage
 

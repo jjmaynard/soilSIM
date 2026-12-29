@@ -35,18 +35,21 @@ read_soil_data(
 - verbose:
 
   Logical; if `TRUE`, temporarily raises the package's log level so
-  `INFO`-level progress messages print for the duration of this call
-  (default `FALSE` - quiet). See
+  `INFO`-level messages print for the duration of this call (default
+  `getOption("ssurgo.verbose", FALSE)`, i.e. quiet). See
   [`set_verbose_logging()`](https://jjmaynard.github.io/soilSIM/reference/set_verbose_logging.md).
 
 ## Value
 
-Loaded soil data
+The loaded data frame. With `validate_on_load`, a warning is logged (the
+data is still returned) when
+[`validate_data_quality()`](https://jjmaynard.github.io/soilSIM/reference/validate_data_quality.md)
+scores it below 0.7.
 
 ## Usage note
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package outside a `@seealso` doc link (confirmed by source
-grep) - standalone public API for callers who need it, not dead/broken
-code. See also
-[`write_soil_data`](https://jjmaynard.github.io/soilSIM/reference/write_soil_data.md).
+Internal (not exported; reach it with `soilSIM:::read_soil_data()`). No
+other function in the package calls it. `"auto"` maps the extensions
+csv, xlsx/xls, rds and txt (tab-separated) and treats anything else as
+csv. Excel needs the `readxl` package. See also
+[`write_soil_data()`](https://jjmaynard.github.io/soilSIM/reference/write_soil_data.md).

@@ -1,8 +1,16 @@
 # Process SSURGO Data (Main Entry Point)
 
-Version that maintains compatibility with working infill_soil_property()
-while adding comprehensive processing, validation, and reporting
-capabilities. Uses shared utilities for general processing tasks.
+Cleans and standardizes the horizon data returned by
+[`download_ssurgo_tabular()`](https://jjmaynard.github.io/soilSIM/reference/download_ssurgo_tabular.md)
+(its `ssurgo_data` element) and returns horizon-level, component-level
+and combined views plus a quality report. Runs
+[`process_ssurgo_horizons()`](https://jjmaynard.github.io/soilSIM/reference/process_ssurgo_horizons.md),
+[`process_ssurgo_components()`](https://jjmaynard.github.io/soilSIM/reference/process_ssurgo_components.md)
+and
+[`prepare_ssurgo_for_infill()`](https://jjmaynard.github.io/soilSIM/reference/prepare_ssurgo_for_infill.md);
+the combined `processed_data` is the input the infilling functions
+([`process_soil_properties_comprehensive()`](https://jjmaynard.github.io/soilSIM/reference/process_soil_properties_comprehensive.md))
+expect.
 
 ## Usage
 
@@ -24,11 +32,17 @@ process_ssurgo_data(
 
 - processing_options:
 
-  List of processing options and parameters
+  Named list overriding any of the defaults (all `TRUE`):
+  `detect_unsuitable`, `advanced_cleaning`, `standardize_names`,
+  `remove_invalid`, `calculate_derived`, `validate_logic`,
+  `preserve_compatibility`. Merged over the defaults with
+  [`merge_configurations()`](https://jjmaynard.github.io/soilSIM/reference/merge_configurations.md).
 
 - validate_results:
 
-  Logical; validate processing results (default: TRUE)
+  Logical; validate processing results (default: TRUE). Validation also
+  runs when `processing_options$validate_logic` is `TRUE` (its default),
+  even if this is `FALSE`.
 
 - max_depth:
 
@@ -54,6 +68,25 @@ List containing:
 - validation_results: Data validation results
 
 - quality_report: Comprehensive quality assessment
+
+## Details
+
+`unsuitable_horizon` is computed with
+[`is_unsuitable()`](https://jjmaynard.github.io/soilSIM/reference/is_unsuitable.md)
+at its default `exclude_organic = FALSE`, so organic (O) horizons are
+flagged unsuitable in the output; the infilling functions recompute the
+flag with `exclude_organic = TRUE` and treat organic material as real,
+infillable soil material. `max_depth` is applied to the horizon view
+([`process_ssurgo_horizons()`](https://jjmaynard.github.io/soilSIM/reference/process_ssurgo_horizons.md)),
+whereas the combined `processed_data` is filtered by
+[`prepare_ssurgo_for_infill()`](https://jjmaynard.github.io/soilSIM/reference/prepare_ssurgo_for_infill.md)
+at `DEFAULT_MAX_DEPTH_CM` (250 cm). Per-property cleaning covers the
+properties returned by
+[`identify_soil_property_columns_working()`](https://jjmaynard.github.io/soilSIM/reference/identify_soil_property_columns_working.md)
+(texture, bulk density, pH, CEC, om, rfv, water retention, awc, ksat,
+fragvol); the chemistry columns `caco3`, `ec`, `ecec`, `gypsum` and
+`sar` are cleaned later, inside
+[`infill_soil_property()`](https://jjmaynard.github.io/soilSIM/reference/infill_soil_property.md).
 
 ## See also
 

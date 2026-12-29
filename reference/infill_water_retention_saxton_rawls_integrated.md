@@ -2,6 +2,15 @@
 
 Estimates missing water retention values using Saxton-Rawls equations
 with rock fragment correction, integrated with the main workflow.
+Requires `claytotal_r`, `sandtotal_r`, `silttotal_r` and `dbovendry_r`;
+only rows with complete, finite texture and bulk density are estimated
+(missing `rfv_r` counts as 0, missing `om_r` as 2 percent). Existing
+reported `wthirdbar_r`/`wfifteenbar_r` values are kept unless
+`overwrite = TRUE`. Organic horizons are not excluded by the suitability
+mask, but they have no real mineral texture, so their water retention
+comes from the organic estimate in
+[`related_property_estimation()`](https://jjmaynard.github.io/soilSIM/reference/related_property_estimation.md)
+instead.
 
 ## Usage
 

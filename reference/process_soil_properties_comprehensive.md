@@ -5,9 +5,12 @@ in three phases - foundation (texture, bulk density, organic matter,
 rock fragments), water retention, then the remaining chemical
 properties - each property going through
 [`infill_soil_property()`](https://jjmaynard.github.io/soilSIM/reference/infill_soil_property.md)'s
-six-strategy hierarchy, with unsuitable horizons excluded throughout.
+six-strategy hierarchy, with restrictive (unsuitable) horizons excluded
+throughout. Organic (O) horizons are not excluded: they are infilled
+with organic-appropriate estimates.
 [`infill_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/infill_ssurgo_data.md)
-is a thin wrapper that calls this with the standard SSURGO property set.
+is a thin (internal) wrapper that calls this with the standard SSURGO
+property set.
 
 ## Usage
 
@@ -64,7 +67,24 @@ process_soil_properties_comprehensive(
 
 ## Value
 
-Data frame with processed and infilled properties
+Data frame with processed and infilled properties, plus the attributes
+`processing_log` (per-property initial/final missing counts),
+`processing_time` (seconds) and `properties_processed`.
+
+## Details
+
+Phase 1 (foundation) processes `sandtotal`, `claytotal`, `silttotal`,
+`dbovendry`, `om`, `rfv` (in that order); Phase 2 handles
+`wthirdbar`/`wfifteenbar` (Saxton-Rawls where texture and bulk density
+columns exist, then the generic hierarchy for any remaining gaps, which
+includes the organic-horizon estimate); Phase 3 handles every other
+property (e.g. `ph1to1h2o`, `cec7`, `caco3`, `ec`, `ecec`, `gypsum`,
+`sar`). Only missing (`NA`) cells are filled: real reported values are
+never overwritten (except by an explicit `overwrite = TRUE` in
+[`infill_water_retention_saxton_rawls_integrated()`](https://jjmaynard.github.io/soilSIM/reference/infill_water_retention_saxton_rawls_integrated.md)).
+The `unsuitable_horizon` column is recomputed with
+`is_unsuitable(exclude_organic = TRUE)`, so afterwards it no longer
+marks organic horizons.
 
 ## See also
 

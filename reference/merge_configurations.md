@@ -12,16 +12,18 @@ merge_configurations(default_config, user_config, deep_merge = TRUE)
 
 - default_config:
 
-  Default configuration
+  Default configuration list
 
 - user_config:
 
-  User-provided configuration
+  User-provided configuration list (`NULL` returns `default_config`)
 
 - deep_merge:
 
-  Whether to perform deep merging
+  If `TRUE` (default), nested lists present on both sides are merged
+  recursively and any other user value replaces the default; if `FALSE`,
+  each top-level user entry replaces the default entry wholesale.
 
 ## Value
 
-Merged configuration
+Merged configuration list

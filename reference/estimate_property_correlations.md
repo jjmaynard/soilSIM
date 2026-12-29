@@ -7,7 +7,11 @@ fitted mean IS the representative value) - plus `genhz` from
 `simulation_data` if present, then calls `core-distributions.R`'s
 [`estimate_correlation_matrix_robust()`](https://jjmaynard.github.io/soilSIM/reference/estimate_correlation_matrix_robust.md)
 ([`Hmisc::rcorr()`](https://rdrr.io/pkg/Hmisc/man/rcorr.html) +
-PD-repair, genhz-stratified when possible).
+PD-repair, genhz-stratified when possible; more than 5 complete horizons
+are needed per group/pooled fit). The representative value is the
+triangular mode, uniform midpoint, normal mean, `exp(mean)` for
+lognormal, the rescaled Beta mean, or (metalog / `linear_cdf`) the
+fitted value at probability exactly 0.5 (`NA` when no knot sits at 0.5).
 
 ## Usage
 
@@ -51,7 +55,11 @@ estimate_property_correlations(
 
 ## Value
 
-`list(valid=, correlation_matrix=, info=list(method=, n_obs=))`.
+`list(valid=, correlation_matrix=, info=list(method=, n_obs=))`; `valid`
+is always `TRUE`. `info$method` is one of `"empirical_grouped"`,
+`"kssl_fallback_grouped"`, `"empirical_grouped_kssl_blended"`,
+`"empirical_pooled"`, `"global_fallback"` (identity), or
+`"kssl_global_fallback"` (KSSL-pooled matrix).
 
 ## Details
 

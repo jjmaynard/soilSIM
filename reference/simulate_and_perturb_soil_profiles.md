@@ -18,11 +18,21 @@ simulate_and_perturb_soil_profiles(soil_profile)
 
 - soil_profile:
 
-  A SoilProfileCollection object containing soil profile data.
+  A single-profile
+  [`aqp::SoilProfileCollection`](https://ncss-tech.github.io/aqp/reference/SoilProfileCollection-class.html)
+  whose horizons carry `mukey`, `id`, `cokey`, `compname`, `hzname`,
+  `sim_comppct`, `hzdept_l/r/h`, `hzdepb_l/r/h` and `hzthk_l` columns
+  (`sim_comppct` a single value per profile).
 
 ## Value
 
-A SoilProfileCollection object with perturbed horizon depths.
+A SoilProfileCollection of `sim_comppct` perturbed realizations. Horizon
+columns are `mukey`, `id`, `cokey`, `compname`, `hzname`, `sim_comppct`,
+`hzdept_r`, `hzdepb_r`, `thickness_sd`, `bound_sd` and the final clamped
+`top`/`bottom`. A one-horizon profile is replicated unchanged (IDs
+suffixed `_sim_<i>`) without any OSD lookup. Simulated depths are
+clamped to each horizon's original `hzdept_l`/`hzdepb_h` when those are
+present.
 
 ## Known limitation
 

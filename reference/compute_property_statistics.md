@@ -1,6 +1,12 @@
 # Compute Property Statistics
 
-Compute Property Statistics
+Descriptive statistics for each property, computed on finite values:
+counts and missing rate, mean, sd, min, max, range, CV, median,
+quartiles, IQR, a 95% t-based confidence interval for the mean,
+skewness, excess kurtosis and (for n \<= 5000) a Shapiro-Wilk p-value.
+Properties with no finite values are skipped. The Shapiro-Wilk test is
+not guarded, so a property with fewer than three values or constant
+values raises an error.
 
 ## Usage
 
@@ -12,19 +18,22 @@ compute_property_statistics(data, properties, config)
 
 - data:
 
-  Input data
+  Input data frame.
 
 - properties:
 
-  Properties to analyze
+  Character vector of properties to analyze.
 
 - config:
 
-  Configuration
+  Configuration (unused).
 
 ## Value
 
-property statistics
+Named list keyed by property, each a list with `n_observations`,
+`n_missing`, `missing_rate`, `mean`, `sd`, `min`, `max`, `range`, `cv`,
+`median`, `q25`, `q75`, `iqr`, `confidence_intervals`, `skewness`,
+`kurtosis`, `shapiro_p`.
 
 ## See also
 

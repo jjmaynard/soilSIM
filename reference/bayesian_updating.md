@@ -4,10 +4,25 @@ Scalar (plain-vector) toolkit for fusing a prior belief distribution
 with a likelihood (e.g. an SSURGO-derived prior against field-measured
 data).
 
-These are standalone building blocks. The raster fusion pipeline in
-`core-fusion.R` supplies the equivalent primitives used in the
-production SSURGO x SOLUS100 workflow; the tabular Monte Carlo pipeline
-in `core-montecarlo.R` does not call these functions directly.
+These are pure-math building blocks with no dependence on any data
+source. They are vectorized, so the raster-native fusion pipeline later
+in this file (see
+[`?raster_fusion`](https://jjmaynard.github.io/soilSIM/reference/raster_fusion.md))
+applies them unchanged to
+[`terra::SpatRaster`](https://rspatial.github.io/terra/reference/SpatRaster-class.html)
+inputs. The tabular Monte Carlo pipeline reaches them through exactly
+one bridge:
+[`fuse_observed_data_into_priors()`](https://jjmaynard.github.io/soilSIM/reference/fuse_observed_data_into_priors.md)
+(and its helper
+[`fuse_one_property_prior()`](https://jjmaynard.github.io/soilSIM/reference/fuse_one_property_prior.md))
+in `core-montecarlo.R`, which fuses observed data into per-horizon
+priors via
+[`fuse_property()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md),
+[`fuse_normal_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_normal_normal.md),
+[`fuse_beta()`](https://jjmaynard.github.io/soilSIM/reference/fuse_beta.md),
+the `convert_*()` helpers, and
+[`fuse_texture_group_from_triplets()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group_from_triplets.md).
+Nothing in this section calls back into `core-montecarlo.R`.
 
 Three tiers, in increasing order of generality/cost:
 

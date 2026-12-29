@@ -1,6 +1,11 @@
 # Validate Statistical Results
 
-Validate Statistical Results
+Enhanced results validation: checks the correlation matrices,
+distribution fits and outlier results that are present and combines the
+findings into a validity flag and a score (1.0, or 0.5 if invalid, minus
+0.1 per error and 0.02 per warning). Returns a report list and never
+throws; the correlation check currently reports warnings only, so
+`overall_valid` stays `TRUE`.
 
 ## Usage
 
@@ -18,27 +23,28 @@ validate_statistical_results(
 
 - correlation_analysis:
 
-  Correlation results
+  Correlation results.
 
 - distribution_analysis:
 
-  Distribution results
+  Distribution results.
 
 - outlier_analysis:
 
-  Outlier results
+  Outlier results.
 
 - property_statistics:
 
-  Property statistics
+  Property statistics (unused).
 
 - config:
 
-  Configuration
+  Configuration, flat or nested (reads `outlier_rate_warn_threshold`,
+  default 0.15).
 
 ## Value
 
-validation results
+`list(overall_valid, errors, warnings, validation_score, component_validations)`.
 
 ## See also
 

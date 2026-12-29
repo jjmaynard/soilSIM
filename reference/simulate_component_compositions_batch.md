@@ -1,6 +1,12 @@
 # Simulate Component Compositions
 
-Simulate Component Compositions
+Side pipeline for SSURGO component percent (`comppct_l/_r/_h`),
+independent of the horizon-property engine and not called by
+[`simulate_monte_carlo()`](https://jjmaynard.github.io/soilSIM/reference/simulate_monte_carlo.md).
+Draws with `generate_component_values()` (currently a uniform
+`min`-`max` placeholder that ignores `distribution_type`), rescales each
+realization to sum to 100, optionally clamps, and scores the result
+against `comppct_r`.
 
 ## Usage
 

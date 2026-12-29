@@ -25,7 +25,7 @@ fuse_normal_normal(prior_mu, prior_sigma, lik_mu, lik_sigma)
 
 ## Details
 
-Invariants (see `tests/testthat/test-bayesian-updating.R`): posterior
+Invariants (see `tests/testthat/test-core-fusion.R`): posterior
 `sigma <= min(prior_sigma, lik_sigma)`; posterior `mu` is bounded
 between `prior_mu` and `lik_mu`; symmetric under swapping
 `(prior_mu, prior_sigma)` \<-\> `(lik_mu, lik_sigma)`.

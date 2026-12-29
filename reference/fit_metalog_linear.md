@@ -2,12 +2,18 @@
 
 When the number of interior percentiles (`p` strictly in `(0,1)`) equals
 the number of metalog terms, the fit is an EXACTLY-DETERMINED linear
-system (`solve(Y, z)`), not an optimization - validated (upstream) to
-~1e-12 against `rmetalog::metalog()`. This is the fast path `rmetalog`
-itself takes when its solution is already feasible; see
-[`check_metalog_feasible()`](https://jjmaynard.github.io/soilSIM/reference/check_metalog_feasible.md)/[`quantile_metalog_linear_fallback()`](https://jjmaynard.github.io/soilSIM/reference/quantile_metalog_linear_fallback.md)
-for the guard `rmetalog`'s own LP feasibility-correction would otherwise
-provide.
+system (`solve(Y, z)`), not an optimization; the coefficients agree with
+`rmetalog::metalog()` to ~1e-12. The fitted quantile function passes
+exactly through every supplied percentile. A non-monotonic (infeasible)
+fit is detected by
+[`check_metalog_feasible()`](https://jjmaynard.github.io/soilSIM/reference/check_metalog_feasible.md)
+and handled by
+[`quantile_metalog_linear_fallback()`](https://jjmaynard.github.io/soilSIM/reference/quantile_metalog_linear_fallback.md),
+which
+[`fit_percentile_triplet()`](https://jjmaynard.github.io/soilSIM/reference/fit_percentile_triplet.md)
+/
+[`quantile_from_fit()`](https://jjmaynard.github.io/soilSIM/reference/quantile_from_fit.md)
+use to fall back to a piecewise-linear CDF.
 
 ## Usage
 

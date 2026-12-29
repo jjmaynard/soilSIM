@@ -1,8 +1,10 @@
-# Fit a Normal distribution's mu/sigma rasters from three percentile-value rasters, then evaluate at a fixed target quantile `q` - pure raster arithmetic throughout.
+# Fit a Normal Distribution to Percentile Rasters
 
-Fit a Normal distribution's mu/sigma rasters from three percentile-value
-rasters, then evaluate at a fixed target quantile `q` - pure raster
-arithmetic throughout.
+Fits a Normal distribution's `mu`/`sigma` rasters from three
+percentile-value rasters (low/median/high), then (via
+`quantile_normal_raster()`) evaluates the fit at a fixed target quantile
+`q` - pure raster arithmetic throughout. `mu` is the median raster and
+`sigma = (p_hi_r - p_lo_r) / (qnorm(p_hi) - qnorm(p_lo))`.
 
 ## Usage
 
@@ -32,11 +34,14 @@ quantile_normal_raster(fit, q)
 
 ## Value
 
-list(mu = SpatRaster, sigma = SpatRaster)
+`fit_normal_raster()`: `list(mu = SpatRaster, sigma = SpatRaster)`.
+`quantile_normal_raster()`: a `SpatRaster` of `mu + sigma * qnorm(q)`.
 
 ## See also
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),
@@ -64,6 +69,8 @@ Other raster-fusion:
 [`wrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),

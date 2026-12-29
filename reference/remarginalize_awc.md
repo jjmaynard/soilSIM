@@ -73,12 +73,11 @@ remarginalize_awc(
   of restriction depth in cm - typically
   `fetch_solus_restriction_depth(aoi_vect)`, already
   right-censoring-guarded (cells with no detected restriction are `Inf`,
-  never `SOLUS_RESTRICTION_CENSOR_CM` itself). `NULL` (default)
-  preserves today's behavior exactly - every window contributes its full
-  nominal thickness, regardless of bedrock. When supplied, resampled
-  once (bilinear - a continuous depth value, not a category) onto the
-  working grid, and each window's contribution is scaled by its
-  **effective** thickness
+  never `SOLUS_RESTRICTION_CENSOR_CM` itself). `NULL` (default) applies
+  no truncation - every window contributes its full nominal thickness,
+  regardless of bedrock. When supplied, resampled once (bilinear - a
+  continuous depth value, not a category) onto the working grid, and
+  each window's contribution is scaled by its **effective** thickness
   `pmax(0, pmin(bottom, restriction_depth) - top)` instead of the
   nominal `bottom - top`: a window entirely above the restriction keeps
   its full thickness, one straddling it gets partial credit, one
@@ -98,11 +97,11 @@ AWC clamped at 0.
 
 ## Method
 
-- **`"saxton_rawls"`** (default):
-  `SOLUS100 publishes no water-retention variable`, so `wr_3b`/ `wr_15b`
-  can never be fused directly. Instead the fusable
-  `sand_total`/`silt_total`/`clay_total`/`db` (plus optional `soc`,
-  `rfv`) are re-marginalized to their per-pixel fused posteriors, then
+- **`"saxton_rawls"`** (default): SOLUS100 publishes no water-retention
+  variable, so `wr_3b`/ `wr_15b` can never be fused directly. Instead
+  the fusable `sand_total`/`silt_total`/`clay_total`/`db` (plus optional
+  `soc`, `rfv`) are re-marginalized to their per-pixel fused posteriors,
+  then
   [`saxton_rawls_raster()`](https://jjmaynard.github.io/soilSIM/reference/saxton_rawls_raster.md)
   derives field capacity / wilting point per (pixel, realization).
   `AWC = sum_windows (fc - wp)/100 * thickness` (the Saxton-Rawls
@@ -153,6 +152,8 @@ structure of the per-pixel bridge" for the full treatment.
 [`fetch_solus_restriction_depth()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_restriction_depth.md)
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),

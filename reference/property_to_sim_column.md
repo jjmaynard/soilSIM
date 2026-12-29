@@ -13,8 +13,9 @@ property_to_sim_column(property_id)
 - property_id:
 
   One of `"ph"`, `"ph1to1h2o"`, `"bulk_density"`, `"dbovendry"`,
-  `"soc"`, `"om"`, `"cec"`, `"cec7"`, `"clay"`, `"claytotal"`, `"sand"`,
-  `"sandtotal"`, `"silt"`, `"silttotal"`,
+  `"soc"`, `"om"`, `"cec"`, `"cec7"`, `"clay"`,
+  `"claytotal"`/`"clay_total"`, `"sand"`, `"sandtotal"`/`"sand_total"`,
+  `"silt"`, `"silttotal"`/`"silt_total"`,
   `"rock_fragments"`/`"rfv"`/`"fragvol"`,
   `"wthirdbar"`/`"water_retention_third_bar"`/`"wr_3b"`,
   `"wfifteenbar"`/`"water_retention_15_bar"`/`"wr_15b"`, or `"caco3"`,
@@ -24,11 +25,19 @@ property_to_sim_column(property_id)
 
 The corresponding column name in
 [`simulate_cokey_generalized()`](https://jjmaynard.github.io/soilSIM/reference/simulate_cokey_generalized.md)'s
-output.
+output (one of `"ph"`, `"db"`, `"soc"`, `"cec"`, `"clay_total"`,
+`"sand_total"`, `"silt_total"`, `"rfv"`, `"wr_3b"`, `"wr_15b"`,
+`"caco3"`, `"ec"`, `"ecec"`, `"gypsum"`, `"sar"`).
+[`stop()`](https://rdrr.io/r/base/stop.html)s on an unrecognized id.
+Note that `"om"` maps to the SOC column (SSURGO organic matter is
+converted to SOC-scale inside
+[`simulate_cokey_generalized()`](https://jjmaynard.github.io/soilSIM/reference/simulate_cokey_generalized.md)).
 
 ## See also
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),

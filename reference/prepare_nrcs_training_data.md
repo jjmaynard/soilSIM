@@ -1,6 +1,18 @@
 # Prepare NRCS Training Data for GP Model Building
 
-Prepare NRCS Training Data for GP Model Building
+Turns combined NRCS/SSURGO component-horizon rows into a cleaned,
+grouped training set for
+[`fit_depth_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/fit_depth_gp_models.md).
+Validates data quality, standardizes property names, removes unsuitable
+horizons (`is_unsuitable(strict_mode = TRUE)`), optionally auto-selects
+the soil grouping strategy
+([`select_optimal_grouping()`](https://jjmaynard.github.io/soilSIM/reference/select_optimal_grouping.md)),
+reconciles horizon depths, coalesces synonym columns into eight standard
+property columns (`clay_pct`, `sand_pct`, `silt_pct`, `pH`,
+`organic_matter`, `bulk_density`, `cec`, `awc`), assigns `soil_group`,
+and drops groups with fewer than `min_observations_per_group` rows. Only
+horizons lying entirely above `max_depth` (`hzdepb_r <= max_depth`) are
+kept.
 
 ## Usage
 
@@ -56,7 +68,9 @@ prepare_nrcs_training_data(
 
 ## Value
 
-Processed data frame ready for GP model building
+Data frame (arranged by `cokey`, `hzdept_r`) holding the input columns
+plus the eight standard property columns, `unsuitable_horizon`,
+`depth_midpoint` and `soil_group`.
 
 ## See also
 
@@ -69,8 +83,8 @@ Other gp-modeling:
 [`extract_depth_length_scale()`](https://jjmaynard.github.io/soilSIM/reference/extract_depth_length_scale.md),
 [`fit_depth_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/fit_depth_gp_models.md),
 [`fit_individual_gp_model()`](https://jjmaynard.github.io/soilSIM/reference/fit_individual_gp_model.md),
-[`fit_local_gp_model_single()`](https://jjmaynard.github.io/soilSIM/reference/fit_local_gp_model_single.md),
 [`predict.soilSIM_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/predict.soilSIM_gp_models.md),
 [`predict_gp_depth_trends()`](https://jjmaynard.github.io/soilSIM/reference/predict_gp_depth_trends.md),
 [`select_optimal_grouping()`](https://jjmaynard.github.io/soilSIM/reference/select_optimal_grouping.md),
-[`validate_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.md)
+[`validate_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.md),
+[`validate_joint_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/validate_joint_correlation_structure.md)

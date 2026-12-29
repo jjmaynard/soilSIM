@@ -14,6 +14,20 @@ could plug in as new adapters supplying either side, without changing
 the fusion core. See the “Multi-Source Raster Fusion Pipeline”
 architecture article for the full function-level reference.
 
+Note on function visibility: the fetchers
+([`fetch_ssurgo_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_percentiles.md),
+[`fetch_solus_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_percentiles.md)),
+[`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md),
+and the cache helpers are exported, but the top-level orchestrators used
+below
+([`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md),
+[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md))
+and
+[`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md)
+are internal. The `eval = FALSE` chunks therefore call them as
+`soilSIM:::run_fusion()` etc.; the cached results loaded in the
+evaluated chunks were produced by those very calls.
+
 ``` r
 
 library(soilSIM)
@@ -34,26 +48,28 @@ aoi <- terra::project(aoi, "epsg:5070")
 
 ## Step 1: Fuse a single property (clay content)
 
-[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
-is the top-level orchestrator: it fetches (and disk-caches) SSURGO
-percentile rasters as the prior, SOLUS100 percentile rasters as the
-likelihood, aligns the two onto one shared grid, and fuses them via
-[`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md),
-which adaptively routes to a closed-form or general grid-KDE fusion
-depending on the property’s distributional shape. By default
-(`resampling = "down"`) the SSURGO prior is resampled (bilinear) onto
-SOLUS100’s coarser 100 m grid, so the fused output sits at SOLUS100’s
-native resolution. Setting `resampling = "up"` instead resamples
-SOLUS100 (nearest-neighbor) onto SSURGO’s finer native grid, so the
-fused output preserves SSURGO’s real map-unit boundary detail instead of
-blurring it away - see the comparison at the end of this step for what
-that tradeoff actually buys:
+`soilSIM:::run_fusion()` is the top-level (internal) orchestrator: it
+fetches (and disk-caches) SSURGO percentile rasters as the prior,
+SOLUS100 percentile rasters as the likelihood, aligns the two onto one
+shared grid, and fuses them via
+[`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md).
+The property’s `dist` selects the distribution family (`"auto"` picks
+one from the AOI’s own percentile skew), and the AOI’s cell count
+selects the route: at or below `threshold_cells` (80,000) a per-cell
+general grid-KDE fusion, above it a closed-form conjugate update. By
+default (`resampling = "down"`) the SSURGO prior is resampled (bilinear)
+onto SOLUS100’s coarser 100 m grid, so the fused output sits at
+SOLUS100’s native resolution. Setting `resampling = "up"` instead
+resamples SOLUS100 (nearest-neighbor) onto SSURGO’s finer native grid,
+so the fused output preserves SSURGO’s real map-unit boundary detail
+instead of blurring it away - see the comparison at the end of this step
+for what that tradeoff actually buys:
 
 ``` r
 
 # The real call this vignette's cached data came from:
 property_config <- list(id = "clay", solus_variable = "claytotal", dist = "normal")
-fusion_clay <- run_fusion(aoi, property_config, top_depth = 0, bottom_depth = 5)
+fusion_clay <- soilSIM:::run_fusion(aoi, property_config, top_depth = 0, bottom_depth = 5)
 ```
 
 ``` r
@@ -69,9 +85,9 @@ names(fusion_clay$posterior)
 #> [1] "mu"          "sigma"       "percentiles"
 ```
 
-The fused posterior for a `dist = "normal"` property routed through
-bayesian_update_general is a pair of rasters - `mu` (posterior mean) and
-`sigma` (posterior standard deviation) - one value per grid cell, at
+The fused posterior for a `dist = "normal"` property (route:
+bayesian_update_general) is a pair of rasters - `mu` (posterior mean)
+and `sigma` (posterior standard deviation) - one value per grid cell, at
 SOLUS100’s native 100 m resolution:
 
 ``` r
@@ -149,11 +165,10 @@ terra::plot(
 
 ![](raster-fusion-ssurgo-solus_files/figure-html/unnamed-chunk-8-1.png)
 
-The SSURGO prior is sparse and blocky (map-unit polygons rasterized onto
-the grid, with `NA` where no delineation lines up with a cell) while the
-SOLUS100 likelihood is a smooth, fully-populated 100 m grid - the fused
-posterior inherits the prior’s spatial support (cells stay `NA` unless
-both inputs contribute) but its clay values are pulled toward the
+The SSURGO prior is blocky (map-unit polygons rasterized onto the grid,
+then resampled) while the SOLUS100 likelihood is a smooth 100 m grid -
+the fused posterior inherits the union of their gaps (cells stay `NA`
+unless both inputs contribute) but its clay values are pulled toward the
 SOLUS100 pattern.
 
 ### Choosing the fusion grid: `resampling = "down"` vs `"up"`
@@ -171,8 +186,8 @@ SSURGO’s real polygon boundaries instead:
 
 # The real call this section's cached "up" data came from - reuses the same live SSURGO/SOLUS
 # fetch as fusion_clay above (only the alignment step differs), via run_fusion()'s disk cache:
-fusion_clay_up <- run_fusion(aoi, property_config, top_depth = 0, bottom_depth = 5,
-                              resampling = "up")
+fusion_clay_up <- soilSIM:::run_fusion(aoi, property_config, top_depth = 0, bottom_depth = 5,
+                                        resampling = "up")
 ```
 
 ``` r
@@ -315,11 +330,44 @@ ggplot(clay_dist_df, aes(x = value, fill = source)) +
 In this AOI, the SSURGO prior’s mass sits mostly at low clay values with
 a long thin tail, while the SOLUS100 likelihood is centered much higher
 (~15-25%). The fused posterior is a sharp, narrow peak near the prior’s
-low end - the closed-form normal-normal update (bayesian_update_general)
-combines both sources weighted by their relative (un)certainty, and here
-it lands close to the prior rather than the likelihood, illustrating
-that “fusion” is a precision-weighted compromise, not a simple average
-of the two inputs.
+low end - the Bayesian update (bayesian_update_general; this AOI has far
+fewer cells than the closed-form threshold, so the general grid-KDE
+route ran) combines both sources weighted by their relative
+(un)certainty, and here it lands close to the prior rather than the
+likelihood, illustrating that “fusion” is a precision-weighted
+compromise, not a simple average of the two inputs.
+
+By default
+[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
+fuses the SSURGO side from each map unit’s real Monte Carlo draws
+(`prior_fusion_method = "raw_draws"`, the default for `dist` of
+`"auto"`, `"normal"`, `"beta"`, `"gamma"` and `"lognormal"`) rather than
+a five-percentile reconstruction; set
+`property_config$prior_fusion_method = "percentile"` to avoid the live
+simulation, and `seed = <integer>` for a reproducible run (given
+identical upstream SSURGO/SOLUS data).
+
+### The same fusion with exported functions only
+
+[`fetch_ssurgo_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_percentiles.md),
+[`fetch_solus_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_percentiles.md),
+[`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md)
+and
+[`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md)
+are exported and reproduce the percentile-reconstruction version of the
+fusion above without `:::` (shown for reference, not run):
+
+``` r
+
+prior <- fetch_ssurgo_percentiles(aoi, "clay", top_depth = 0, bottom_depth = 5)
+lik   <- fetch_solus_percentiles(aoi, "claytotal", top_depth = 0, bottom_depth = 5)
+
+prior_on_solus <- lapply(prior$values, terra::resample, y = lik$values[[1]], method = "bilinear")
+aligned <- align_percentile_probs(prior_on_solus, prior$probs, lik$values, lik$probs)
+fused <- fuse_adaptive(aligned$prior_value_rasters, aligned$lik_value_rasters, aligned$probs,
+                       family = "normal")
+fused$route
+```
 
 ## Step 1b: Percentile output for risk and uncertainty analysis
 
@@ -336,12 +384,12 @@ names(fusion_clay$posterior$percentiles)
 #> [1] "P1"  "P5"  "P10" "P25" "P50" "P75" "P90" "P95" "P99"
 ```
 
-Nine percentiles by default (`FUSE_POSTERIOR_DEFAULT_PROBS`), covering a
-98% interval (P01/P99), a 90% interval (P05/P95), and an 80% interval
-(P10/P90) around the median - deliberately richer than the 5-point set
-SSURGO/SOLUS happen to supply as *input*, since the posterior has no
-such external constraint and tail resolution is exactly what risk-style
-questions need.
+Nine percentiles by default (the internal constant
+`FUSE_POSTERIOR_DEFAULT_PROBS`), covering a 98% interval (P01/P99), a
+90% interval (P05/P95), and an 80% interval (P10/P90) around the
+median - deliberately richer than the 5-point set SSURGO/SOLUS happen to
+supply as *input*, since the posterior has no such external constraint
+and tail resolution is exactly what risk-style questions need.
 
 ### An uncertainty map: the 90% credible interval width
 
@@ -363,7 +411,7 @@ terra::plot(
 )
 ```
 
-![](raster-fusion-ssurgo-solus_files/figure-html/unnamed-chunk-16-1.png)
+![](raster-fusion-ssurgo-solus_files/figure-html/unnamed-chunk-17-1.png)
 
 This map is not spatially uniform - width narrows where the SOLUS100
 likelihood is more informative relative to the SSURGO prior for that
@@ -394,7 +442,7 @@ terra::plot(
 )
 ```
 
-![](raster-fusion-ssurgo-solus_files/figure-html/unnamed-chunk-17-1.png)
+![](raster-fusion-ssurgo-solus_files/figure-html/unnamed-chunk-18-1.png)
 
 Cells flagged here could plausibly have clay content above 25% even
 though their *mean* (`mu`) may sit comfortably below that threshold -
@@ -405,10 +453,10 @@ replacing it.
 ## Step 2: Fuse a compositional group (clay, sand, silt jointly)
 
 Fusing clay/sand/silt independently can break the sum-to-100 constraint
-texture fractions must satisfy.
-[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
-fuses a whole compositional group jointly, in isometric log-ratio (ILR)
-space, guaranteeing every cell’s fused clay + sand + silt sums to 100:
+texture fractions must satisfy. `soilSIM:::run_fusion_group()`
+(internal) fuses a whole compositional group jointly, in isometric
+log-ratio (ILR) space, guaranteeing every cell’s fused clay + sand +
+silt sums to 100:
 
 ``` r
 
@@ -419,7 +467,7 @@ property_configs <- list(
   sand = list(id = "sand", solus_variable = "sandtotal", composition_group = "texture"),
   silt = list(id = "silt", solus_variable = "silttotal", composition_group = "texture")
 )
-fusion_texture <- run_fusion_group(
+fusion_texture <- soilSIM:::run_fusion_group(
   aoi, "texture", composition_groups, property_configs, top_depth = 0, bottom_depth = 5
 )
 ```
@@ -458,7 +506,7 @@ terra::plot(c(fusion_texture$clay$posterior$value,
             mar = c(3.1, 3.1, 5.1, 7.1))
 ```
 
-![](raster-fusion-ssurgo-solus_files/figure-html/unnamed-chunk-21-1.png)
+![](raster-fusion-ssurgo-solus_files/figure-html/unnamed-chunk-22-1.png)
 
 Each member also carries its own fraction’s posterior percentiles, drawn
 from a dedicated raster-native sampler of the fused bivariate-Normal ILR
@@ -514,9 +562,8 @@ The cached data this vignette loads
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)/[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
 live against NRCS Soil Data Access (SSURGO) and
 [`soilDB::fetchSOLUS()`](http://ncss-tech.github.io/soilDB/reference/fetchSOLUS.md)
-(SOLUS100) for the AOI above. Re-run that script to refresh it.
-Producing this vignette’s data surfaced and fixed a real caching bug in
-[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
-(it wasn’t wrapping/unwrapping `SpatRaster`s around its disk cache,
-silently corrupting the cached texture-group result on a second read) -
-fixed in `R/core-fusion.R`.
+(SOLUS100) for the AOI above. Re-run that script to refresh it. The
+cached objects are saved with their rasters wrapped
+([`terra::wrap()`](https://rspatial.github.io/terra/reference/wrap.html)),
+which is why the vignette reads them back through the exported
+[`unwrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md).

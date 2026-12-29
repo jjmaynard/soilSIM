@@ -1,6 +1,10 @@
 # Track Progress
 
-Progress tracking utilities for long-running operations.
+Throttled `INFO`-level progress line with a rough time-remaining
+estimate (based on the option `progress_start_time`, which is set when a
+call with `current == 1` passes the throttle). Silent unless the log
+level allows `INFO` (see
+[`set_verbose_logging()`](https://jjmaynard.github.io/soilSIM/reference/set_verbose_logging.md)).
 
 ## Usage
 
@@ -35,6 +39,10 @@ track_progress(
 - verbose:
 
   Logical; if `TRUE`, temporarily raises the package's log level so
-  `INFO`-level progress messages print for the duration of this call
-  (default `FALSE` - quiet). See
+  `INFO`-level messages print for the duration of this call (default
+  `getOption("ssurgo.verbose", FALSE)`, i.e. quiet). See
   [`set_verbose_logging()`](https://jjmaynard.github.io/soilSIM/reference/set_verbose_logging.md).
+
+## Value
+
+`NULL`, invisibly.

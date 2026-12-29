@@ -2,8 +2,8 @@
 
 Infills missing depth variability values in a horizon data frame by
 replacing missing top and bottom depth bounds with the representative
-depth value plus or minus 2, ensuring that the resulting values are not
-negative.
+depth value plus or minus `RANGE_FALLBACK_HALFWIDTH` (2 cm), ensuring
+that the resulting values are not negative.
 
 ## Usage
 

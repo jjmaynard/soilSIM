@@ -1,9 +1,11 @@
 # Query SSURGO Database for Soil Data by Mukey
 
 Queries the NRCS SSURGO database
-(`mapunit`/`component`/`chorizon`/`chfrags`) for horizon morphology,
-texture, bulk density, water-retention, and rock-fragment-volume data
-for the given map unit key(s).
+(`mapunit`/`component`/`chorizon`/`chfrags`) through
+[`soilDB::SDA_query()`](http://ncss-tech.github.io/soilDB/reference/SDA_query.md)
+for horizon morphology, texture, bulk density, water-retention, and
+rock-fragment-volume data for the given map unit key(s). Requires live
+network access; the result is not cached.
 
 ## Usage
 
@@ -20,17 +22,25 @@ fetch_ssurgo_aws_data(mukeys)
 
 ## Value
 
-A data frame with soil horizon data for the given mukeys, including
-aggregated rock fragment data.
+A data frame, one row per horizon (per `cokey`, ordered by top depth),
+with columns `mukey`, `cokey`, `compname`, `comppct_l/r/h`, `chkey`,
+`hzname`, `hzdept_l/r/h`, `hzdepb_l/r/h`, `hzthk_l/r/h`,
+`sandtotal_l/r/h`, `silttotal_l/r/h`, `claytotal_l/r/h`,
+`dbovendry_l/r/h`, `wthirdbar_l/r/h`, `wfifteenbar_l/r/h` and the
+aggregated `rfv_l/r/h`.
 
 ## Details
 
-This deliberately does not reuse
+Rock fragment volume comes from the `chfrags` table (`fragvol_l/r/h`,
+returned as `rfv_l/r/h`). A horizon can have several `chfrags` rows (one
+per fragment class), so the values are summed per horizon (`chkey`) with
+`na.rm = TRUE`; a horizon with no `chfrags` rows therefore comes back
+with `rfv_l/r/h = 0`, not `NA`.
+
+This is a deliberately narrow, AWS/depth-simulation-specific query and
+does not reuse
 [`execute_ssurgo_query_working()`](https://jjmaynard.github.io/soilSIM/reference/execute_ssurgo_query_working.md)
-(which also joins `mapunit`/`component`/`chorizon`/`chfrags`): that
-function only ever selects `chf.fragsize_r`, never `chf.fragvol_l/r/h`,
-so its rock fragment aggregation path
-([`aggregate_rock_fragment_volume_working()`](https://jjmaynard.github.io/soilSIM/reference/aggregate_rock_fragment_volume_working.md))
-currently produces no data. This function's entire purpose is summing
-`fragvol_l/r/h` per horizon, so delegating would silently drop rock
-fragment volume - a real regression, not a style difference.
+(R/adapter-ssurgo-acquire.R), which builds the much wider,
+`properties`-driven column set used by
+[`download_ssurgo_tabular()`](https://jjmaynard.github.io/soilSIM/reference/download_ssurgo_tabular.md)
+together with its own caching and component-recovery machinery.

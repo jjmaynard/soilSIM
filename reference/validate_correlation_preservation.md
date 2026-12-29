@@ -34,3 +34,10 @@ validate_correlation_preservation(
   `INFO`-level progress messages print for the duration of this call
   (default `FALSE` - quiet). See
   [`set_verbose_logging()`](https://jjmaynard.github.io/soilSIM/reference/set_verbose_logging.md).
+
+## Value
+
+Data frame with one row per depth: `depth_idx`, `depth_value`,
+`max_cor_difference` and `mean_cor_difference` (upper triangle of the
+absolute cross-property correlation difference; `NA` where a depth could
+not be evaluated).

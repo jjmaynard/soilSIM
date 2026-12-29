@@ -25,19 +25,26 @@ apply_depth_gp_to_simulation(
 
 - simulation_results:
 
-  Results from simulate_monte_carlo()
+  A list whose `simulation_data` element is a LONG-format data frame
+  with `cokey`, `hzdept_r`, `simulation_number` and property columns
+  (optionally `metadata`)
 
 - gp_models:
 
-  Optional fitted NRCS GP depth models (from fit_depth_gp_models())
+  Optional fitted NRCS GP depth models (from
+  [`fit_depth_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/fit_depth_gp_models.md))
 
 - cokey_mapping:
 
-  Optional mapping from simulations to NRCS GP groups
+  Optional cokey-to-GP-group mapping (from
+  [`match_soils_to_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/match_soils_to_gp_models.md))
 
 - integration_method:
 
-  Method: "nrcs_gp", "local_gp", or "hybrid" (default = "hybrid")
+  `"nrcs_gp"` (regional models only), `"local_gp"` (per-cokey local GP
+  only) or `"hybrid"` (NRCS step, then local GP fitted on the adjusted
+  data; default). The NRCS step needs both `gp_models` and
+  `cokey_mapping`; without them `"nrcs_gp"` adjusts nothing.
 
 - preserve_correlations:
 
@@ -57,8 +64,11 @@ apply_depth_gp_to_simulation(
 
 - config:
 
-  Integration configuration (uses the package default configuration if
-  NULL)
+  Integration configuration (`default_config("full")` if NULL).
+  `config$validation` supplies data-quality thresholds; the whole list
+  is passed to the per-cokey GP steps, where
+  `config$monte_carlo$vertical_correlation_method` selects
+  `"joint_copula"` (default) or `"gp_quantile_retrofit"`.
 
 - verbose:
 
@@ -69,4 +79,11 @@ apply_depth_gp_to_simulation(
 
 ## Value
 
-Integrated simulation results with realistic depth trends
+List with `integrated_data` (adjusted long-format data),
+`original_simulation_data`, `integration_metadata` (method, properties
+processed, cokey counts, success rate, processing time, versions),
+`validation_results` (from
+[`validate_integration_results()`](https://jjmaynard.github.io/soilSIM/reference/validate_integration_results.md))
+and `original_metadata`; attributes `success_rate`, `processing_time`,
+`validation_passed`. Cokeys with fewer than two rows or whose processing
+fails are absent from `integrated_data`.

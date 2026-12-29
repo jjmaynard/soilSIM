@@ -1,4 +1,4 @@
-# Fetch a SOLUS100 Restriction-Depth Raster, Right-Censoring-Guarded (S2)
+# Fetch a SOLUS100 Restriction-Depth Raster, Right-Censoring-Guarded
 
 The truncation-depth signal for bedrock/restriction-aware AWC
 ([`remarginalize_awc()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_awc.md)'s

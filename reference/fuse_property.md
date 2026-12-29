@@ -1,16 +1,16 @@
-# Fuse a prior and likelihood belief distribution, dispatching by input shape
+# Fuse a prior and likelihood belief distribution (S3 generic)
 
-Unlike the raster-native reference
-([`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md)),
-which dispatches between the general and closed-form routes by AOI cell
-count - a concept with no tabular analogue - this dispatches on the
-SHAPE of `prior`/ `likelihood`: atomic numeric vectors (raw samples)
-route to the fully general
-[`update_prior()`](https://jjmaynard.github.io/soilSIM/reference/update_prior.md);
-named lists of family-native parameters route to the closed-form
-[`fuse_distribution()`](https://jjmaynard.github.io/soilSIM/reference/fuse_distribution.md).
-This removes the "which heuristic" ambiguity entirely, since the
-caller's input shape already determines which route applies.
+`fuse_property()` is an S3 generic that dispatches on the CLASS of
+`prior`:
+
+- a plain numeric vector or plain list goes to `fuse_property.default()`
+  (scalar/vector fusion, documented below);
+
+- a list tagged by
+  [`new_percentile_rasters()`](https://jjmaynard.github.io/soilSIM/reference/new_percentile_rasters.md)
+  goes to `fuse_property.percentile_rasters()` (raster-native fusion,
+  forwarding to the internal
+  [`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md)).
 
 ## Usage
 
@@ -47,7 +47,9 @@ fuse_property(
 
   Either numeric vectors of raw samples (both sides must be vectors), or
   named lists of family-native parameters matching `family` (both sides
-  must be lists).
+  must be lists). For the raster method,
+  [`new_percentile_rasters()`](https://jjmaynard.github.io/soilSIM/reference/new_percentile_rasters.md)
+  lists of percentile-value `SpatRaster`s.
 
 - ...:
 
@@ -93,15 +95,33 @@ fuse_property(
 
 ## Value
 
-For the general route: a numeric vector of posterior samples
+For the default method's general route: a numeric vector of posterior
+samples
 ([`update_prior()`](https://jjmaynard.github.io/soilSIM/reference/update_prior.md)'s
-native output). For the closed-form route: the family-native posterior
+native output). For its closed-form route: the family-native posterior
 parameter list
 ([`fuse_distribution()`](https://jjmaynard.github.io/soilSIM/reference/fuse_distribution.md)'s
 native output). These are NOT the same shape - documented deliberately
 rather than forced into a fake-uniform contract, since the caller
 already knows which shape it's passing in and therefore which shape it
-gets back.
+gets back. For the `percentile_rasters` method: the list returned by
+[`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md)
+(`posterior`, `route`, `route_detail`, `n_fallback_cells`, `dist`,
+`dist_source`, `skew_proxy`).
+
+## Details
+
+The default method dispatches on the SHAPE of `prior`/`likelihood`,
+unlike the raster-native reference
+([`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md)),
+which dispatches between the general and closed-form routes by AOI cell
+count - a concept with no tabular analogue: atomic numeric vectors (raw
+samples) route to the fully general
+[`update_prior()`](https://jjmaynard.github.io/soilSIM/reference/update_prior.md);
+named lists of family-native parameters route to the closed-form
+[`fuse_distribution()`](https://jjmaynard.github.io/soilSIM/reference/fuse_distribution.md).
+This removes the "which heuristic" ambiguity entirely, since the
+caller's input shape already determines which route applies.
 
 ## See also
 

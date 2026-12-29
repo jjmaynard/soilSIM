@@ -36,7 +36,7 @@ header for the positional-role convention this depends on.
 `caco3`/`ec`/`ecec`/`gypsum`/`sar` -\> themselves: these 5 chemistry
 properties have **no** entry in
 [`.kssl_property_matrices()`](https://jjmaynard.github.io/soilSIM/reference/dot-kssl_property_matrices.md) -
-the identity passthrough exists so
+the identity entries exist so
 [`build_kssl_fallback_matrix()`](https://jjmaynard.github.io/soilSIM/reference/build_kssl_fallback_matrix.md)
 recognizes them as "mapped" property names, but its own
 `mapped_kssl_names %in% rownames(kssl_source)` check (see that

@@ -34,14 +34,17 @@ simulate_vg_aws(data, n_simulations = 100)
 A named list (one element per row, keyed
 `paste(layerID, i, sep = "_")`), each a data frame of `n_simulations`
 draws with columns `alpha`, `n`, `theta_r`, `theta_s`, `sim_num`,
-`theta_fc`, `theta_pwp`, `AWHC`. Rows with any missing van Genuchten
-parameter are skipped (absent from the result).
+`theta_fc`, `theta_pwp`, `AWHC`. Rows whose `alpha`, `npar`, `theta_r`
+or `theta_s` mean is missing are skipped silently (absent from the
+result, so the list can be shorter than `nrow(data)`; the `i` in each
+name is the original row index).
 
 ## Behavioral notes
 
 - `set.seed(123)` is called **inside** the per-row loop, so every row
   re-seeds and draws from an identically-seeded random stream rather
-  than an evolving one across rows.
+  than an evolving one across rows. It also resets the caller's global
+  RNG state.
 
 - Sampled `alpha`/`n` values are back-transformed via `10^(...)`: the
   input `data$alpha`/`data$npar` (and their SDs) are treated as already

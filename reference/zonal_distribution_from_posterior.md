@@ -1,4 +1,4 @@
-# Zonal (per-mukey) Reduction of a Fused Posterior Raster - Benchmark Baseline
+# Zonal (per-mukey) Reduction of a Fused Posterior Raster
 
 Collapses
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)'s
@@ -8,8 +8,7 @@ means of its percentile layers, in the `low`/`rep`/`high` shape
 [`fuse_observed_data_into_priors()`](https://jjmaynard.github.io/soilSIM/reference/fuse_observed_data_into_priors.md)'s
 `observed_data_by_mukey` accepts. **Percentile-based only - there is
 deliberately no point-estimate ("mean") path**, which would narrow the
-fed-back prior and understate uncertainty (see the design doc's Problem
-A redraft).
+fed-back prior and understate uncertainty.
 
 ## Usage
 
@@ -48,10 +47,8 @@ Named list keyed by mukey code, each element `c(low =, rep =, high =)`.
 
 ## Details
 
-Its sole purpose is the A.6 benchmark: the mukey-collapsed comparison
-arm for
-[`remarginalize_ensemble_to_posterior()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_ensemble_to_posterior.md),
-run through the *same* tabular Monte Carlo machinery via
-`observed_data_by_mukey`. Kept `@keywords internal` until that benchmark
-says whether the cheap path is adequate for production (then promote) or
-not (then delete).
+It is the mukey-collapsed comparison arm for
+[`remarginalize_ensemble_to_posterior()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_ensemble_to_posterior.md)
+(which keeps per-pixel marginals), run through the *same* tabular Monte
+Carlo machinery via `observed_data_by_mukey`. Internal
+(`@keywords internal`); no other package code calls it.

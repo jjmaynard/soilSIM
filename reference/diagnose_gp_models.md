@@ -1,6 +1,9 @@
-# Validate GP Model Workflow
+# Diagnose GP Model Workflow
 
-Validate GP Model Workflow
+Runs four guarded checks on a fitted GP depth-model set: training
+performance, prediction smoothness, depth-trend realism and k-fold
+cross-validation. Only properties whose model `type` is
+`"stratified_grouped"` are assessed.
 
 ## Usage
 
@@ -17,15 +20,20 @@ diagnose_gp_models(
 
 - gp_models:
 
-  GP models from gp_modeling module
+  GP models from
+  [`fit_depth_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/fit_depth_gp_models.md).
 
 - training_data:
 
-  Original training data
+  Original training data (`cokey`, `hzdept_r` and one column per
+  property); may be `NULL`.
 
 - config:
 
-  GP validation configuration
+  GP validation configuration; `NULL` uses `default_config("gp_models")`
+  (the full default configuration). Optional keys:
+  `data_quality_thresholds`, `performance_criteria`,
+  `prediction_criteria`, `realism_criteria`, `cv_criteria`.
 
 - verbose:
 
@@ -36,4 +44,5 @@ diagnose_gp_models(
 
 ## Value
 
-GP model validation results
+List with `model_performance`, `prediction_quality`,
+`depth_trend_realism`, `cross_validation`, `training_data_quality`.

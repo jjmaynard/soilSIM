@@ -27,4 +27,7 @@ evaluate_simulated_depths(simulated_profiles, horizon_data)
 ## Value
 
 A data frame containing rows (horizons) where the simulated depths are
-out of range.
+out of range (`mukey`, `cokey`, `compname`, `hzname`, `top`, `bottom`,
+`hzdept_l`, `hzdepb_h`, `out_of_range`). Horizons whose
+`hzdept_l`/`hzdepb_h` are `NA` cannot be assessed and appear as all-`NA`
+rows.

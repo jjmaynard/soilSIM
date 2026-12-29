@@ -25,10 +25,14 @@ simulate_cokey_generalized(
 
 - sim_cokey:
 
-  A data frame of horizon rows for one cokey, with a `genhz` column and
-  a `sim_comppct` column (number of realizations to simulate for that
-  row - see
-  [`simulate_component_composition()`](https://jjmaynard.github.io/soilSIM/reference/simulate_component_composition.md)).
+  A data frame of horizon rows for one cokey, with `genhz`, `compname`,
+  `mukey`, `cokey`, `hzdept_r`, `hzdepb_r` and `sim_comppct` columns
+  (`sim_comppct` = number of realizations to simulate for that row - see
+  [`simulate_component_composition()`](https://jjmaynard.github.io/soilSIM/reference/simulate_component_composition.md)),
+  plus the `_l/_r/_h` triplet columns of the properties to simulate. A
+  property is simulated for a row only when all three of its columns
+  exist and none is `NA`; texture additionally needs all nine
+  sand/silt/clay columns.
 
 - correlation_matrices:
 
@@ -71,9 +75,16 @@ simulate_cokey_generalized(
 ## Value
 
 A data frame of simulated property values across all rows/realizations,
-with `compname`, `mukey`, `cokey`, `hzdept_r`, `hzdepb_r`,
-`simulation_number`, `unique_id`, and (when `sim_cokey` itself has a
-`bound_sd` column - see
+or `NULL` when no row yields a simulation. Property columns are those
+simulated among `db`, `wr_3b`, `wr_15b` (both converted to fractions,
+`/ 100`), `rfv`, `ph`, `cec`, `soc`, `caco3`, `ec`, `ecec`, `gypsum`,
+`sar`, and `sand_total`/`silt_total`/`clay_total` (percent, summing to
+100; absent for rows whose texture step failed). Identifier columns are
+`compname`, `mukey`, `cokey`, `hzdept_r`, `hzdepb_r`,
+`simulation_number`, `unique_id` (`"<cokey>-<NN>"`; `NN` is
+`simulation_number` zero-padded to 2 digits and repeats across the
+horizon rows of a cokey), and (when `sim_cokey` itself has a `bound_sd`
+column - see
 [`attach_osd_boundary_distinctness()`](https://jjmaynard.github.io/soilSIM/reference/attach_osd_boundary_distinctness.md))
 `bound_sd`. The `soc` column is an SSURGO-organic-matter-**derived SOC
 estimate** (`om * OM_TO_SOC_FACTOR`, the inverse Van Bemmelen factor) -

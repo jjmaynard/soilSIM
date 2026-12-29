@@ -1,6 +1,10 @@
 # Build a cache key for one AOI/property/depth-window/kind combination
 
-Build a cache key for one AOI/property/depth-window/kind combination
+The key is `"raster_"`, the first 12 characters of
+[`digest::digest()`](https://eddelbuettel.github.io/digest/man/digest.html)
+of the AOI's WKT, then `id`, `top_depth`, `bottom_depth`, and `kind`,
+joined with underscores, with every character outside `[A-Za-z0-9_-]`
+replaced by `"_"`.
 
 ## Usage
 
@@ -26,16 +30,29 @@ build_cache_key(aoi_vect, id, top_depth, bottom_depth, kind)
 
 - kind:
 
-  A short string distinguishing what's cached for this key (e.g.
-  `"ssurgo"`, `"solus"`, `"texture_group"`, `"posterior"`).
+  A short string distinguishing what's cached for this key. Kinds used
+  by the package: `"ssurgo"`, `"solus"`, `"texture_group"`,
+  `"texture_group_raw_draws"`, `"posterior"`, `"posterior_raw_draws"`,
+  `"mukey_grid"`, `"ssurgo_tabular"`.
 
 ## Value
 
 A character string, safe for use as a filename.
 
+## Details
+
+Only the WKT of the AOI's FIRST geometry
+(`terra::geom(aoi_vect, wkt = TRUE)[1]`) is hashed, so a multi-feature
+`SpatVector` shares keys with its first feature alone; and neither the
+CRS nor options such as `resampling`/`prior_fusion_method` are part of
+the key (the orchestrators encode the latter via `kind`, e.g.
+`"texture_group"` vs `"texture_group_raw_draws"`).
+
 ## See also
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),
 [`cache_set()`](https://jjmaynard.github.io/soilSIM/reference/cache_set.md),

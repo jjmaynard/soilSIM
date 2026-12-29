@@ -33,14 +33,20 @@ metalog_moments_raster(
 
 - p_grid:
 
-  Probability grid for the quadrature.
+  Probability grid for the quadrature (default
+  `seq(0.001, 0.999, by = 0.005)`).
+
+## Value
+
+`list(mu = SpatRaster, sigma = SpatRaster)` - the metalog's mean/sd, or
+the Normal fallback's `mu`/`sigma` in infeasible cells.
 
 ## Known limitation
 
-This is new glue code with no prior validated version (unlike the rest
-of this file's math, which was validated against `fitdistrplus`/
-closed-form references) - spot-check against real data before trusting
-it in production, per the original source bundle's own caveat.
+This quadrature glue has not been validated against an independent
+reference (unlike the rest of this file's math, which is checked against
+`fitdistrplus`/closed-form references) - spot-check against real data
+before trusting it in production.
 
 Uses
 [`quantile_metalog_linear_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_metalog_linear_raster.md)

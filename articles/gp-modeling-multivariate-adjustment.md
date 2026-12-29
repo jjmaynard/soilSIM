@@ -7,11 +7,13 @@ end, and its final step only touches Gaussian-process (GP) depth
 modeling briefly - fitting one set of stratified GP models and plotting
 a single depth trend. This vignette is a companion, finer-grained tour
 of the same functional group: it walks through the *individual*
-functions in `R/core-gp.R` and `R/core-gp.R` one at a time, explains
-what each parameter controls (not just how to call the function), and
-shows parameter effects visually. See the “GP Modeling & Multivariate
-Adjustment” architecture article for the full function-level
-architecture reference this vignette is drawn from.
+functions in `R/core-gp.R` one at a time, explains what each parameter
+controls (not just how to call the function), and shows parameter
+effects visually. See the “GP Modeling & Multivariate Adjustment”
+architecture article for the full function-level architecture reference
+this vignette is drawn from. Exported functions are called directly; the
+few internal helpers that appear in prose or in code that is not
+evaluated are written `soilSIM:::name()`.
 
 Functions covered, in order:
 
@@ -39,7 +41,10 @@ Functions covered, in order:
 9.  [`preserve_correlation_structure_joint()`](https://jjmaynard.github.io/soilSIM/reference/preserve_correlation_structure_joint.md) -
     the joint depth x property copula method (the package default),
     compared against the `gp_quantile_retrofit` method from Step 7 above
-    on this vignette’s own real fitted GP models
+    on this vignette’s own real fitted GP models, using
+    [`extract_depth_length_scale()`](https://jjmaynard.github.io/soilSIM/reference/extract_depth_length_scale.md)
+    and
+    [`validate_joint_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/validate_joint_correlation_structure.md)
 
 This vignette reuses the same real, cached Amador County, CA SSURGO data
 (`inst/extdata/ssurgo_amador.rds`) that
@@ -62,12 +67,13 @@ output of
 before any missing-value infilling.
 [`fetch_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_data.md)
 is the real, live call that produced the cached data (shown for
-reference only - not run here):
+reference only - not run here). It is an internal function, so it is
+reached with `soilSIM:::`:
 
 ``` r
 
 # The real call the cached data came from:
-ssurgo_amador <- fetch_ssurgo_data(
+ssurgo_amador <- soilSIM:::fetch_ssurgo_data(
   aoi_wkt = "POLYGON((-120.5 38.5, -120.4 38.5, -120.4 38.6, -120.5 38.6, -120.5 38.5))",
   properties = c("sandtotal", "claytotal", "silttotal", "dbovendry", "ph1to1h2o",
                  "cec7", "om", "wthirdbar", "wfifteenbar"),
@@ -114,7 +120,9 @@ Internally it also validates data quality, standardizes property names,
 flags and removes unsuitable horizons (bedrock, cemented pans, etc.),
 and coalesces synonym columns (`claytotal_r`/`clay_r`/`clay` -\>
 `clay_pct`, and similarly for the other seven standard properties) - see
-the doc for the full algorithm.
+the GP modeling reference
+(`docs/05_gp_modeling_multivariate_adjustment.md`) for the full
+algorithm.
 
 ``` r
 
@@ -158,11 +166,13 @@ select_optimal_grouping(horizon_data, min_profiles = 3, min_obs = 15, target_gro
 #> [1] "soil_series"
 ```
 
-For this small AOI, asking for far more adequate groups than the data
-can really support (`target_groups = 15`) either falls back to a coarser
-strategy or falls back to the best-available option with a warning
-logged - a direct illustration of `target_groups` trading off grouping
-resolution against data adequacy per group.
+For this small AOI, `target_groups = 3` is met by `soil_series`. Asking
+for far more adequate groups than the data can really support
+(`target_groups = 15`) logs a warning and returns the best-available
+strategy - the one with the *most* adequate groups (here `soil_series`
+again, with 8 adequate groups), not necessarily a coarser one - a direct
+illustration of `target_groups` trading off grouping resolution against
+data adequacy per group.
 
 ## Step 3: Fitting depth-trend GP models
 
@@ -174,8 +184,9 @@ against (scaled) depth - i.e., a smooth, flexible depth-trend curve with
 uncertainty, rather than a single depth-independent mean. Groups that
 are too small get folded into progressively coarser fallback groups
 (particle size -\> great group -\> suborder -\> order -\> a general
-pool) via `apply_hierarchical_grouping()` before fitting, so every group
-that reaches
+pool) via
+[`apply_hierarchical_grouping()`](https://jjmaynard.github.io/soilSIM/reference/apply_hierarchical_grouping.md)
+before fitting, so every group that reaches
 [`fit_individual_gp_model()`](https://jjmaynard.github.io/soilSIM/reference/fit_individual_gp_model.md)
 has enough training points.
 
@@ -279,7 +290,7 @@ single_fit$diagnostics
 #> [1] 18.84615 32.00000
 #> 
 #> $training_rmse
-#> [1] 4.544647e-15
+#> [1] 5.566033e-15
 #> 
 #> $log_likelihood
 #> [1] NA
@@ -395,11 +406,13 @@ and sand content are naturally anti-correlated within a horizon;
 adjusting each to its own trend independently reshuffles which simulated
 clay value is paired with which simulated sand value).
 [`adjust_simulation_depthwise()`](https://jjmaynard.github.io/soilSIM/reference/adjust_simulation_depthwise.md)
-avoids this by computing a single *reference quantile* per simulation
-(from the primary property’s surface-depth distribution) and using that
-same quantile - not each property’s own independent quantile - to drive
-every property’s adjustment, so realization *j*’s properties all move
-together.
+works on the surface-depth ranks instead: each depth’s adjusted value is
+the previous depth’s adjusted value scaled by the GP mean ratio and is
+then rank-remapped onto that depth’s own simulated values, so every
+realization keeps the rank it had at the surface, for every property.
+(The “reference quantile” computed from `primary_property`’s surface
+values cancels algebraically in that arithmetic, so `primary_property`
+has no numeric effect on the result.)
 
 To demonstrate concretely with real fitted models, build a small
 synthetic set of “before adjustment” Monte Carlo-style realizations for
@@ -504,13 +517,13 @@ ggplot(cor_comparison, aes(x = stage, y = correlation, fill = correlation)) +
 
 ![](gp-modeling-multivariate-adjustment_files/figure-html/unnamed-chunk-12-1.png)
 
-Adjusting each property in isolation lets its quantile ordering drift
-away from the other property’s - clay’s deep-depth quantile ranking no
-longer lines up with sand’s, so their correlation degrades from the
-original. The joint, correlation-preserving call keeps both properties
-keyed to the *same* per-simulation reference quantile at every depth, so
-the original correlation survives the depth-trend adjustment nearly
-intact.
+In this fixture all three bars are essentially the same (the adjusted
+correlations match the original to about three decimals). That is
+expected: every realization has the same rank at every depth, so each
+property keeps the surface ordering whether it is adjusted alone or
+together with the other one, and the original clay-sand correlation
+survives the depth-trend adjustment nearly intact. The same mechanism is
+what makes the method rigid vertically - see Step 9.
 
 ## Step 7: `preserve_correlation_structure()` / `apply_gp_depth_trends()` - the long-format path
 
@@ -529,14 +542,14 @@ present, and
 is explicitly set - see Step 9 below for the package’s actual current
 default, `"joint_copula"` - then reshapes back) and
 [`preserve_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/preserve_correlation_structure.md)
-itself (the identical reference-quantile algorithm - same
+itself (an internal function; the same rank-carrying algorithm - same
 `calculate_safe_gp_ratio()` clamped-ratio step, same
 `apply_quantile_adjustment()` reference-quantile nudge, same
 `correct_distribution_shape()` marginal-distribution remap - just
 operating on `property_matrices`/`gp_predictions` named lists rather
 than being handed `gp_models` objects directly).
 [`apply_gp_depth_trends()`](https://jjmaynard.github.io/soilSIM/reference/apply_gp_depth_trends.md)
-is used indirectly below, via
+is exported and is used indirectly below, via
 [`apply_nrcs_trend_adjustments()`](https://jjmaynard.github.io/soilSIM/reference/apply_nrcs_trend_adjustments.md)
 and
 [`apply_local_gp_adjustments()`](https://jjmaynard.github.io/soilSIM/reference/apply_local_gp_adjustments.md).
@@ -545,7 +558,7 @@ and
 
 Two different sources of “what depth trend should this cokey be nudged
 toward” exist in the package, and they’re used via two different
-functions:
+exported functions:
 
 - **[`apply_nrcs_trend_adjustments()`](https://jjmaynard.github.io/soilSIM/reference/apply_nrcs_trend_adjustments.md)** -
   looks up the cokey’s matched *regional* GP model group (from
@@ -564,9 +577,12 @@ functions:
   training points it is much more sensitive to noise in that one
   profile.
 
-`apply_depth_gp_to_simulation(integration_method = "hybrid")` (the
-default) actually applies both, in sequence, per cokey. Demonstrate the
-two independently on the synthetic `demo_cokey_data` built from Step 6’s
+The internal whole-dataset integrator
+`soilSIM:::apply_depth_gp_to_simulation(integration_method = "hybrid")`
+(the default) applies both, in sequence, per cokey (the local GP is
+fitted on the data the NRCS step already adjusted). The SSURGO
+simulation pipeline itself uses only the local step. Demonstrate the two
+independently on the synthetic `demo_cokey_data` built from Step 6’s
 matrices (which, by construction, has *no* real depth trend - just noise
 around a constant mean at each depth - so any trend either function
 introduces is coming entirely from the adjustment itself):
@@ -804,7 +820,7 @@ depth_cor_df <- rbind(
   data.frame(
     depth = vc_depths,
     correlation = joint_check$achieved_depth_correlation$claytotal[1, ],
-    method = "joint_copula\n(new, opt-in)"
+    method = "joint_copula\n(default)"
   )
 )
 
@@ -851,20 +867,31 @@ This is real AOI data (Amador County SSURGO, via the same cached data
 and fitted GP models used throughout this vignette) run through both
 methods with identical synthetic Monte Carlo-style inputs -
 offline-reproducible without a live network call. `joint_copula` is the
-package default and is reachable through
-[`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)/[`apply_depth_gp_to_simulation()`](https://jjmaynard.github.io/soilSIM/reference/apply_depth_gp_to_simulation.md)’s
-own top-level config as well as via
+package default. It is selected by
+`config$monte_carlo$vertical_correlation_method` (a nested config, as
+[`default_monte_carlo_config()`](https://jjmaynard.github.io/soilSIM/reference/default_monte_carlo_config.md)
+returns; a missing key means `"joint_copula"`), and that config reaches
 [`apply_gp_depth_trends()`](https://jjmaynard.github.io/soilSIM/reference/apply_gp_depth_trends.md)
-directly. The depth kernel’s discontinuity-gating defaults
-(`distinctness_range`/`min_gate_weight`) are off by default
+through
+[`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md),
+[`apply_local_gp_adjustments()`](https://jjmaynard.github.io/soilSIM/reference/apply_local_gp_adjustments.md),
+[`apply_nrcs_trend_adjustments()`](https://jjmaynard.github.io/soilSIM/reference/apply_nrcs_trend_adjustments.md)
+and the internal `soilSIM:::apply_depth_gp_to_simulation()`, as well as
+directly. The copula draws are not seeded inside these functions; call
+[`set.seed()`](https://rdrr.io/r/base/Random.html) first (or pass
+`seed =` to
+[`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md))
+for reproducible output. The depth kernel’s discontinuity-gating
+defaults (`distinctness_range`/`min_gate_weight`) are off by default
 (`vertical_correlation_gating = FALSE`), pending calibration against
 real KSSL/SSURGO profile lag-correlations.
 
 ## Where this data came from
 
 The cached data this vignette loads (`inst/extdata/ssurgo_amador.rds`)
-was produced once by `data-raw/build_vignette_data.R`, which calls
+is a live NRCS Soil Data Access download for the AOI used above (the
 [`fetch_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_data.md)
-live against NRCS Soil Data Access for the AOI used above - the same
-cached file `getting-started-monte-carlo.Rmd` uses. Re-run that script
-to refresh it.
+call shown in Step 0), prepared by the maintainer script
+`data-raw/build_vignette_data.R` - the same cached file
+`getting-started-monte-carlo.Rmd` uses. Regenerating it needs network
+access.

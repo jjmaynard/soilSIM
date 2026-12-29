@@ -2,9 +2,9 @@
 
 Builds plots from `components` (the upstream workflow outputs) and
 `validation_results` (this file's assessments). Each of the 5 categories
-is independently tryCatch-wrapped, so a missing or malformed component
-degrades that one category to an empty list rather than failing the
-whole call.
+is independently `tryCatch`-wrapped, so a missing or malformed component
+(or a missing Suggests package) degrades that one category to an empty
+list rather than failing the whole call.
 
 ## Usage
 
@@ -28,10 +28,10 @@ generate_comprehensive_diagnostics(components, validation_results, output_dir)
 
 - output_dir:
 
-  If non-NULL, each plot is additionally saved there (nothing downstream
-  currently consumes these plot objects otherwise -
-  generate_html_report()/generate_markdown_report()/generate_pdf_report()
-  are themselves still-unimplemented stubs).
+  If non-NULL, each ggplot is additionally saved there as a PNG (the
+  correlation plot is always written to a PNG, in `output_dir` or
+  [`tempdir()`](https://rdrr.io/r/base/tempfile.html)); if `NULL` the
+  plot objects are returned.
 
 ## Value
 

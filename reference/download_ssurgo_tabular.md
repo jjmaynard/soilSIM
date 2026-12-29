@@ -1,8 +1,14 @@
 # Download SSURGO Tabular Data with Comprehensive Processing
 
-Version of the proven download_ssurgo_tabular function with additional
-caching, validation, and reporting capabilities while maintaining
-compatibility with existing soil property simulation workflows.
+Master SSURGO tabular download: resolves an area of interest to map unit
+keys, runs one Soil Data Access (SDA) query for component, horizon,
+rock-fragment (`chfrags`) and (optionally) restriction/texture rows,
+aggregates rock-fragment volume to one value per horizon, flags
+restrictive/organic/unsuitable horizons, recovers components that have
+no horizon rows, validates the result, and optionally caches it on disk.
+Internal (not exported); call it as
+`soilSIM:::download_ssurgo_tabular()`. The AOI polygon is replaced by
+its bounding box (EPSG:5070) before the mukey lookup.
 
 ## Usage
 
@@ -10,7 +16,7 @@ compatibility with existing soil property simulation workflows.
 download_ssurgo_tabular(
   aoi_wkt,
   properties = c("sandtotal", "claytotal", "silttotal", "dbovendry", "ph1to1h2o", "cec7",
-    "om", "wthirdbar", "wfifteenbar", "caco3", "ec", "ecec", "gypsum", "sar"),
+    "om", "wthirdbar", "wfifteenbar", "caco3", "ec", "ecec", "gypsum", "sar", "rfv"),
   include_restrictions = TRUE,
   cache_dir = NULL,
   force_download = FALSE,
@@ -31,10 +37,13 @@ download_ssurgo_tabular(
 
   Character vector. Soil properties to download. Default: c("sandtotal",
   "claytotal", "silttotal", "dbovendry", "ph1to1h2o", "cec7", "om",
-  "wthirdbar", "wfifteenbar", "caco3", "ec", "ecec", "gypsum", "sar").
-  Each needs a matching row in
+  "wthirdbar", "wfifteenbar", "caco3", "ec", "ecec", "gypsum", "sar",
+  "rfv"). Each needs a matching row in
   [`build_ssurgo_property_lookup()`](https://jjmaynard.github.io/soilSIM/reference/build_ssurgo_property_lookup.md)
-  to reach the SQL query.
+  to reach the SQL query. "rfv" (rock fragment volume) is the one entry
+  backed by the one-to-many `chfrags` child table rather than a plain
+  `chorizon` column - see
+  [`aggregate_rock_fragment_volume_working()`](https://jjmaynard.github.io/soilSIM/reference/aggregate_rock_fragment_volume_working.md).
 
 - include_restrictions:
 
@@ -100,6 +109,24 @@ List containing:
   empty if none. Always empty for a cache hit (see Component recovery
   section below).
 
+## Details
+
+Property names in `properties` are matched exactly (no synonyms) against
+[`build_ssurgo_property_lookup()`](https://jjmaynard.github.io/soilSIM/reference/build_ssurgo_property_lookup.md);
+names without a lookup row are silently left out of the SQL query.
+Rock-fragment volume (`"rfv"`) is fetched from `chfrags`
+(`fragvol_l/r/h` aliased to `rfv_l/r/h`) and summed per horizon by
+[`aggregate_rock_fragment_volume_working()`](https://jjmaynard.github.io/soilSIM/reference/aggregate_rock_fragment_volume_working.md);
+a horizon with no `chfrags` rows gets an explicit
+`rfv_l = rfv_r = rfv_h = 0`. The `unsuitable_horizon` column written
+here comes from
+[`is_unsuitable()`](https://jjmaynard.github.io/soilSIM/reference/is_unsuitable.md)
+with its default `exclude_organic = FALSE` (organic horizons are flagged
+unsuitable); the infilling stage recomputes it with
+`exclude_organic = TRUE`. Cache files are `.rds` files named from
+digests of the AOI WKT, the sorted `properties` and the
+`include_restrictions` flag, and are ignored once older than 30 days.
+
 ## Component recovery (on by default)
 
 [`execute_ssurgo_query_working()`](https://jjmaynard.github.io/soilSIM/reference/execute_ssurgo_query_working.md)'s
@@ -116,15 +143,15 @@ docs for the exact averaging rule. Synthesized rows are tagged
 `component_synthesized = TRUE` and
 `infill_method = "component_aoi_average"` in `ssurgo_data` for
 traceability. A component with no AOI sibling to recover from is left
-out of `ssurgo_data` (same as before this feature existed) but reported
-in `components_missing_horizons` instead of vanishing with zero trace.
+out of `ssurgo_data` but reported in `components_missing_horizons`
+instead of vanishing with zero trace.
 
-## Cache invalidation
+## Cache behavior
 
-A cache entry (`cache_dir`) written before this feature shipped, or
-before it was extended, predates component recovery entirely -
-`ssurgo_data` in that cached entry won't contain any synthesized rows,
-and a cache hit always returns empty `components_missing_horizons`/
-`components_recovered` placeholders regardless of what a fresh download
-would find (only counts, not the full data frames, are persisted via
-`metadata`). Clear the cache to pick up recovered components.
+A cache hit returns the cached `ssurgo_data` exactly as it was written,
+and always returns empty
+`components_missing_horizons`/`components_recovered` placeholders (the
+full data frames are not persisted). A cache file contains only what the
+download that wrote it produced, so an entry written by an older version
+has no synthesized components or rock-fragment values. Use
+`force_download = TRUE` or clear `cache_dir` to refresh it.

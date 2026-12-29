@@ -1,6 +1,17 @@
-# Process Horizon Data (Working Compatible)
+# Process Horizon Data
 
-Process Horizon Data (Working Compatible)
+Horizon-level cleaning pipeline used by
+[`process_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/process_ssurgo_data.md).
+Steps run in a fixed order (each one optional): standardize column names
+([`standardize_property_names()`](https://jjmaynard.github.io/soilSIM/reference/standardize_property_names.md)),
+flag unsuitable horizons
+([`is_unsuitable()`](https://jjmaynard.github.io/soilSIM/reference/is_unsuitable.md)),
+clean each known soil-property column with
+[`clean_property_data()`](https://jjmaynard.github.io/soilSIM/reference/clean_property_data.md)
+(`outlier_policy = "soil_aware"`), drop invalid horizon records
+(missing/inconsistent depths, missing `cokey`, depths beyond
+`max_depth`), and add derived columns (`hzthk_r`, `hz_midpoint`,
+`awc_r`).
 
 ## Usage
 
@@ -53,7 +64,11 @@ process_ssurgo_horizons(
 
 ## Value
 
-List with processed horizon data and processing statistics
+List with `processed_data` (cleaned horizon data frame) and
+`processing_stats` (`initial_rows`, `unsuitable_horizons`,
+`cleaning_reports`, `removed_invalid`, `final_rows`, `rows_retained`,
+`unique_cokeys`, `depth_range`, `avg_horizon_thickness`,
+`property_completeness`).
 
 ## See also
 

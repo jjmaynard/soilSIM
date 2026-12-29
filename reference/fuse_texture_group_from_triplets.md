@@ -5,12 +5,15 @@ Wraps `core-distributions.R`'s
 (once per side) +
 [`fuse_bivariate_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_bivariate_normal.md) +
 [`sample_ilr_posterior()`](https://jjmaynard.github.io/soilSIM/reference/sample_ilr_posterior.md)
-for future joint texture-prior updating. Independent per-fraction fusion
-(e.g. three separate
+for joint texture-prior updating; `core-montecarlo.R`'s
+[`fuse_observed_data_into_priors()`](https://jjmaynard.github.io/soilSIM/reference/fuse_observed_data_into_priors.md)
+calls it once per horizon. Independent per-fraction fusion (e.g. three
+separate
 [`fuse_beta()`](https://jjmaynard.github.io/soilSIM/reference/fuse_beta.md)
-calls) measurably breaks sum-to-100 (documented upstream: up to 10.5
-percentage points on realistic synthetic data) - this is why the fusion
-happens jointly, in ILR space, instead.
+calls) measurably breaks sum-to-100 (up to 10.5 percentage points on
+realistic synthetic data) - this is why the fusion happens jointly, in
+ILR space, instead. Internal: reach it with
+`soilSIM:::fuse_texture_group_from_triplets()`.
 
 ## Usage
 

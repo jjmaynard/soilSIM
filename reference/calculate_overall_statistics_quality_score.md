@@ -1,10 +1,13 @@
 # Calculate Overall Statistics Quality Score
 
-Real composite score averaging whichever of `data_validation`'s quality
+Composite score averaging whichever of `data_validation`'s quality
 score, `validation_results`'s validation score, and the
 [`assess_correlation_quality()`](https://jjmaynard.github.io/soilSIM/reference/assess_correlation_quality.md)/[`assess_distribution_quality()`](https://jjmaynard.github.io/soilSIM/reference/assess_distribution_quality.md)/
 [`assess_outlier_quality()`](https://jjmaynard.github.io/soilSIM/reference/assess_outlier_quality.md)
-scores are available.
+scores are available. Note that the whole `distribution_analysis` object
+is passed to
+[`assess_distribution_quality()`](https://jjmaynard.github.io/soilSIM/reference/assess_distribution_quality.md),
+so that component is always 1.0.
 
 ## Usage
 

@@ -3,7 +3,9 @@
 The single property-value cleaner for the whole package: parse
 string/factor cells to numeric, null non-finite values, optionally flag
 statistical outliers, then clamp to hardcoded physical-plausibility
-bounds. Both the tabular pipeline
+bounds (relaxed for organic-material rows when an `om_r` column is
+present: lower bulk-density floor, higher water-retention/CEC ceilings).
+Both the tabular pipeline
 ([`process_ssurgo_data()`](https://jjmaynard.github.io/soilSIM/reference/process_ssurgo_data.md))
 and the infilling hierarchy
 ([`infill_soil_property()`](https://jjmaynard.github.io/soilSIM/reference/infill_soil_property.md))

@@ -1,6 +1,10 @@
 # Get Validation Defaults by Context
 
-Get appropriate default validation parameters for different contexts
+Returns default geometry-validation parameters (`area_limits`,
+`complexity_limits`, `bounds_check`) for the `"geographic"`,
+`"projected"` and `"custom"` validation contexts; any other value
+returns a generic set. Despite its name it does not configure the
+diagnostics functions.
 
 ## Usage
 
@@ -12,15 +16,18 @@ default_diagnostics_config(context, crs)
 
 - context:
 
-  Validation context
+  Validation context: `"geographic"`, `"projected"` or `"custom"`
+  (anything else returns the generic defaults).
 
 - crs:
 
-  Coordinate reference system
+  Coordinate reference system (currently unused).
 
 ## Value
 
-Default validation parameters
+Named list with `area_limits`, `complexity_limits` and `bounds_check`;
+the first and last can be `NULL` for the
+`"projected"`/`"custom"`/generic contexts.
 
 ## Usage note
 
@@ -37,8 +44,10 @@ sync by hand if either changes.
 
 Other utilities:
 [`available_properties()`](https://jjmaynard.github.io/soilSIM/reference/available_properties.md),
+[`classify_horizon_material()`](https://jjmaynard.github.io/soilSIM/reference/classify_horizon_material.md),
 [`default_config()`](https://jjmaynard.github.io/soilSIM/reference/default_config.md),
 [`default_property_synonyms()`](https://jjmaynard.github.io/soilSIM/reference/default_property_synonyms.md),
 [`is_unsuitable()`](https://jjmaynard.github.io/soilSIM/reference/is_unsuitable.md),
 [`predefined_properties()`](https://jjmaynard.github.io/soilSIM/reference/predefined_properties.md),
+[`remove_organic_layer()`](https://jjmaynard.github.io/soilSIM/reference/remove_organic_layer.md),
 [`validate_data_quality()`](https://jjmaynard.github.io/soilSIM/reference/validate_data_quality.md)

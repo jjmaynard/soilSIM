@@ -1,6 +1,16 @@
 # Fit Individual GP Model
 
-Fit Individual GP Model
+Fits a one-dimensional Gaussian process of a property against depth for
+one soil group. Values are averaged to one mean per `cokey`/depth and
+then one mean per depth, depths are rescaled to `[0, 1]` (the scaling is
+stored so later predictions can rescale new depths), and the model is
+fitted with
+[`GPfit::GP_fit()`](https://rdrr.io/pkg/GPfit/man/GP_fit.html) either
+directly or via
+[`optimize_gp_hyperparameters()`](https://jjmaynard.github.io/soilSIM/reference/optimize_gp_hyperparameters.md)
+(cross-validated correlation-family selection). Returns `NULL` when
+fewer than 3 depth points remain, the values have no variance, or there
+is no depth range.
 
 ## Usage
 
@@ -54,7 +64,11 @@ fit_individual_gp_model(
 
 ## Value
 
-List containing GP model and diagnostics
+`NULL`, or `list(model, diagnostics)` where `model` is
+`list(gp_model, depth_scaling = list(min, max, range), training_data, n_training_points, property)`
+(`training_data` has `hzdept_r`, `mean_value`, `n_profiles`, `sd_value`)
+and `diagnostics` comes from
+[`calculate_model_diagnostics()`](https://jjmaynard.github.io/soilSIM/reference/calculate_model_diagnostics.md).
 
 ## See also
 
@@ -66,9 +80,9 @@ Other gp-modeling:
 [`convert_to_property_matrices()`](https://jjmaynard.github.io/soilSIM/reference/convert_to_property_matrices.md),
 [`extract_depth_length_scale()`](https://jjmaynard.github.io/soilSIM/reference/extract_depth_length_scale.md),
 [`fit_depth_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/fit_depth_gp_models.md),
-[`fit_local_gp_model_single()`](https://jjmaynard.github.io/soilSIM/reference/fit_local_gp_model_single.md),
 [`predict.soilSIM_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/predict.soilSIM_gp_models.md),
 [`predict_gp_depth_trends()`](https://jjmaynard.github.io/soilSIM/reference/predict_gp_depth_trends.md),
 [`prepare_nrcs_training_data()`](https://jjmaynard.github.io/soilSIM/reference/prepare_nrcs_training_data.md),
 [`select_optimal_grouping()`](https://jjmaynard.github.io/soilSIM/reference/select_optimal_grouping.md),
-[`validate_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.md)
+[`validate_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.md),
+[`validate_joint_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/validate_joint_correlation_structure.md)

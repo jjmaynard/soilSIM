@@ -1,14 +1,17 @@
 # Fuse one property's prior and likelihood, dispatching to the right family/route automatically from `property_config`.
 
-The raster-native counterpart of `core-fusion.R`'s
-[`fuse_property()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md),
-and this toolkit's top-level entry point for non-compositional
-properties (see
+The raster-native counterpart of the scalar
+[`fuse_property()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md)
+(which forwards here for a
+[`new_percentile_rasters()`](https://jjmaynard.github.io/soilSIM/reference/new_percentile_rasters.md)
+input), and this toolkit's top-level fusion entry point for
+non-compositional properties (see
 [`fuse_texture_group()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group.md)
-for the compositional/texture case) - the raster analogue of
+for the compositional/texture case). It is
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
-minus the SSURGO/SOLUS fetch-and-cache wrapper (see this file's
-`@section Deliberately out of scope:` above).
+minus the SSURGO/SOLUS fetch-and-cache wrapper. Internal: call it as
+`soilSIM:::fuse_property_adaptive()`, or through
+[`fuse_property()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md).
 
 ## Usage
 
@@ -81,3 +84,17 @@ fuse_property_adaptive(
 ## Value
 
 `list(posterior=, route=, route_detail=, n_fallback_cells=, dist=, dist_source=, skew_proxy=)`.
+
+## Details
+
+Steps:
+[`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md)
+reconciles the two sides' probability vectors,
+[`resolve_property_dist()`](https://jjmaynard.github.io/soilSIM/reference/resolve_property_dist.md)
+resolves `dist = "auto"`, then the family dispatches to
+[`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md)
+(`"normal"`/`"beta"`/`"gamma"`),
+[`fuse_lognormal_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_lognormal_adaptive.md)
+(`"lognormal"`), or
+[`fuse_metalog_adapter()`](https://jjmaynard.github.io/soilSIM/reference/fuse_metalog_adapter.md)
+(`"metalog"`); any other `dist` is an error.

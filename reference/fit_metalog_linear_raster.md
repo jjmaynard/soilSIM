@@ -1,15 +1,7 @@
-# Fit a metalog distribution via linear solve, vectorized as raster arithmetic.
+# Metalog Fit via Linear Solve (Raster)
 
-For a standard percentile setup where the number of interior percentiles
-(excluding p=0/p=1, where logit is undefined) equals the number of
-metalog terms, the fit is an EXACTLY-DETERMINED linear system
-(`solve(Y, z)`), not an optimization - same closed-form math as
-`R/core-distributions.R`'s
-[`fit_metalog_linear()`](https://jjmaynard.github.io/soilSIM/reference/fit_metalog_linear.md),
-vectorized here as raster arithmetic: `Y`/`Y_inv` are computed once
-(fixed, non-spatial probability grid, via the existing
-[`metalog_basis_matrix()`](https://jjmaynard.github.io/soilSIM/reference/metalog_basis_matrix.md)),
-then applied to different right-hand-side rasters per coefficient.
+Fits a metalog distribution via linear solve, vectorized as raster
+arithmetic.
 
 ## Usage
 
@@ -36,7 +28,8 @@ quantile_metalog_linear_raster(fit, q, bounds, boundedness)
 
 - boundedness:
 
-  One of `"u"`/`"sl"`/`"su"`/`"b"` - see `metalog_to_z()`.
+  One of `"u"`/`"sl"`/`"su"`/`"b"` - see
+  [`metalog_to_z()`](https://jjmaynard.github.io/soilSIM/reference/metalog_to_z.md).
 
 - fit:
 
@@ -46,7 +39,25 @@ quantile_metalog_linear_raster(fit, q, bounds, boundedness)
 
   Target quantile probability.
 
+## Value
+
+`fit_metalog_linear_raster()`:
+`list(a = <list of coefficient SpatRasters>, term = <number of metalog terms>)`.
+`quantile_metalog_linear_raster()`: a `SpatRaster` of the metalog
+quantile at `q`.
+
 ## Details
+
+For a standard percentile setup where the number of interior percentiles
+(excluding p=0/p=1, where logit is undefined) equals the number of
+metalog terms, the fit is an EXACTLY-DETERMINED linear system
+(`solve(Y, z)`), not an optimization - same closed-form math as
+`R/core-distributions.R`'s
+[`fit_metalog_linear()`](https://jjmaynard.github.io/soilSIM/reference/fit_metalog_linear.md),
+vectorized here as raster arithmetic: `Y`/`Y_inv` are computed once
+(fixed, non-spatial probability grid, via the existing
+[`metalog_basis_matrix()`](https://jjmaynard.github.io/soilSIM/reference/metalog_basis_matrix.md)),
+then applied to different right-hand-side rasters per coefficient.
 
 CAVEAT (from validation): this is the same fast path `rmetalog` itself
 takes when its solution is already feasible (implied density
@@ -54,11 +65,13 @@ non-negative); `rmetalog` also has an LP-based feasibility-correction
 fallback for when it isn't - not reproduced here. Use
 [`check_metalog_feasibility_raster()`](https://jjmaynard.github.io/soilSIM/reference/check_metalog_feasibility_raster.md) +
 [`quantile_metalog_linear_with_fallback_raster()`](https://jjmaynard.github.io/soilSIM/reference/quantile_metalog_linear_with_fallback_raster.md)
-below rather than trusting this fit unconditionally.
+rather than trusting this fit unconditionally.
 
 ## See also
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),
@@ -86,6 +99,8 @@ Other raster-fusion:
 [`wrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),

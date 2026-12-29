@@ -1,6 +1,11 @@
 # Get Statistical Analysis Default Configuration
 
-Returns default configuration optimized for statistical analysis
+Returns `default_config("full")` merged with a `statistical_analysis`
+block that holds the statistical defaults: stratification and texture
+flags, missing-value strategy, correlation methods and constant-variable
+handling, `minimum_observations`, distribution families, outlier methods
+and thresholds, multivariate-outlier flag, quality-control settings,
+`return_processed_data` and `quality_thresholds`.
 
 ## Usage
 
@@ -10,7 +15,8 @@ default_statistics_config()
 
 ## Value
 
-Default statistical analysis configuration
+Named configuration list: the sections of `default_config("full")` plus
+`statistical_analysis`.
 
 ## See also
 

@@ -41,7 +41,13 @@ fetch_ssurgo_percentiles(
 
 - top_depth, bottom_depth:
 
-  Numeric depth window bounds in cm.
+  Numeric depth window bounds in cm, measured from the true ground
+  surface (depth 0) - including any organic (O) horizon material present
+  there, not from the top of the mineral soil. A profile with e.g. a 30
+  cm-thick O horizon over mineral soil has that O horizon at `[0, 30]`
+  and its mineral horizon starting at `hzdept_r = 30`; a `[0, 5]` query
+  returns the organic horizon's own properties, not the underlying
+  mineral horizon's.
 
 - probs:
 
@@ -58,7 +64,7 @@ fetch_ssurgo_percentiles(
   [`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)'s
   `parallel`/`n_cores` - the per-cokey depth-trend GP fitting step is
   this function's dominant cost for AOIs with many cokeys. Default
-  `parallel = FALSE` matches prior behavior exactly.
+  `parallel = FALSE` (sequential).
 
 - requested_properties:
 
@@ -68,8 +74,8 @@ fetch_ssurgo_percentiles(
   `property_id`" (this function only ever reads one property's column
   back out), so a bare call simulates only what it needs. Pass an
   explicit vector to keep extra properties in the shared draws (e.g. a
-  caller reusing them); pass `character(0)`-safe values only - `NULL` is
-  the "just this property" shortcut, not "all".
+  caller reusing them). `NULL` is the "just this property" shortcut, not
+  "all".
 
 - seed:
 
@@ -86,6 +92,8 @@ for this AOI.
 ## See also
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),

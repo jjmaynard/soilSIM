@@ -64,11 +64,14 @@ fuse_closed_form(
   [`fuse_general_kde()`](https://jjmaynard.github.io/soilSIM/reference/fuse_general_kde.md)'s
   raw_draws branch. The LIKELIHOOD (SOLUS) side is unaffected either
   way - no raw-draws equivalent exists for it. `NULL` (default) for
-  either parameter preserves the original percentile-only behavior
-  exactly.
+  either parameter uses the percentile-only fit.
 
 ## Value
 
-`list(posterior=, route_detail=, n_fallback_cells=)`. `posterior`
-carries a new `percentiles` field (named list of `SpatRaster`s)
-alongside the existing family-native parameters.
+`list(posterior=, route_detail=, n_fallback_cells=)`. `posterior` holds
+the family-native parameters (`mu`/`sigma`; `alpha`/`beta` on the
+bounds-scaled `[0, 1]` space; `shape`/`rate`) plus `percentiles` (named
+list of `SpatRaster`s, `"P<pct>"` per `posterior_probs` entry, in raw
+units). `route_detail` is `NULL` for `"normal"`, otherwise a
+`SpatRaster` of 1 (native same-family fusion) / 0 (per-cell
+Normal-moment fallback), and `n_fallback_cells` counts the 0 cells.

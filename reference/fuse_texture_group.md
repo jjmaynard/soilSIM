@@ -1,15 +1,19 @@
-# Fuse a compositional group's members JOINTLY via ILR fusion (`R/core-distributions.R`'s `estimate_ilr_moments_mc()`/`ilr_inverse()`, `R/core-fusion.R`'s `fuse_bivariate_normal()`), rather than independently via `fuse_beta()` per member - independent fusion measurably breaks sum-to-100 (up to 10.5 percentage points on realistic synthetic data). The raster counterpart of the already-ported scalar `fuse_texture_group_from_triplets()`.
+# Fuse a compositional group JOINTLY via ILR fusion (raster-native)
 
-Fuse a compositional group's members JOINTLY via ILR fusion
-(`R/core-distributions.R`'s
-[`estimate_ilr_moments_mc()`](https://jjmaynard.github.io/soilSIM/reference/estimate_ilr_moments_mc.md)/[`ilr_inverse()`](https://jjmaynard.github.io/soilSIM/reference/ilr_inverse.md),
-`R/core-fusion.R`'s
-[`fuse_bivariate_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_bivariate_normal.md)),
+Fuses a compositional group's members jointly via ILR fusion (a
+vectorized version of `R/core-distributions.R`'s
+[`estimate_ilr_moments_mc()`](https://jjmaynard.github.io/soilSIM/reference/estimate_ilr_moments_mc.md)
+moment estimation and
+[`fuse_bivariate_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_bivariate_normal.md)'s
+algebra, with
+[`ilr_forward()`](https://jjmaynard.github.io/soilSIM/reference/ilr_forward.md)/[`ilr_inverse()`](https://jjmaynard.github.io/soilSIM/reference/ilr_inverse.md)
+for the transforms - see
+[`fuse_texture_group_batch_core()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group_batch.md)),
 rather than independently via
 [`fuse_beta()`](https://jjmaynard.github.io/soilSIM/reference/fuse_beta.md)
 per member - independent fusion measurably breaks sum-to-100 (up to 10.5
 percentage points on realistic synthetic data). The raster counterpart
-of the already-ported scalar
+of the scalar
 [`fuse_texture_group_from_triplets()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group_from_triplets.md).
 
 ## Usage

@@ -1,6 +1,14 @@
 # Select Optimal Grouping Strategy
 
-Select Optimal Grouping Strategy
+Walks the grouping hierarchy `soil_series` (`compname`),
+`taxonomic_class` (`taxclname`), `particle_size` (`taxpartsize`),
+`soil_grtgroup` (`taxgrtgroup`), `soil_suborder` (`taxsuborder`),
+`soil_order` (`taxorder`), `none`, skipping strategies whose column is
+absent, and returns the first one that yields at least `target_groups`
+adequate groups. A group is adequate when it has at least `min_profiles`
+distinct `cokey`s, at least `min_obs` rows and a `hzdept_r` range of at
+least 20 cm. If no strategy reaches the target, the strategy with the
+most adequate groups is returned (a warning is logged).
 
 ## Usage
 
@@ -54,8 +62,8 @@ Other gp-modeling:
 [`extract_depth_length_scale()`](https://jjmaynard.github.io/soilSIM/reference/extract_depth_length_scale.md),
 [`fit_depth_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/fit_depth_gp_models.md),
 [`fit_individual_gp_model()`](https://jjmaynard.github.io/soilSIM/reference/fit_individual_gp_model.md),
-[`fit_local_gp_model_single()`](https://jjmaynard.github.io/soilSIM/reference/fit_local_gp_model_single.md),
 [`predict.soilSIM_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/predict.soilSIM_gp_models.md),
 [`predict_gp_depth_trends()`](https://jjmaynard.github.io/soilSIM/reference/predict_gp_depth_trends.md),
 [`prepare_nrcs_training_data()`](https://jjmaynard.github.io/soilSIM/reference/prepare_nrcs_training_data.md),
-[`validate_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.md)
+[`validate_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.md),
+[`validate_joint_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/validate_joint_correlation_structure.md)

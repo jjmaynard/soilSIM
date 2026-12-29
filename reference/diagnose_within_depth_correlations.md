@@ -1,6 +1,8 @@
-# Validate Within Depth Correlations
+# Diagnose Within-Depth Correlations
 
-Validate Within Depth Correlations
+Bins `hzdept_r`, computes a Pearson correlation matrix per bin with
+enough rows, and measures how stable the pairwise correlations are
+across bins.
 
 ## Usage
 
@@ -16,11 +18,12 @@ diagnose_within_depth_correlations(
 
 - simulation_data:
 
-  Simulation data
+  Simulation data with `hzdept_r`.
 
 - criteria:
 
-  Depth validation criteria
+  Depth criteria; default `depth_bins = c(0, 15, 30, 60, 100, 200)`,
+  `min_samples_per_bin = 20`.
 
 - verbose:
 
@@ -31,4 +34,7 @@ diagnose_within_depth_correlations(
 
 ## Value
 
-Within-depth correlation validation
+List with `depth_bin_correlations` (per bin: matrix, `n_observations`,
+`mean_absolute_correlation`, `correlation_quality`),
+`correlation_stability` and `depth_trend_correlations` (never
+populated).

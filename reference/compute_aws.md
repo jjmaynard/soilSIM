@@ -30,17 +30,23 @@ compute_aws(sim_data_df)
 
 ## Value
 
-A long-format data frame with one row per `cokey` per depth slab
-actually spanned by that component's horizons (slab boundaries per
-`slab.structure = c(0, 5, 15, 30, 60, 100)`), with columns `cokey`,
-`top`, `bottom`, `AWHC` (mean available water holding capacity over that
-slab). The
+A long-format data frame with one row per `cokey` per depth slab (slab
+boundaries per `slab.structure = c(0, 5, 15, 30, 60, 100)`, i.e. five
+slabs per `cokey`), with columns `cokey`, `top`, `bottom`, `AWHC` (mean
+available water holding capacity over that slab, averaged across all
+simulated draws of the component's overlapping horizons; `NA` for a slab
+the component's horizons do not reach). The number of draws per horizon
+is fixed at
+[`simulate_vg_aws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_vg_aws.md)'s
+default (100). The
 [`tidyr::pivot_wider()`](https://tidyr.tidyverse.org/reference/pivot_wider.html)
 step widens on `variable` (always `"AWHC"` here, since only one property
 is slabbed), so it does not collapse depth slabs into columns - it
 exists to match
 [`aqp::slab()`](https://ncss-tech.github.io/aqp/reference/slab.html)'s
-long output shape to a plain `value`-column contract.
+long output shape to a plain `value`-column contract. The global RNG is
+reseeded as described in
+[`simulate_vg_aws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_vg_aws.md).
 
 ## Known limitation
 

@@ -1,6 +1,11 @@
 # Generate Validation Report
 
-Generate Validation Report
+Renders the result of
+[`diagnose_workflow()`](https://jjmaynard.github.io/soilSIM/reference/diagnose_workflow.md)
+as an HTML, PDF or markdown report. HTML/PDF use `rmarkdown` (and
+`tinytex` for PDF) when available and otherwise fall back to a
+dependency-free rendering. Returns `FALSE` (with a logged error) instead
+of throwing when the format is invalid or rendering fails.
 
 ## Usage
 
@@ -18,19 +23,23 @@ generate_validation_report(
 
 - validation_results:
 
-  Results from diagnose_workflow()
+  Results from
+  [`diagnose_workflow()`](https://jjmaynard.github.io/soilSIM/reference/diagnose_workflow.md).
 
 - output_format:
 
-  Format for report: "html", "pdf", or "markdown"
+  Format for report: "html", "pdf", or "markdown".
 
 - output_file:
 
-  Output file path
+  Output file path; `NULL` writes
+  `soil_simulation_validation_<timestamp>.<output_format>` to the
+  working directory (the extension is the format string, e.g.
+  `.markdown`).
 
 - include_plots:
 
-  Whether to include diagnostic plots
+  Whether to include diagnostic plots.
 
 - verbose:
 
@@ -41,4 +50,4 @@ generate_validation_report(
 
 ## Value
 
-Success status
+`TRUE` if the report was written, `FALSE` otherwise.

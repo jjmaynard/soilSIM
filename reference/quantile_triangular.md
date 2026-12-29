@@ -1,6 +1,10 @@
-# Degenerate quantile function for a min/mode/max triangular fit
+# Quantile function for a min/mode/max triangular fit
 
-Degenerate quantile function for a min/mode/max triangular fit
+Closed-form triangular inverse CDF. `min`/`max` are the 0th/100th
+percentiles, so a triangular fit built from a low/representative/high
+triplet does not pass through the low/high values at their nominal
+probabilities. A degenerate fit (`max <= min` or non-finite width)
+returns the mode for every probability.
 
 ## Usage
 
@@ -17,6 +21,10 @@ quantile_triangular(fit, q)
 - q:
 
   Vector of probabilities.
+
+## Value
+
+Numeric vector of quantiles, one per element of `q`.
 
 ## See also
 

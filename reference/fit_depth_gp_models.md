@@ -1,6 +1,12 @@
 # Build Stratified GP Models
 
-Build Stratified GP Models
+Fits one Gaussian-process depth-trend model per (property, soil group).
+For each property, undersized groups are folded into progressively
+coarser fallback groups (particle size, great group, suborder, order,
+then `"fallback_general"`; any group still too small becomes
+`"general_pool"`) before each group is fitted with
+[`fit_individual_gp_model()`](https://jjmaynard.github.io/soilSIM/reference/fit_individual_gp_model.md).
+Groups whose fit fails are skipped with a warning.
 
 ## Usage
 
@@ -19,7 +25,8 @@ fit_depth_gp_models(
 
 - processed_nrcs_data:
 
-  Processed NRCS data from prepare_nrcs_training_data()
+  Processed NRCS data from
+  [`prepare_nrcs_training_data()`](https://jjmaynard.github.io/soilSIM/reference/prepare_nrcs_training_data.md)
 
 - properties:
 
@@ -46,7 +53,13 @@ fit_depth_gp_models(
 
 ## Value
 
-List of GP models organized by property and group
+An object of class `soilSIM_gp_models` (a named list): one element per
+fitted property, each
+`list(type = "stratified_grouped", models, grouping_summary, model_diagnostics, property, n_groups, total_training_points)`
+where `models` is keyed by final group name, plus a `model_summary`
+element. See
+[`fit_individual_gp_model()`](https://jjmaynard.github.io/soilSIM/reference/fit_individual_gp_model.md)
+for the shape of each group model.
 
 ## See also
 
@@ -58,9 +71,9 @@ Other gp-modeling:
 [`convert_to_property_matrices()`](https://jjmaynard.github.io/soilSIM/reference/convert_to_property_matrices.md),
 [`extract_depth_length_scale()`](https://jjmaynard.github.io/soilSIM/reference/extract_depth_length_scale.md),
 [`fit_individual_gp_model()`](https://jjmaynard.github.io/soilSIM/reference/fit_individual_gp_model.md),
-[`fit_local_gp_model_single()`](https://jjmaynard.github.io/soilSIM/reference/fit_local_gp_model_single.md),
 [`predict.soilSIM_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/predict.soilSIM_gp_models.md),
 [`predict_gp_depth_trends()`](https://jjmaynard.github.io/soilSIM/reference/predict_gp_depth_trends.md),
 [`prepare_nrcs_training_data()`](https://jjmaynard.github.io/soilSIM/reference/prepare_nrcs_training_data.md),
 [`select_optimal_grouping()`](https://jjmaynard.github.io/soilSIM/reference/select_optimal_grouping.md),
-[`validate_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.md)
+[`validate_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.md),
+[`validate_joint_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/validate_joint_correlation_structure.md)

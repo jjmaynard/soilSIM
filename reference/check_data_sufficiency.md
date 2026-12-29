@@ -1,6 +1,9 @@
-# Check Data Sufficiency (FIXED VERSION)
+# Check Data Sufficiency
 
-Fixed version with safe configuration access and robust error handling
+A property counts as sufficient when at least
+`config$monte_carlo$min_data_points` (default 5) finite `_r` values
+exist; the data are sufficient overall when at least
+`max(1, floor(0.5 * length(properties)))` properties are.
 
 ## Usage
 
@@ -24,4 +27,4 @@ check_data_sufficiency(soil_data, properties, config)
 
 ## Value
 
-Data sufficiency results
+`list(sufficient, message, details)`

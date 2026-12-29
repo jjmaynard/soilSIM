@@ -1,6 +1,9 @@
 # Fit a Normal distribution from three percentiles (exact closed form)
 
-Fit a Normal distribution from three percentiles (exact closed form)
+`mean` is the median value and `sd` is solved from the low/high spread,
+so the fitted Normal reproduces the median exactly but reproduces the
+low/high values at `p_lo`/`p_hi` only when the triplet is symmetric
+about the median.
 
 ## Usage
 
@@ -30,7 +33,8 @@ quantile_normal(fit, q)
 
 ## Value
 
-`list(mean=, sd=)`.
+`fit_normal_triplet()` returns `list(mean=, sd=)`; `quantile_normal()`
+returns a numeric vector of quantiles, one per element of `q`.
 
 ## See also
 

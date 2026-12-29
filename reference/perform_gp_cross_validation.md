@@ -1,10 +1,13 @@
 # Perform GP Cross-Validation
 
-Runs real k-fold cross-validation (reusing the shared
+Runs k-fold cross-validation (with the shared
 [`k_fold_gp_cv()`](https://jjmaynard.github.io/soilSIM/reference/k_fold_gp_cv.md)
-helper from `core-gp.R`) for each property in `gp_models` against the
-matching column of `training_data`, aggregating mean CV RMSE and an
-R-squared derived from it.
+helper from `core-gp.R`) for each property of `gp_models` that is also a
+column of `training_data`, using depths rescaled to `[0, 1]` and a fixed
+exponential kernel; aggregates the mean CV RMSE and an R-squared derived
+from it. This re-fits models on `training_data` rather than validating
+the fitted `gp_models`, and fold assignment uses the random number
+generator (no seed is set).
 
 ## Usage
 

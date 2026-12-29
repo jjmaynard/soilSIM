@@ -1,8 +1,10 @@
 # Assess Outlier Analysis Quality
 
-Real score based on the overall outlier rate implied by
+Score `max(0, 1 - outlier_rate)`, where the rate is the overall outlier
+count implied by
 [`detect_comprehensive_outliers()`](https://jjmaynard.github.io/soilSIM/reference/detect_comprehensive_outliers.md)'s
-`summary`/`property_outliers` shape.
+`summary` divided by the number of observations in its
+`property_outliers`.
 
 ## Usage
 

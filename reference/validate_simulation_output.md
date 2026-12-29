@@ -1,6 +1,10 @@
 # Validate Simulation Output
 
-Validate Simulation Output
+Checks the array dimensions, then per property the finite-value rate
+(`min_success_rate`) and IQR-outlier rate (`outlier_threshold`,
+`max_outlier_rate`), and an overall success rate (finite values / all
+values); `valid` is `FALSE` when the overall rate is below
+`min_success_rate`.
 
 ## Usage
 
@@ -36,4 +40,4 @@ validate_simulation_output(
 
 ## Value
 
-validation results
+`list(valid, success_rate, property_validation, quality_metrics, issues)`

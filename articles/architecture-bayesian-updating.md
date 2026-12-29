@@ -2,20 +2,29 @@
 
 ## Overview
 
-This functional area is a standalone toolkit for fusing a prior belief
-distribution with observed/likelihood data via Bayesian updating,
-implemented entirely in `R/core-fusion.R`. It offers both exact
-closed-form fusion (for Normal, Beta, and Gamma families, plus a joint
-bivariate-Normal/ILR route for clay/sand/silt texture) and a fully
-general grid-based kernel density estimation (KDE) route that works for
-arbitrary distribution shapes given raw samples on both sides. It is the
-scalar/plain-vector counterpart of `R/core-fusion.R`’s raster-native
-fusion - the same underlying arithmetic, reused directly by that file
-rather than duplicated - and is part of `soilSIM`’s generic,
-data-source-agnostic core: nothing in this file assumes SSURGO, SOLUS,
-or any other specific data source, only that a caller has a prior and a
-likelihood expressed either as distributional parameters or as raw
-samples.
+This functional area is the scalar (plain-vector) toolkit for fusing a
+prior belief distribution with observed/likelihood data via Bayesian
+updating, implemented in the first section of `R/core-fusion.R` (the
+rest of the file is the raster-native fusion pipeline, covered by
+`docs/09_multi_source_raster_fusion_pipeline.md`; a map of it is at the
+end of this document). It offers both exact closed-form fusion (for
+Normal, Beta, and Gamma families, plus a joint bivariate-Normal/ILR
+route for clay/sand/silt texture) and a fully general grid-based kernel
+density estimation (KDE) route that works for arbitrary distribution
+shapes given raw samples on both sides. The scalar functions assume no
+particular data source - only that a caller has a prior and a likelihood
+expressed either as distributional parameters or as raw samples - and
+they are pure, vectorized arithmetic, so the raster pipeline in the same
+file reuses them unchanged on `SpatRaster` cell values. The tabular
+Monte Carlo pipeline uses them through one bridge,
+[`fuse_observed_data_into_priors()`](https://jjmaynard.github.io/soilSIM/reference/fuse_observed_data_into_priors.md)
+in `core-montecarlo.R` (see Integration status below).
+
+All functions in this document are exported (`@family bayesian-fusion`)
+except
+[`fuse_texture_group_from_triplets()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group_from_triplets.md),
+which is `@keywords internal` (call it as
+`soilSIM:::fuse_texture_group_from_triplets()`).
 
 ## Core Functions
 
@@ -47,17 +56,17 @@ fuse_normal_normal(prior_mu, prior_sigma, lik_mu, lik_sigma)
 precision-weighted average
 `(prior_mu * prior_prec + lik_mu * lik_prec) / post_prec`. This is the
 standard conjugate-Normal update rule: precisions (not variances) add.
-Documented invariants, enforced by
-`tests/testthat/test-bayesian-updating.R`: posterior
-`sigma <= min(prior_sigma, lik_sigma)` (fusing two beliefs can only
-sharpen, never widen, the estimate); posterior `mu` is bounded between
-`prior_mu` and `lik_mu`; and the function is symmetric under swapping
-`(prior_mu, prior_sigma)` with `(lik_mu, lik_sigma)` (prior/likelihood
-are just labels - the math doesn’t care which side is which). It is
-fully vectorized, so `prior_mu`/`prior_sigma`/`lik_mu`/`lik_sigma` can
-all be equal-length vectors for elementwise fusion of many
-quantities/cells at once - the property `R/core-fusion.R` relies on to
-apply this function unchanged to `SpatRaster` cell values.
+Documented invariants, enforced by `tests/testthat/test-core-fusion.R`:
+posterior `sigma <= min(prior_sigma, lik_sigma)` (fusing two beliefs can
+only sharpen, never widen, the estimate); posterior `mu` is bounded
+between `prior_mu` and `lik_mu`; and the function is symmetric under
+swapping `(prior_mu, prior_sigma)` with `(lik_mu, lik_sigma)`
+(prior/likelihood are just labels - the math doesn’t care which side is
+which). It is fully vectorized, so
+`prior_mu`/`prior_sigma`/`lik_mu`/`lik_sigma` can all be equal-length
+vectors for elementwise fusion of many quantities/cells at once - the
+property `R/core-fusion.R` relies on to apply this function unchanged to
+`SpatRaster` cell values.
 
 #### 2. `convert_normal_to_lognormal()` - Raw-Space to Log-Space Moment Conversion
 
@@ -330,14 +339,16 @@ distribution, given only raw samples on both sides - no distributional
 family assumption, and the two sides need not even match families. Works
 by estimating both densities on a shared grid via kernel density
 estimation (KDE), multiplying them per Bayes’ rule, normalizing, and
-resampling from the resulting posterior.
+resampling from the resulting posterior. Optionally reports grid-exact
+posterior moments and percentiles.
 
 **Parameters**:
 
 ``` r
 
 update_prior(prior_distribution, likelihood_distribution, grid_range = NULL,
-                 grid_resolution = 0.01, n = 1000)
+             grid_resolution = 0.01, n = 1000, winsorize_probs = NULL,
+             posterior_probs = NULL)
 ```
 
 - `prior_distribution`, `likelihood_distribution` - Numeric vectors of
@@ -347,12 +358,30 @@ update_prior(prior_distribution, likelihood_distribution, grid_range = NULL,
   padded by 1 on each side.
 - `grid_resolution` - Step size of the evaluation grid (default `0.01`).
 - `n` - Number of posterior samples to draw (default `1000`).
+- `winsorize_probs` - Optional length-2 vector `c(lower, upper)`
+  (e.g. `c(0.01, 0.99)`). When supplied, each side’s sample is
+  independently clipped to its OWN
+  [`quantile()`](https://rdrr.io/r/stats/quantile.html) range at these
+  probabilities before the density estimate. `NULL` (default) applies no
+  clipping.
+- `posterior_probs` - Optional probabilities (0-1) at which to report
+  posterior percentiles. `NULL` (default) returns the plain sample
+  vector.
 
-**Returns**: A numeric vector of `n` samples drawn from the posterior
-distribution.
+**Returns**: With `posterior_probs = NULL`, a numeric vector of `n`
+samples drawn from the posterior. With `posterior_probs` supplied, a
+list: `samples` (the same `n`-length resample), `mean`/`var` (computed
+exactly from the discretized posterior,
+`sum(value_grid * posterior_prob)` and its variance analogue - no
+resampling noise), `percentiles` (a named numeric vector, names
+`paste0("P", round(posterior_probs * 100))`, e.g. `"P5"`, `"P50"`, read
+off `cumsum(posterior_prob)`, accurate to within `grid_resolution`), and
+`value_grid`/`posterior_prob` (the discretized posterior itself).
 
-**Algorithm/behavior**: If `grid_range` is not supplied, the grid bounds
-are set to `min(c(prior_distribution, likelihood_distribution)) - 1` and
+**Algorithm/behavior**: If `winsorize_probs` is set, each side is
+clipped to its own quantile range first. If `grid_range` is not
+supplied, the grid bounds are set to
+`min(c(prior_distribution, likelihood_distribution)) - 1` and
 `max(...) + 1`; otherwise the supplied bounds are used directly. A
 regular grid
 `value_grid <- seq(grid_min, grid_max, by = grid_resolution)` is built.
@@ -362,17 +391,23 @@ side’s density evaluated over exactly that grid
 (`from = grid_min, to = grid_max, n = length(value_grid)`). Each density
 is then interpolated back onto `value_grid` via
 [`stats::approxfun()`](https://rdrr.io/r/stats/approxfun.html), and both
-are individually normalized to sum to 1 (`prior_prob / sum(prior_prob)`,
-likewise for likelihood) so they behave as discrete probability masses
-over the grid. The two normalized densities are multiplied elementwise
-(Bayes’ rule: posterior proportional to prior times likelihood) and
-renormalized to sum to 1, giving `posterior_prob`. Finally, `n` samples
-are drawn from `value_grid` with
-`sample(..., prob = posterior_prob, replace = TRUE)`. This is fully
-general (any shape, any family, even mismatched sides between prior and
-likelihood) but considerably more expensive than the closed-form tiers,
-and it needs raw samples rather than distributional parameters on both
-sides.
+are individually normalized to sum to 1 so they behave as discrete
+probability masses over the grid. The two normalized densities are
+multiplied elementwise (Bayes’ rule: posterior proportional to prior
+times likelihood) and renormalized to sum to 1, giving `posterior_prob`.
+Finally, `n` samples are drawn from `value_grid` with
+`sample(..., prob = posterior_prob, replace = TRUE)`. When
+`posterior_probs` is supplied, the percentiles come from
+`findInterval(posterior_probs, cumsum(posterior_prob)) + 1` on the grid
+and the moments from the grid distribution directly, so they do not
+depend on `n`. The function consumes the RNG
+([`sample()`](https://rdrr.io/r/base/sample.html)) and never sets a
+seed. This is fully general (any shape, any family, even mismatched
+sides between prior and likelihood) but considerably more expensive than
+the closed-form tiers, and it needs raw samples rather than
+distributional parameters on both sides. The raster pipeline calls it
+once per cell with `posterior_probs` set (see the map at the end of this
+document).
 
 ### Joint (compositional) fusion for texture (clay/sand/silt)
 
@@ -408,16 +443,19 @@ average, in matrix form) coerced to a plain numeric vector via
 
 #### 13. `fuse_texture_group_from_triplets()` - Joint ILR-Space Texture Fusion
 
+Internal (`@keywords internal`; call as
+`soilSIM:::fuse_texture_group_from_triplets()`).
+
 **Purpose**: Fuses two full clay/sand/silt low-representative-high
 triplets (a prior set and a likelihood/observed set) jointly, in ILR
 (isometric log-ratio) space, so the fused posterior composition is
 guaranteed to sum to 100 by construction. This exists because
 independent per-fraction fusion (e.g. three separate
 [`fuse_beta()`](https://jjmaynard.github.io/soilSIM/reference/fuse_beta.md)
-calls, one per texture fraction) measurably breaks sum-to-100 -
-documented upstream as an error of up to 10.5 percentage points on
-realistic synthetic data - since it ignores the negative cross-fraction
-correlation inherent to any 3-part composition.
+calls, one per texture fraction) measurably breaks sum-to-100 - an error
+of up to 10.5 percentage points on realistic synthetic data - since it
+ignores the negative cross-fraction correlation inherent to any 3-part
+composition.
 
 **Parameters**:
 
@@ -434,10 +472,10 @@ fuse_texture_group_from_triplets(prior_triplets, lik_triplets, z_prior, z_lik,
   [`estimate_ilr_moments_mc()`](https://jjmaynard.github.io/soilSIM/reference/estimate_ilr_moments_mc.md)
   parameter naming (`low_clay`/`low_sand`/`low_silt`, i.e. position
   1/2/3 of the ILR sequential binary partition), not an identity
-  requirement - callers (e.g. a future `core-montecarlo.R`
-  [`fuse_observed_data_into_priors()`](https://jjmaynard.github.io/soilSIM/reference/fuse_observed_data_into_priors.md))
-  build them from `composition_groups$texture$members` in whatever order
-  that configuration specifies.
+  requirement - callers (`core-montecarlo.R`’s
+  [`fuse_observed_data_into_priors()`](https://jjmaynard.github.io/soilSIM/reference/fuse_observed_data_into_priors.md),
+  once per horizon) build them from `composition_groups$texture$members`
+  in whatever order that configuration specifies.
 - `z_prior`, `z_lik` - Standard-normal quantile matching each side’s
   low/high interval (e.g. `qnorm(0.95)` for a 5th/95th-percentile
   low/high).
@@ -471,24 +509,32 @@ use.
 
 ### Shape-based dispatcher
 
-#### 14. `fuse_property()` - Top-Level Fusion Entry Point, Dispatching by Input Shape
+#### 14. `fuse_property()` - Top-Level Fusion Entry Point (S3 generic)
 
-**Purpose**: A single entry point for scalar/tabular property fusion
-that dispatches between the general (Tier 3) and closed-form (Tiers 1/2)
-routes based on the SHAPE of the `prior`/`likelihood` arguments, rather
-than on a caller-supplied or heuristically-guessed method flag.
-Contrasted explicitly (in its own doc comment) with the raster-native
-reference
-[`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md)
-in `R/core-fusion.R`, which instead dispatches between routes by AOI
-cell count - a concept with no tabular analogue.
+**Purpose**:
+[`fuse_property()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md)
+is an S3 generic that dispatches on the CLASS of `prior`. The default
+method
+([`fuse_property.default()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md))
+is the scalar/tabular entry point: it dispatches between the general
+(Tier 3) and closed-form (Tiers 1/2) routes based on the SHAPE of the
+`prior`/`likelihood` arguments, rather than on a caller-supplied or
+heuristically-guessed method flag. This contrasts with the raster-native
+[`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md),
+which dispatches between routes by AOI cell count - a concept with no
+tabular analogue. A list tagged by
+[`new_percentile_rasters()`](https://jjmaynard.github.io/soilSIM/reference/new_percentile_rasters.md)
+instead goes to
+[`fuse_property.percentile_rasters()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md),
+the raster method (below).
 
-**Parameters**:
+**Parameters** (default method):
 
 ``` r
 
-fuse_property(prior, likelihood, family = NULL, bounds = NULL, method = NULL,
-              n_samples = 1000, grid_resolution = 0.01)
+fuse_property(prior, likelihood, ...)      # generic
+fuse_property.default(prior, likelihood, family = NULL, bounds = NULL, method = NULL,
+                      n_samples = 1000, grid_resolution = 0.01, ...)
 ```
 
 - `prior`, `likelihood` - Either numeric vectors of raw samples (both
@@ -533,28 +579,68 @@ For the closed-form route, it requires `family` to be non-`NULL`
 (erroring otherwise) and forwards to
 `fuse_distribution(prior, likelihood, family = family)`.
 
+#### 15. `new_percentile_rasters()` and `fuse_property.percentile_rasters()` - Raster Method of `fuse_property()`
+
+**Purpose**: A plain, unclassed
+[`list()`](https://rdrr.io/r/base/list.html) of percentile-value
+`SpatRaster`s cannot be told apart from a closed-form parameter list, so
+`new_percentile_rasters(x)` tags such a list with class
+`c("percentile_rasters", class(x))` (it does `stopifnot(is.list(x))`).
+[`fuse_property()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md)
+on a tagged `prior` calls
+[`fuse_property.percentile_rasters()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md).
+
+**Parameters**:
+
+``` r
+
+new_percentile_rasters(x)
+fuse_property.percentile_rasters(prior, likelihood, prior_probs, lik_probs,
+                                 property_config, threshold_cells = 80000, ...)
+```
+
+- `prior`, `likelihood` - Tagged lists of percentile-value
+  `SpatRaster`s; `prior_probs`, `lik_probs` - the percentile levels for
+  each.
+- `property_config` - A property configuration list selecting the family
+  (`dist`, `bounds`, …); `threshold_cells`, `...` - passed on.
+
+**Returns**: The list returned by the internal
+[`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md)
+(`posterior`, `route`, `route_detail`, `n_fallback_cells`, `dist`,
+`dist_source`, `skew_proxy`).
+
+**Algorithm/behavior**: A thin forwarder:
+`fuse_property_adaptive(unclass(prior), prior_probs, unclass(likelihood), lik_probs, property_config, threshold_cells = threshold_cells, ...)`.
+See `docs/09_multi_source_raster_fusion_pipeline.md` for the raster
+pipeline.
+
 ## Internal Connections
 
-    fuse_property(prior, likelihood, family, bounds, method, n_samples, grid_resolution)
+    fuse_property(prior, likelihood, ...)                      [S3 generic, dispatch on class(prior)]
     │
-    ├── shape check: is.atomic(prior) && is.numeric(prior)  (and same for likelihood)
+    ├── fuse_property.default(prior, likelihood, family, bounds, method, n_samples, grid_resolution)
+    │   │
+    │   ├── shape check: is.atomic(prior) && is.numeric(prior)  (and same for likelihood)
+    │   │
+    │   ├── [prior/likelihood are raw-sample vectors] -> resolved_method = "general"
+    │   │   └── update_prior(prior, likelihood, grid_resolution = grid_resolution, n = n_samples)
+    │   │       ├── stats::density() x2 (prior_distribution, likelihood_distribution)
+    │   │       ├── stats::approxfun() x2 -> interpolate onto shared value_grid
+    │   │       └── sample(value_grid, prob = posterior_prob, replace = TRUE)
+    │   │
+    │   └── [prior/likelihood are named parameter lists] -> resolved_method = "closed_form"
+    │       └── fuse_distribution(prior_params, lik_params, family)
+    │           ├── family == "normal" -> fuse_normal_normal(prior_mu, prior_sigma, lik_mu, lik_sigma)
+    │           ├── family == "beta"   -> fuse_beta(prior_alpha, prior_beta, lik_alpha, lik_beta)
+    │           │                          [infeasible fallback, caller-side: convert_beta_to_moments() ->
+    │           │                           fuse_normal_normal() -> convert_moments_to_beta()]
+    │           └── family == "gamma"  -> fuse_gamma(prior_shape, prior_rate, lik_shape, lik_rate)
+    │                                       [infeasible fallback, caller-side: convert_gamma_to_moments() ->
+    │                                        fuse_normal_normal() -> convert_moments_to_gamma()]
     │
-    ├── [prior/likelihood are raw-sample vectors] -> resolved_method = "general"
-    │   └── update_prior(prior, likelihood, grid_range = NULL,
-    │                        grid_resolution, n = n_samples)
-    │       ├── stats::density() x2 (prior_distribution, likelihood_distribution)
-    │       ├── stats::approxfun() x2 -> interpolate onto shared value_grid
-    │       └── sample(value_grid, prob = posterior_prob, replace = TRUE)
-    │
-    └── [prior/likelihood are named parameter lists] -> resolved_method = "closed_form"
-        └── fuse_distribution(prior_params, lik_params, family)
-            ├── family == "normal" -> fuse_normal_normal(prior_mu, prior_sigma, lik_mu, lik_sigma)
-            ├── family == "beta"   -> fuse_beta(prior_alpha, prior_beta, lik_alpha, lik_beta)
-            │                          [infeasible fallback, not automatic: convert_beta_to_moments() ->
-            │                           fuse_normal_normal() -> convert_moments_to_beta()]
-            └── family == "gamma"  -> fuse_gamma(prior_shape, prior_rate, lik_shape, lik_rate)
-                                        [infeasible fallback, not automatic: convert_gamma_to_moments() ->
-                                         fuse_normal_normal() -> convert_moments_to_gamma()]
+    └── fuse_property.percentile_rasters(...)  [class tagged by new_percentile_rasters()]
+        └── fuse_property_adaptive(...)        [raster pipeline, docs/09]
 
     Separately (not reachable through fuse_property()/fuse_distribution()):
 
@@ -566,58 +652,86 @@ For the closed-form route, it requires `family` to be non-`NULL`
     └── core-distributions.R::sample_ilr_posterior(fused$mu, fused$Sigma, n_samples, total)
 
     convert_normal_to_lognormal() / convert_lognormal_to_normal()
-      - not called by any other function in this file; documented helpers a caller
-        uses around its own fuse_normal_normal() call to fuse strictly-
-        positive, right-skewed (Lognormal) properties in log-space.
+      - a caller fuses a strictly-positive, right-skewed (Lognormal) property in log-space by
+        wrapping its own fuse_normal_normal() call with these. Used this way by the internal
+        fuse_lognormal_adaptive() (raster pipeline) and, for the likelihood side,
+        by core-montecarlo.R::fuse_one_property_prior().
 
-Note that
-[`fuse_bivariate_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_bivariate_normal.md)
-and the infeasible-cell fallback routes for
+Note that the infeasible-cell fallback routes for
 [`fuse_beta()`](https://jjmaynard.github.io/soilSIM/reference/fuse_beta.md)/[`fuse_gamma()`](https://jjmaynard.github.io/soilSIM/reference/fuse_gamma.md)
-are documented conventions, not automatic behavior wired into
+are not wired into
 [`fuse_distribution()`](https://jjmaynard.github.io/soilSIM/reference/fuse_distribution.md)/[`fuse_property()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md) -
-a caller hitting an infeasible cell (`feasible == FALSE`) must invoke
-the `*_to_moments()`/`moments_to_*()` fallback chain itself.
+a scalar caller hitting an infeasible cell (`feasible == FALSE`) must
+invoke the `convert_*_to_moments()` -\>
+[`fuse_normal_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_normal_normal.md)
+-\> `convert_moments_to_*()` chain itself. The raster route
+([`fuse_closed_form()`](https://jjmaynard.github.io/soilSIM/reference/fuse_closed_form.md))
+and `core-montecarlo.R::fuse_one_property_prior()` (beta) both apply it
+automatically.
 
 ## Dependencies
 
 ### External packages
 
-    soilSIM (core-fusion.R)
+    soilSIM (scalar section of core-fusion.R)
     ├── stats::density()    - kernel density estimation (bw = "nrd0"), used by update_prior()
     ├── stats::approxfun()  - linear interpolation of KDE output onto the shared value grid
+    ├── stats::quantile()   - winsorize_probs clipping in update_prior()
     ├── base::sample()      - posterior resampling in update_prior()
     ├── base::solve()       - covariance <-> precision matrix inversion in fuse_bivariate_normal()
     └── base::switch()/match.arg() - family dispatch in fuse_distribution()
 
 ### soilSIM dependencies
 
-    core-fusion.R
+    core-fusion.R (scalar section)
     └── core-distributions.R
         ├── estimate_ilr_moments_mc()  - used by fuse_texture_group_from_triplets()
         └── sample_ilr_posterior()     - used by fuse_texture_group_from_triplets()
 
 ### Integration status
 
-The functions in this file are standalone building blocks; the tabular
-Monte Carlo pipeline in `core-montecarlo.R` does not call them directly.
+The scalar functions are pure math with no dependence on any data
+source, and are used in three places:
 
-`R/core-fusion.R` uses these same functions
-([`fuse_normal_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_normal_normal.md),
-[`fuse_beta()`](https://jjmaynard.github.io/soilSIM/reference/fuse_beta.md),
-[`fuse_gamma()`](https://jjmaynard.github.io/soilSIM/reference/fuse_gamma.md),
-the `*_to_moments()`/`moments_to_*()` helpers,
-[`convert_normal_to_lognormal()`](https://jjmaynard.github.io/soilSIM/reference/convert_normal_to_lognormal.md)/[`convert_lognormal_to_normal()`](https://jjmaynard.github.io/soilSIM/reference/convert_lognormal_to_normal.md),
-[`update_prior()`](https://jjmaynard.github.io/soilSIM/reference/update_prior.md),
-and
-[`fuse_bivariate_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_bivariate_normal.md))
-as the computational core of an adaptive, per-cell fusion pipeline
-([`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md)/[`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md))
-that routes between the closed-form and general tiers by AOI cell count
-and includes Lognormal/metalog adapters and infeasible-cell fallback
-handling. In other words: `core-fusion.R` supplies the scalar
-primitives, and `core-fusion.R` assembles the raster-native equivalents
-into a complete pipeline.
+- **Tabular Monte Carlo pipeline** (`core-montecarlo.R`):
+  [`fuse_observed_data_into_priors()`](https://jjmaynard.github.io/soilSIM/reference/fuse_observed_data_into_priors.md)
+  and its helper
+  [`fuse_one_property_prior()`](https://jjmaynard.github.io/soilSIM/reference/fuse_one_property_prior.md)
+  are the sole bridge. For each horizon they replace the SSURGO-derived
+  prior with a fused posterior: raw-sample observed data goes through
+  [`fuse_property()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md)
+  (the
+  [`update_prior()`](https://jjmaynard.github.io/soilSIM/reference/update_prior.md)
+  route; the posterior is stored as an empirical `linear_cdf`);
+  family-native parameter lists use
+  [`fuse_normal_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_normal_normal.md)
+  (normal),
+  [`convert_normal_to_lognormal()`](https://jjmaynard.github.io/soilSIM/reference/convert_normal_to_lognormal.md) +
+  [`fuse_normal_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_normal_normal.md)
+  (lognormal, log space), or
+  [`fuse_beta()`](https://jjmaynard.github.io/soilSIM/reference/fuse_beta.md)
+  with the
+  [`convert_beta_to_moments()`](https://jjmaynard.github.io/soilSIM/reference/convert_beta_to_moments.md)/[`convert_moments_to_beta()`](https://jjmaynard.github.io/soilSIM/reference/convert_moments_to_beta.md)
+  fallback (beta); the texture group is fused per horizon with
+  [`fuse_texture_group_from_triplets()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group_from_triplets.md).
+  `tests/testthat/test-core-fusion.R` pins this boundary: these are the
+  only `core-montecarlo.R` functions that call into the scalar
+  primitives, and the primitives never call back into
+  `core-montecarlo.R`.
+- **Raster fusion pipeline** (same file,
+  `docs/09_multi_source_raster_fusion_pipeline.md`): applies
+  [`fuse_normal_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_normal_normal.md),
+  [`fuse_beta()`](https://jjmaynard.github.io/soilSIM/reference/fuse_beta.md),
+  [`fuse_gamma()`](https://jjmaynard.github.io/soilSIM/reference/fuse_gamma.md),
+  the `convert_*()` helpers and
+  [`update_prior()`](https://jjmaynard.github.io/soilSIM/reference/update_prior.md)
+  cell by cell
+  ([`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md),
+  [`fuse_lognormal_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_lognormal_adaptive.md),
+  [`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md)),
+  routing between the closed-form and general tiers by AOI cell count.
+- **Direct use** by callers with their own prior/likelihood (see Usage
+  Example).
 
 ## Data Flow In/Out
 
@@ -631,38 +745,45 @@ family, or a raw numeric vector of observed samples).
 **Out**: A fused posterior belief in the shape implied by the input
 route - a posterior parameter list (`mu`/`sigma`,
 `alpha`/`beta`/`feasible`, or `shape`/`rate`/`feasible`) for the
-closed-form tiers; a numeric vector of posterior samples for the general
-grid-KDE tier; or, for texture, an `n_samples x 3` matrix of posterior
-clay/sand/silt composition samples (guaranteed sum-to-100) plus the
-fused ILR-space `mu`/`Sigma`.
+closed-form tiers; a numeric vector of posterior samples (or, with
+`posterior_probs`, a list with grid-exact `mean`/`var`/`percentiles`)
+for the general grid-KDE tier; or, for texture, an `n_samples x 3`
+matrix of posterior clay/sand/silt composition samples (guaranteed
+sum-to-100) plus the fused ILR-space `mu`/`Sigma`.
 
 ## Known Limitations
 
-- **Not wired into the Monte Carlo pipeline**: This is current
-  integration status, not a defect - the file is intentionally a
-  standalone toolkit (per its own header comment) for a not-yet-built
-  “fuse observed/field data into an SSURGO-derived prior” feature.
-  Nothing in `core-montecarlo.R` calls into this file today.
 - **[`fuse_beta()`](https://jjmaynard.github.io/soilSIM/reference/fuse_beta.md)/[`fuse_gamma()`](https://jjmaynard.github.io/soilSIM/reference/fuse_gamma.md)
   feasibility constraints**: the closed-form Beta-Beta and Gamma-Gamma
   fusion is only valid when the fused shape parameters stay positive
   (`prior_alpha + lik_alpha > 1` and `prior_beta + lik_beta > 1` for
   Beta; `prior_shape + lik_shape > 1` for Gamma). Both functions return
-  a `feasible` flag rather than erroring, but applying the documented
-  moment-based fallback (`*_to_moments()` -\>
+  a `feasible` flag rather than erroring, but applying the moment-based
+  fallback (`convert_*_to_moments()` -\>
   [`fuse_normal_normal()`](https://jjmaynard.github.io/soilSIM/reference/fuse_normal_normal.md)
-  -\> `moments_to_*()`) on infeasible cells is left to the caller - it
-  is not automatic.
+  -\> `convert_moments_to_*()`) on infeasible cells is left to a scalar
+  caller - it is not automatic in
+  [`fuse_distribution()`](https://jjmaynard.github.io/soilSIM/reference/fuse_distribution.md)/[`fuse_property()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md).
 - **[`update_prior()`](https://jjmaynard.github.io/soilSIM/reference/update_prior.md)
   requires raw samples, not parameters**, and is considerably more
   expensive than the closed-form tiers (density estimation plus grid
   evaluation on both sides, for every call) - it is the fully general
-  fallback, not the default route.
+  fallback, not the default route. Percentile names from
+  `posterior_probs` use `round(p * 100)`, so probabilities that round to
+  the same whole percent share a name.
+- **Skewed prior + weak likelihood, raw draws vs. percentile
+  reconstruction**: reconstructing a skewed distribution from only 5
+  percentile knots
+  ([`sim_linear_cdf_batch()`](https://jjmaynard.github.io/soilSIM/reference/sim_linear_cdf_batch.md))
+  is an inherent information-loss approximation; the raster pipeline’s
+  raw-draws route can therefore land measurably differently from the
+  percentile route in that case. This is not a bandwidth issue in
+  [`update_prior()`](https://jjmaynard.github.io/soilSIM/reference/update_prior.md).
 - **[`fuse_property()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property.md)’s
-  two return shapes are not unified**: the general route returns a
-  sample vector while the closed-form route returns a parameter list -
-  callers must already know (from the shape of what they passed in)
-  which shape they’ll get back.
+  two default-method return shapes are not unified**: the general route
+  returns a sample vector while the closed-form route returns a
+  parameter list - callers must already know (from the shape of what
+  they passed in) which shape they’ll get back.
 - **[`fuse_texture_group_from_triplets()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group_from_triplets.md)’s
   `clay`/`sand`/`silt` keys are positional-role placeholders**, matching
   [`estimate_ilr_moments_mc()`](https://jjmaynard.github.io/soilSIM/reference/estimate_ilr_moments_mc.md)’s
@@ -670,15 +791,66 @@ fused ILR-space `mu`/`Sigma`.
   ILR sequential binary partition), not an identity requirement -
   callers must build the triplets in whatever order their own
   composition-group configuration specifies.
-- **Independent per-fraction texture fusion is documented as measurably
-  wrong**: fusing clay/sand/silt as three separate, independent
+- **Independent per-fraction texture fusion is measurably wrong**:
+  fusing clay/sand/silt as three separate, independent
   [`fuse_beta()`](https://jjmaynard.github.io/soilSIM/reference/fuse_beta.md)
   calls breaks sum-to-100 by up to 10.5 percentage points on realistic
-  synthetic data (documented upstream) - this is the motivating reason
+  synthetic data - this is the motivating reason
   [`fuse_texture_group_from_triplets()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group_from_triplets.md)
-  fuses jointly in ILR space instead, and is noted here as a limitation
-  of the naive per-fraction approach that this file’s joint route exists
-  to avoid.
+  fuses jointly in ILR space instead.
+
+## Map of the raster-native functions in `core-fusion.R`
+
+The rest of `R/core-fusion.R` is the raster fusion pipeline, documented
+in `docs/09_multi_source_raster_fusion_pipeline.md`. Exported (in the
+`raster-fusion` family):
+[`fit_gamma_mom_raster()`](https://jjmaynard.github.io/soilSIM/reference/fit_gamma_mom_raster.md),
+[`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
+[`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md),
+[`resolve_property_dist()`](https://jjmaynard.github.io/soilSIM/reference/resolve_property_dist.md),
+[`remarginalize_ensemble_to_posterior()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_ensemble_to_posterior.md),
+[`remarginalize_awc()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_awc.md).
+Internal (`soilSIM:::`): the orchestrators
+[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md),
+[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md),
+[`run_fusion_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_multiproperty.md)
+(with
+[`stage1_fuse_from_prior_solus()`](https://jjmaynard.github.io/soilSIM/reference/stage1_fuse_from_prior_solus.md),
+[`stage1_fuse_texture_group_from_fetched()`](https://jjmaynard.github.io/soilSIM/reference/stage1_fuse_texture_group_from_fetched.md),
+[`align_prior_likelihood()`](https://jjmaynard.github.io/soilSIM/reference/align_prior_likelihood.md),
+[`resolve_want_raw_draws()`](https://jjmaynard.github.io/soilSIM/reference/resolve_want_raw_draws.md));
+the routes
+[`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md),
+[`fuse_closed_form()`](https://jjmaynard.github.io/soilSIM/reference/fuse_closed_form.md),
+[`fuse_general_kde()`](https://jjmaynard.github.io/soilSIM/reference/fuse_general_kde.md),
+[`fuse_lognormal_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_lognormal_adaptive.md),
+[`fuse_metalog_adapter()`](https://jjmaynard.github.io/soilSIM/reference/fuse_metalog_adapter.md),
+[`metalog_moments_raster()`](https://jjmaynard.github.io/soilSIM/reference/metalog_moments_raster.md);
+the texture group
+[`group_members()`](https://jjmaynard.github.io/soilSIM/reference/group_members.md),
+[`fuse_texture_group()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group.md),
+[`fuse_texture_group_batch()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group_batch.md)/[`fuse_texture_group_batch_core()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group_batch.md),
+[`texture_group_percentiles_raster()`](https://jjmaynard.github.io/soilSIM/reference/texture_group_percentiles_raster.md);
+the plumbing
+[`percentile_index()`](https://jjmaynard.github.io/soilSIM/reference/percentile_index.md),
+[`percentile_interior()`](https://jjmaynard.github.io/soilSIM/reference/percentile_interior.md),
+[`qnorm_percentiles_raster()`](https://jjmaynard.github.io/soilSIM/reference/qnorm_percentiles_raster.md),
+[`closed_form_percentiles_raster()`](https://jjmaynard.github.io/soilSIM/reference/closed_form_percentiles_raster.md),
+[`mukey_draws_closed_form_fit_raster()`](https://jjmaynard.github.io/soilSIM/reference/mukey_draws_closed_form_fit_raster.md),
+[`mukey_draws_percentiles_raster()`](https://jjmaynard.github.io/soilSIM/reference/mukey_draws_percentiles_raster.md);
+the per-pixel bridge helpers
+[`posterior_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/posterior_percentile_probs.md),
+[`zonal_distribution_from_posterior()`](https://jjmaynard.github.io/soilSIM/reference/zonal_distribution_from_posterior.md),
+[`invert_posterior_cdf_raster()`](https://jjmaynard.github.io/soilSIM/reference/invert_posterior_cdf_raster.md),
+[`saxton_rawls_raster()`](https://jjmaynard.github.io/soilSIM/reference/saxton_rawls_raster.md),
+`.awc_block()`; and the constants
+`FUSE_GENERAL_KDE_DEFAULT_GRID_RESOLUTION` (`0.1`, the grid step the
+per-cell KDE route requests instead of
+[`update_prior()`](https://jjmaynard.github.io/soilSIM/reference/update_prior.md)’s
+own `0.01`), `FUSE_GENERAL_KDE_RAW_DRAWS_WINSORIZE_PROBS`
+(`c(0.01, 0.99)`) and `FUSE_POSTERIOR_DEFAULT_PROBS`
+(`c(0.01, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95, 0.99)`, the default
+posterior percentile set; layers are named `"P1"`, `"P5"`, …, `"P99"`).
 
 ## Usage Example
 
@@ -712,4 +884,9 @@ posterior_samples <- update_prior(
 )
 mean(posterior_samples)
 sd(posterior_samples)
+
+# Same update, but ask for grid-exact moments and percentiles (no resampling noise)
+post <- update_prior(prior_samples, field_samples, posterior_probs = c(0.05, 0.5, 0.95))
+post$mean; post$var
+post$percentiles   # named "P5", "P50", "P95"
 ```

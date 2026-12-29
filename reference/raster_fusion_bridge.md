@@ -18,5 +18,8 @@ is the per-pixel transform;
 [`remarginalize_awc()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_awc.md)
 is the first derived-quantity consumer (available water capacity, via
 [`saxton_rawls_raster()`](https://jjmaynard.github.io/soilSIM/reference/saxton_rawls_raster.md)
-since SOLUS100 has no water-retention variable). Nothing here touches
-either existing pipeline - purely additive.
+since SOLUS100 has no water-retention variable). Only
+[`remarginalize_ensemble_to_posterior()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_ensemble_to_posterior.md)
+and
+[`remarginalize_awc()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_awc.md)
+are exported; the remaining helpers are internal.

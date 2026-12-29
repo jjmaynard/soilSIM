@@ -55,7 +55,13 @@ validate_wkt_geometry(
 
 ## Value
 
-Comprehensive geometry validation results
+List with `valid` (logical), `errors`, `warnings` (character vectors)
+and `geometry_stats` (`bbox` = xmin, ymin, xmax, ymax; `area_deg2` and
+`area_value` (square meters); `area_units`; `geometry_type`;
+`n_vertices`; `complexity_validation`), plus `geometry` (the `terra`
+vector) when `return_geometry = TRUE`. A WKT string that fails the basic
+string check or is topologically invalid in strict mode returns early
+without `geometry_stats`.
 
 ## Implementation note
 

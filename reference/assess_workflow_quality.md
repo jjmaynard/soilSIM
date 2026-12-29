@@ -1,6 +1,9 @@
 # Assess Workflow Quality
 
-Assess Workflow Quality
+Combines the per-component quality scores (Monte Carlo, correlation, GP
+models, soil science) into an overall score with a weighted mean
+(falling back to an unweighted mean when the weights are a list, as the
+defaults are), a grade, critical issues and a PASSED/FAILED status.
 
 ## Usage
 
@@ -16,11 +19,13 @@ assess_workflow_quality(
 
 - validation_results:
 
-  Complete validation results
+  Complete validation results (the accumulating result list of
+  [`diagnose_workflow()`](https://jjmaynard.github.io/soilSIM/reference/diagnose_workflow.md)).
 
 - validation_config:
 
-  Validation configuration
+  Validation configuration; reads `quality_weights` and
+  `minimum_acceptable_score`.
 
 - verbose:
 
@@ -31,4 +36,6 @@ assess_workflow_quality(
 
 ## Value
 
-Overall quality assessment
+List with `quality_score`, `quality_grade`, `component_scores`,
+`critical_issues`, `workflow_status`, `confidence_level`,
+`assessment_metadata`.

@@ -1,4 +1,4 @@
-# SOLUS100's Right-Censoring Depth for `anylithicdpt`/`resdept` (S2)
+# SOLUS100's Right-Censoring Depth for `anylithicdpt`/`resdept`
 
 Both depth-to-bedrock (`anylithicdpt`) and depth-to-restriction
 (`resdept`) are right-censored at 201 cm in SOLUS100's own training

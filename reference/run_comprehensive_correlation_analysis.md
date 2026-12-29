@@ -1,6 +1,15 @@
 # Run Comprehensive Correlation Analysis
 
-Run Comprehensive Correlation Analysis
+Enhanced correlation step, selected by
+`analyze_soil_statistics(use_enhanced_chain = TRUE)` and usable
+standalone. For every method it computes a global correlation matrix
+with eigenvalues and condition number; optionally adds
+horizon-stratified correlations
+([`compute_stratified_correlations()`](https://jjmaynard.github.io/soilSIM/reference/compute_stratified_correlations.md))
+and texture correlations in raw and ILR space
+([`analyze_texture_correlations()`](https://jjmaynard.github.io/soilSIM/reference/analyze_texture_correlations.md));
+then validates the matrices and summarizes. Unlike the `_safe` variant
+it does not guard against fewer than two properties or filter rows.
 
 ## Usage
 
@@ -17,23 +26,33 @@ run_comprehensive_correlation_analysis(
 
 - data:
 
-  Input data
+  Input data frame.
 
 - methods:
 
-  Correlation methods
+  Character vector of correlation methods (e.g.
+  `c("pearson", "spearman")`).
 
 - config:
 
-  Analysis configuration
+  Analysis configuration, flat or nested under `statistical_analysis`.
+  Keys read (defaults): `handle_constant_variables` (`"warn"`),
+  `stratify_by_horizon` (`TRUE`), `include_texture_analysis` (`TRUE`),
+  `minimum_observations` (10).
 
 - available_properties:
 
-  Available soil properties
+  Character vector of numeric property columns to correlate.
 
 ## Value
 
-correlation analysis results
+`list(matrices, stratified, texture_analysis, validation, summary)`.
+`matrices[[method]]` is
+`list(matrix, method, n_variables, n_observations, eigenvalues, condition_number)`;
+`stratified` is present only when `stratify_by_horizon` is on and a
+`genhz` column exists; `texture_analysis` only when at least two of
+`sandtotal_r`, `silttotal_r`, `claytotal_r` are available; `validation`
+is `list(valid, errors, warnings)`; `summary` is `list(n_matrices)`.
 
 ## See also
 

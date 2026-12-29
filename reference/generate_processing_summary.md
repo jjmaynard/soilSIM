@@ -25,3 +25,7 @@ generate_processing_summary(processing_log, df, start_time, end_time)
 - end_time:
 
   End time
+
+## Value
+
+Called for its logging side effect; returns `NULL` invisibly.

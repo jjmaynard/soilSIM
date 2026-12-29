@@ -1,9 +1,9 @@
 # Detect Multivariate Outliers
 
-Real Mahalanobis-distance-based multivariate outlier detection across
-`properties`, guarding a non-positive-definite covariance matrix with
-[`Matrix::nearPD()`](https://rdrr.io/pkg/Matrix/man/nearPD.html)
-(already an Import, no new dependency).
+Mahalanobis-distance outlier detection across `properties` on complete
+rows, guarding a non-positive-definite covariance matrix with
+[`Matrix::nearPD()`](https://rdrr.io/pkg/Matrix/man/nearPD.html). The
+cutoff is the chi-squared quantile at `mahalanobis_alpha`.
 
 ## Usage
 
@@ -23,8 +23,8 @@ detect_multivariate_outliers(data, properties, config)
 
 - config:
 
-  List, optionally with `mahalanobis_alpha` (default 0.975, i.e. flag
-  the outer 2.5% via a chi-squared cutoff).
+  List, flat or nested, optionally with `mahalanobis_alpha` (default
+  0.975, i.e. flag the outer 2.5% via a chi-squared cutoff).
 
 ## Value
 

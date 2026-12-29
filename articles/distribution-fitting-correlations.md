@@ -43,6 +43,9 @@ to isolate and see.
     [`ensure_positive_definite_matrix()`](https://jjmaynard.github.io/soilSIM/reference/ensure_positive_definite_matrix.md)
     and
     [`validate_correlation_matrix()`](https://jjmaynard.github.io/soilSIM/reference/validate_correlation_matrix.md)
+7.  [`classify_genhz()`](https://jjmaynard.github.io/soilSIM/reference/classify_genhz.md)
+    horizon classification and
+    [`compare_percentile_methods()`](https://jjmaynard.github.io/soilSIM/reference/compare_percentile_methods.md)
 
 ``` r
 
@@ -76,7 +79,10 @@ exact closed-form fit - no iteration. `mean` is just the median value
 `(p_hi_val - p_lo_val) / (qnorm(p_hi) - qnorm(p_lo))`, an algebraic
 consequence of the Normal’s linear quantile function.
 `quantile_normal(fit, q)` then evaluates `mean + sd * qnorm(q)` at any
-vector of probabilities `q`.
+vector of probabilities `q`. Only the median and the low-to-high spread
+are used, so the fitted Normal reproduces `r` exactly but reproduces
+`l`/`h` at 0.05/0.95 only when the triplet is symmetric about the
+median.
 
 ``` r
 
@@ -87,7 +93,7 @@ normal_fit
 #> 
 #> $sd
 #> [1] 7.59946
-quantile_normal(normal_fit, q = c(0.05, 0.5, 0.95))  # round-trips back to l, r, h
+quantile_normal(normal_fit, q = c(0.05, 0.5, 0.95))  # median is exact; tails are symmetric (12.5, 37.5), not l and h
 #> [1] 12.5 25.0 37.5
 ```
 
@@ -95,11 +101,13 @@ quantile_normal(normal_fit, q = c(0.05, 0.5, 0.95))  # round-trips back to l, r,
 
 Beta fitting rescales the triplet onto `[0,1]` using `bounds`, then fits
 `shape1`/`shape2` by Newton-Raphson maximum likelihood (seeded from the
-closed-form method-of-moments fit,
+closed-form method-of-moments fit, the internal
 [`fit_beta_mom()`](https://jjmaynard.github.io/soilSIM/reference/fit_beta_mom.md)).
-`quantile_beta(fit, q)` evaluates
-[`qbeta()`](https://rdrr.io/r/stats/Beta.html) on `[0,1]`; rescaling
-back to raw units
+Because the three values are treated as a sample, this is a
+maximum-likelihood fit rather than a quantile-matching one, so its
+quantiles only approximate `l`/`r`/`h`. `quantile_beta(fit, q)`
+evaluates [`qbeta()`](https://rdrr.io/r/stats/Beta.html) on `[0,1]`;
+rescaling back to raw units
 ([`fit_percentile_triplet()`](https://jjmaynard.github.io/soilSIM/reference/fit_percentile_triplet.md)/[`quantile_from_fit()`](https://jjmaynard.github.io/soilSIM/reference/quantile_from_fit.md)
 handle that step, shown in Step 3 below) is not part of
 [`quantile_beta()`](https://jjmaynard.github.io/soilSIM/reference/quantile_beta.md)
@@ -139,7 +147,9 @@ quantile_linear_cdf(probs = c(0.05, 0.5, 0.95), values = c(l, r, h), q = c(0, 1)
 `quantile_triangular(fit, q)` takes `fit = list(min=, mode=, max=)` and
 evaluates the standard closed-form triangular inverse-CDF, split at the
 mode fraction `fc = (mode - min) / (max - min)`. Here the l/r/h triplet
-plays min/mode/max directly:
+plays min/mode/max directly. Note that min and max are the 0th and 100th
+percentiles, so the quantiles at 0.05 and 0.95 fall inside `[l, h]`
+rather than at `l` and `h`:
 
 ``` r
 
@@ -160,17 +170,19 @@ is used here since no physical `bounds` are supplied.
 
 metalog_fit <- fit_metalog_linear(interior_values = c(l, r, h), interior_probs = c(0.05, 0.5, 0.95),
                                    boundedness = "u")
-quantile_metalog_linear(metalog_fit, q = c(0.05, 0.5, 0.95))  # exact at the knots, like the others
+quantile_metalog_linear(metalog_fit, q = c(0.05, 0.5, 0.95))  # exact at the knots (as is quantile_linear_cdf())
 #> [1] 15 25 40
 ```
 
 ### Comparing all five fitted PDFs on the same plot
 
-Every family above reproduces `l`/`r`/`h` exactly at `q = 0.05/0.5/0.95`
-(that’s what “fitting to the triplet” means for each of them) - what
-differs is the *shape* connecting those three points. Evaluating each
-quantile function on a fine probability grid and differentiating
-numerically approximates each family’s density:
+`LinearCDF` and `Metalog` reproduce `l`/`r`/`h` exactly at
+`q = 0.05/0.5/0.95`; `Normal` reproduces the median and is symmetric
+around it, `Beta` is a maximum-likelihood approximation, and
+`Triangular` treats `l`/`h` as its 0th/100th percentiles - so the
+families differ in *shape* and in how closely they honor the three input
+values. Evaluating each quantile function on a fine probability grid and
+differentiating numerically approximates each family’s density:
 
 ``` r
 
@@ -201,11 +213,11 @@ ggplot(cdf_df, aes(x = value, y = q, color = family)) +
 
 ![](distribution-fitting-correlations_files/figure-html/unnamed-chunk-8-1.png)
 
-The families agree exactly at the three fitted knots (0.05/0.5/0.95) but
-diverge everywhere else - Triangular is angular by construction,
-Normal/Beta/Metalog are smooth but differently shaped in the tails, and
-LinearCDF is piecewise-straight between knots with hard clamping beyond
-them (visible as the flat segments at the very top/bottom of its curve).
+The families agree closely near the median but diverge in the tails -
+Triangular is angular by construction, Normal/Beta/Metalog are smooth
+but differently shaped in the tails, and LinearCDF is piecewise-straight
+between knots with hard clamping beyond them (visible as the flat
+segments at the very top/bottom of its curve).
 
 ## Step 2: Automatic family selection - `resolve_property_family()`
 
@@ -220,8 +232,8 @@ resolves to `"metalog"` - that stays an explicit, opted-in choice.
 ``` r
 
 symmetric  <- list(l = 15, r = 25, h = 35)   # (35-25) - (25-15) = 0            -> skew_proxy 0
-mild_skew  <- list(l = 15, r = 25, h = 40)   # (40-25) - (25-15) = 5            -> skew_proxy 0.25
-strong_skew <- list(l = 20, r = 24, h = 60)  # (60-24) - (24-20) = 32           -> skew_proxy 0.9
+mild_skew  <- list(l = 15, r = 25, h = 40)   # (40-25) - (25-15) = 5, / 25       -> skew_proxy 0.2
+strong_skew <- list(l = 20, r = 24, h = 60)  # (60-24) - (24-20) = 32, / 40      -> skew_proxy 0.8
 
 triplets <- list(Symmetric = symmetric, `Mild skew` = mild_skew, `Strong skew` = strong_skew)
 
@@ -258,7 +270,7 @@ threshold_df
 #> 4           0.50        0.2    normal
 ```
 
-The mild-skew triplet’s skew proxy is 0.25; once `skew_threshold` rises
+The mild-skew triplet’s skew proxy is 0.2; once `skew_threshold` rises
 above that (0.30, 0.50), the same triplet resolves to `"normal"` instead
 of `"lognormal"` - the same input data, a different family, purely from
 where the threshold is drawn. Supplying `bounds` overrides all of this
@@ -298,7 +310,7 @@ for (fam in c("normal", "beta", "lognormal", "triangular", "metalog", "auto")) {
 
 `family = "auto"` with no `bounds` resolves through
 [`resolve_property_family()`](https://jjmaynard.github.io/soilSIM/reference/resolve_property_family.md)
-exactly as in Step 2 (this triplet’s skew proxy of 0.25 exceeds the
+exactly as in Step 2 (this triplet’s skew proxy of 0.2 exceeds the
 default 0.15 threshold, so it resolves to `"lognormal"`). Once fitted,
 `quantile_from_fit(u, family, fit)` is the matching master *quantile*
 dispatcher - the same round-trip Step 1 built by hand for each family
@@ -554,9 +566,51 @@ ggplot(floor_df_long, aes(x = factor(min_eigenvalue), y = correlation, color = p
 non-repairing counterpart - it only checks shape (square, matching
 `length(properties)`), unit diagonal, and positive definiteness,
 returning the first failing check’s message rather than fixing anything.
-Together these two functions are the shared final guard both
+The Monte Carlo engine applies
+[`ensure_positive_definite_matrix()`](https://jjmaynard.github.io/soilSIM/reference/ensure_positive_definite_matrix.md)
+to the correlation matrix it uses (in
+[`configure_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/configure_correlation_structure.md)
+and again in
+[`simulate_correlated_properties()`](https://jjmaynard.github.io/soilSIM/reference/simulate_correlated_properties.md)),
+checking it with
+[`validate_correlation_matrix()`](https://jjmaynard.github.io/soilSIM/reference/validate_correlation_matrix.md),
+before the Cholesky-copula step. (The internal
 [`estimate_correlation_matrix_robust()`](https://jjmaynard.github.io/soilSIM/reference/estimate_correlation_matrix_robust.md)
-and
+has its own
+[`chol()`](https://rdrr.io/r/base/chol.html)/[`Matrix::nearPD()`](https://rdrr.io/pkg/Matrix/man/nearPD.html)
+repair, and the internal
 [`build_kssl_fallback_matrix()`](https://jjmaynard.github.io/soilSIM/reference/build_kssl_fallback_matrix.md)
-route their correlation matrices through before the Cholesky-copula
-simulation step consumes them.
+calls
+[`ensure_positive_definite_matrix()`](https://jjmaynard.github.io/soilSIM/reference/ensure_positive_definite_matrix.md)
+itself.)
+
+## Step 7: Genetic-horizon classification and percentile-method comparison
+
+`classify_genhz(hzname)` maps raw horizon designations to the
+master-horizon keys (`O`, `A`, `E`, `B`, `C`, `Cr`, `R`) that the KSSL
+reference correlation matrices are keyed by. It strips a leading
+lithologic-discontinuity digit, checks `Cr` before `C`, and returns `NA`
+for unrecognized text:
+
+``` r
+
+classify_genhz(c("Ap", "Bt2", "2Bw", "Cr", "Crt", "C", "R", "Oi", NA, "xyz"))
+#>  [1] "A"  "B"  "B"  "Cr" "Cr" "C"  "R"  "O"  NA   NA
+```
+
+[`compare_percentile_methods()`](https://jjmaynard.github.io/soilSIM/reference/compare_percentile_methods.md)
+reconstructs a distribution from an arbitrary set of percentile columns
+(`P<num>` names) with several methods and returns both the samples and a
+summary table. (The `"kde"` method additionally needs the suggested
+`truncnorm` package, so it is left out here.)
+
+``` r
+
+set.seed(1)
+percentiles <- data.frame(P0 = 5, P5 = 15, P50 = 25, P95 = 40, P100 = 60)
+cmp <- compare_percentile_methods(percentiles, methods = c("linear_cdf", "spline"), n = 2000)
+cmp$summary[, c("method", "Mean", "STD", "Median", "Min", "Max")]
+#>       method     Mean      STD   Median      Min      Max
+#> 1 linear_cdf 26.51601 9.657584 24.60277 5.121053 59.97224
+#> 2     spline 25.92689 8.213881 24.91339 5.114975 59.94527
+```

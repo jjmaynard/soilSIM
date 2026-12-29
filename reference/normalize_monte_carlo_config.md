@@ -1,18 +1,15 @@
 # Normalize a Monte Carlo `simulation_config` to be Properly Nested
 
-[`simulate_monte_carlo()`](https://jjmaynard.github.io/soilSIM/reference/simulate_monte_carlo.md)'s
-own `@examples` have always shown a FLAT `simulation_config` (e.g.
-`list(distribution_type = "normal", max_depth = 200)`), but
 [`default_monte_carlo_config()`](https://jjmaynard.github.io/soilSIM/reference/default_monte_carlo_config.md)
 nests every Monte Carlo setting under `$monte_carlo`, and
 [`merge_configurations()`](https://jjmaynard.github.io/soilSIM/reference/merge_configurations.md)
-merges strictly by matching key path - so a flat user config silently
-landed as a new, unused top-level `config$distribution_type` and had NO
-effect at all (confirmed by testing: `distribution_type = "normal"`
-passed flat left `config$monte_carlo$distribution_type` at its default
-`"triangular"`, every time). This accepts either shape: already-nested
-(`list(monte_carlo = list(...))`) configs pass through unchanged; a flat
-config whose names match known `monte_carlo` settings gets wrapped.
+merges strictly by matching key path, so a flat user config such as
+`list(distribution_type = "normal", max_depth = 200)` would land as
+unused top-level keys. This accepts either shape: an already-nested
+(`list(monte_carlo = list(...))`) config passes through unchanged; a
+flat config with at least one name matching a known `monte_carlo` key is
+wrapped whole as `list(monte_carlo = <config>)`; anything else is
+returned unchanged.
 
 ## Usage
 

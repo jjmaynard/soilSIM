@@ -24,12 +24,13 @@ backup_data(source_path, backup_dir = NULL, max_backups = 5)
 
 ## Value
 
-Backup file path
+Backup file path (the file is copied to
+`<base>_backup_<YYYYmmdd_HHMMSS>.<ext>`; older backups beyond
+`max_backups` are deleted; errors if the source is missing).
 
 ## Usage note
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package (confirmed by source grep) - standalone public API
-for callers who need standalone/versioned backups (as opposed to
-[`write_soil_data`](https://jjmaynard.github.io/soilSIM/reference/write_soil_data.md)'s
-single-backup-on-overwrite behavior), not dead/broken code.
+Internal (not exported; reach it with `soilSIM:::backup_data()`). No
+other function in the package calls it. Unlike
+[`write_soil_data()`](https://jjmaynard.github.io/soilSIM/reference/write_soil_data.md)'s
+single backup on overwrite, it keeps a rolling set of versioned backups.

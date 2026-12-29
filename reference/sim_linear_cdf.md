@@ -8,3 +8,17 @@ clamped tails)
 ``` r
 sim_linear_cdf(probs, values, n)
 ```
+
+## Arguments
+
+- probs, values:
+
+  Matching sorted percentile probabilities (0-1) and values.
+
+- n:
+
+  Number of draws.
+
+## Value
+
+Numeric vector of `n` draws.

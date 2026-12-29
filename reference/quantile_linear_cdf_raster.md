@@ -1,10 +1,11 @@
-# Evaluate the piecewise-linear inverse-CDF at a fixed quantile `q` across a raster. Because the percentile breakpoints (`probs`) are the same at every cell, only the two value-rasters bracketing `q` and a single scalar interpolation weight are needed - no per-cell branching required since the bracket is resolved once, outside the raster arithmetic.
+# Piecewise-Linear Inverse CDF at a Fixed Quantile (Raster)
 
-Evaluate the piecewise-linear inverse-CDF at a fixed quantile `q` across
-a raster. Because the percentile breakpoints (`probs`) are the same at
-every cell, only the two value-rasters bracketing `q` and a single
-scalar interpolation weight are needed - no per-cell branching required
-since the bracket is resolved once, outside the raster arithmetic.
+Evaluates the piecewise-linear inverse-CDF at a fixed quantile `q`
+across a raster. Because the percentile breakpoints (`probs`) are the
+same at every cell, only the two value-rasters bracketing `q` and a
+single scalar interpolation weight are needed - no per-cell branching
+required since the bracket is resolved once, outside the raster
+arithmetic.
 
 ## Usage
 
@@ -24,4 +25,9 @@ quantile_linear_cdf_raster(value_rasters, probs, q)
 
 - q:
 
-  Target quantile probability.
+  Target quantile probability; must satisfy
+  `min(probs) <= q <= max(probs)` (`stopifnot`).
+
+## Value
+
+A single `SpatRaster` of interpolated values.

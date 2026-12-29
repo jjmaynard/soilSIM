@@ -1,21 +1,19 @@
 # Resolve a statistical-analysis config value: nested location, then flat, then default
 
 [`default_statistics_config()`](https://jjmaynard.github.io/soilSIM/reference/default_statistics_config.md)
-nests every statistical parameter under
-`config$statistical_analysis$...`, but the enhanced-chain functions
-([`analyze_property_distributions()`](https://jjmaynard.github.io/soilSIM/reference/analyze_property_distributions.md),
-[`detect_comprehensive_outliers()`](https://jjmaynard.github.io/soilSIM/reference/detect_comprehensive_outliers.md),
-[`run_comprehensive_correlation_analysis()`](https://jjmaynard.github.io/soilSIM/reference/run_comprehensive_correlation_analysis.md))
-were written reading them flat off `config$...` with no fallback - under
-the package's own documented default usage
-(`analyze_soil_statistics(horizon_data)`, no `analysis_config`) that
-made `config$minimum_observations` `NULL` and hard-errored the enhanced
-chain. This mirrors
-[`analyze_soil_statistics()`](https://jjmaynard.github.io/soilSIM/reference/analyze_soil_statistics.md)'s
-own `config$statistical_analysis$X %||% config$X %||% <default>` pattern
-(see its `min_quality_score` line). Defaults here match the `_safe`
-chain's hardcoded values and
-[`default_statistics_config()`](https://jjmaynard.github.io/soilSIM/reference/default_statistics_config.md).
+nests every statistical parameter under `config$statistical_analysis`,
+while user-supplied configs are often flat. The enhanced-chain functions
+([`run_comprehensive_correlation_analysis()`](https://jjmaynard.github.io/soilSIM/reference/run_comprehensive_correlation_analysis.md),
+[`compute_stratified_correlations()`](https://jjmaynard.github.io/soilSIM/reference/compute_stratified_correlations.md),
+[`analyze_property_distributions()`](https://jjmaynard.github.io/soilSIM/reference/analyze_property_distributions.md),
+[`detect_comprehensive_outliers()`](https://jjmaynard.github.io/soilSIM/reference/detect_comprehensive_outliers.md))
+and the internal multivariate-outlier and validation helpers read their
+parameters through this helper so both shapes work:
+`config$statistical_analysis[[key]] %||% config[[key]] %||% default`.
+The `_safe` functions and four keys of
+[`analyze_soil_statistics()`](https://jjmaynard.github.io/soilSIM/reference/analyze_soil_statistics.md)
+(`missing_value_strategy`, `stratify_by_horizon`, `quality_thresholds`,
+`return_processed_data`) read the flat location only.
 
 ## Usage
 
@@ -36,3 +34,7 @@ chain's hardcoded values and
 - default:
 
   Fallback when the key is absent in both locations.
+
+## Value
+
+The resolved value.

@@ -1,7 +1,7 @@
 # Assess Distribution Analysis Quality
 
-Real score based on the fraction of per-property distribution-fit
-entries that produced a non-empty `fits` list.
+Score based on the fraction of per-property distribution-fit entries
+that are non-NULL and either have no `fits` field or a non-empty one.
 
 ## Usage
 

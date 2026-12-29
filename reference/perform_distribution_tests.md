@@ -2,9 +2,10 @@
 
 Fits every candidate distribution (via distributions_for_properties() /
 fit_single_distribution()) and runs fitdistrplus::gofstat() across the
-successful fits, which returns KS/AD/CvM statistics (and, for the
-non-censored continuous case here, approximate goodness-of-fit
-decisions) for all candidates in a single call.
+successful fits, which returns KS/AD/CvM statistics for all candidates
+in one call. Fits are grouped by data scale (a "beta" fit is on values
+rescaled to (0, 1), so it cannot share a `gofstat()` call with fits on
+the raw values); each group is tested separately.
 
 ## Usage
 

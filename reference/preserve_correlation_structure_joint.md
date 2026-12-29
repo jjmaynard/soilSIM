@@ -1,16 +1,16 @@
 # Preserve Correlation Structure via a Joint Depth x Property Copula
 
-Drop-in alternative to
-[`preserve_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/preserve_correlation_structure.md) -
-same required parameters, in the same order, so existing call sites work
-unchanged - that replaces its sequential
-`gp_ratio`/single-"primary-property" retrofit with the joint
-Kronecker-copula sampler from the joint Kronecker-copula sampler
-(sample_joint_depth_property_copula() +
+The default vertical-correlation method. Drop-in alternative to
+[`preserve_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/preserve_correlation_structure.md)
+(same required parameters, in the same order) that uses the joint
+Kronecker-copula sampler
+([`sample_joint_depth_property_copula()`](https://jjmaynard.github.io/soilSIM/reference/sample_joint_depth_property_copula.md)
+followed by
 [`apply_copula_to_marginals()`](https://jjmaynard.github.io/soilSIM/reference/apply_copula_to_marginals.md)),
 so depth correlation and property correlation are satisfied
 SIMULTANEOUSLY by construction rather than approximated by a
-rank-copying retrofit. `primary_property` is accepted (for signature
+rank-copying retrofit. The property correlation is estimated from the
+surface-depth draws. `primary_property` is accepted (for signature
 compatibility with
 [`preserve_correlation_structure()`](https://jjmaynard.github.io/soilSIM/reference/preserve_correlation_structure.md))
 but unused - the joint method has no need for a single reference

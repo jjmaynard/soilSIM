@@ -7,12 +7,21 @@ evaluating the closed-form van Genuchten (1980) water-retention curve,
 Monte Carlo-simulating available water holding capacity (AWHC) from
 ROSETTA-derived pedotransfer parameters, and depth-slicing/summarizing
 AWHC per soil component. It is implemented entirely in `R/model-aws.R`.
-The three functions here are self-contained and depend on no other part
-of the package.
+The functions here are self-contained and depend on no other part of the
+package.
+
+**Exported vs internal.** Only
+[`van_genuchten()`](https://jjmaynard.github.io/soilSIM/reference/van_genuchten.md)
+is exported.
+[`simulate_vg_aws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_vg_aws.md),
+`.aws_slab_mean()` and
+[`compute_aws()`](https://jjmaynard.github.io/soilSIM/reference/compute_aws.md)
+are internal; call them as `soilSIM:::simulate_vg_aws()` /
+`soilSIM:::compute_aws()`.
 
 ## Core Functions
 
-### 1. `van_genuchten()` - Water Retention Curve Evaluator
+### 1. `van_genuchten()` - Water Retention Curve Evaluator (exported)
 
 **Purpose**: Evaluates the closed-form van Genuchten (1980) equation for
 volumetric water content at a given matric potential.
@@ -45,7 +54,7 @@ inside
 [`simulate_vg_aws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_vg_aws.md)’s
 row-wise Monte Carlo loop.
 
-### 2. `simulate_vg_aws()` - Monte Carlo AWHC Simulation
+### 2. `simulate_vg_aws()` - Monte Carlo AWHC Simulation (internal)
 
 **Purpose**: Monte Carlo-simulates field capacity (FC) and permanent
 wilting point (PWP) volumetric water content - and their difference,
@@ -70,9 +79,10 @@ simulate_vg_aws(data, n_simulations = 100)
 **Returns**: A named list (one element per row, keyed
 `paste(layerID, i, sep = "_")`), each element a data frame of
 `n_simulations` draws with columns `alpha`, `n`, `theta_r`, `theta_s`,
-`sim_num`, `theta_fc`, `theta_pwp`, `AWHC`. Rows with any missing van
-Genuchten parameter are skipped entirely (absent from the result list,
-not present as `NA` rows).
+`sim_num`, `theta_fc`, `theta_pwp`, `AWHC`. Rows whose `alpha`, `npar`,
+`theta_r` or `theta_s` mean is missing are skipped entirely (absent from
+the result list, not present as `NA` rows), so the list can be shorter
+than `nrow(data)`; the `i` in each name is the original row index.
 
 **Algorithm/behavior**: For each row `i` of `data`, the function
 extracts the mean/SD pair for each of `alpha`, `npar`, `theta_r`,
@@ -100,13 +110,14 @@ loop, so every row re-seeds and draws from an identically-seeded random
 stream rather than an evolving stream across rows. The `n_simulations`
 draws for row 1 and row 2 (before back-transformation) share the same
 underlying [`rnorm()`](https://rdrr.io/r/stats/Normal.html) output,
-differing only through each row’s own mean/SD. - Sampled `alpha`/`n`
-values are back-transformed via `10^(...)`: the input
-`data$alpha`/`data$npar` (and their SDs) are treated as already being in
-log10 space, which keeps the van Genuchten shape parameters positive
-after Gaussian noise is added.
+differing only through each row’s own mean/SD. It also resets the
+caller’s global RNG state, so random code run after a call is no longer
+independent of this fixed seed. - Sampled `alpha`/`n` values are
+back-transformed via `10^(...)`: the input `data$alpha`/`data$npar` (and
+their SDs) are treated as already being in log10 space, which keeps the
+van Genuchten shape parameters positive after Gaussian noise is added.
 
-### 3. `.aws_slab_mean()` - Internal `slab.fun` Helper (not exported)
+### 3. `.aws_slab_mean()` - `slab.fun` Helper (internal)
 
 **Purpose**: A minimal `slab.fun` returning a single na.rm mean per slab
 in a `value` column.
@@ -143,7 +154,7 @@ can consume;
 [`aqp::slab()`](https://ncss-tech.github.io/aqp/reference/slab.html)’s
 current default `slab.fun` returns quantile columns instead.
 
-### 4. `compute_aws()` - Master AWS-by-Depth-Interval Function
+### 4. `compute_aws()` - Master AWS-by-Depth-Interval Function (internal)
 
 **Purpose**: Runs
 [`soilDB::ROSETTA()`](http://ncss-tech.github.io/soilDB/reference/ROSETTA.md)
@@ -171,10 +182,12 @@ compute_aws(sim_data_df)
   `compname`, `hzdept_r`, `hzdepb_r`, `cokey`.
 
 **Returns**: A long-format data frame with one row per `cokey` per depth
-slab actually spanned by that component’s horizons (slab boundaries per
-`slab.structure = c(0, 5, 15, 30, 60, 100)`), with columns `cokey`,
-`top`, `bottom`, `AWHC` (mean available water holding capacity over that
-slab). The
+slab (slab boundaries per `slab.structure = c(0, 5, 15, 30, 60, 100)`,
+i.e. five slabs per `cokey`), with columns `cokey`, `top`, `bottom`,
+`AWHC` (mean available water holding capacity over that slab, averaged
+across all simulated draws of the component’s horizons that overlap it).
+A slab the component’s horizons do not reach comes back with
+`AWHC = NA`. The
 [`tidyr::pivot_wider()`](https://tidyr.tidyverse.org/reference/pivot_wider.html)
 step widens on `variable` (always `"AWHC"` here, since only one property
 is slabbed), so it does not collapse depth slabs into columns - it
@@ -197,8 +210,10 @@ included. A `layerID` column is constructed as
 `rosetta_data` so
 [`simulate_vg_aws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_vg_aws.md)
 can key its result list. `simulate_vg_aws(rosetta_data)` is then called
-to Monte Carlo-simulate AWHC per horizon. The resulting list of
-per-horizon simulation data frames is passed through
+(with its default `n_simulations = 100`;
+[`compute_aws()`](https://jjmaynard.github.io/soilSIM/reference/compute_aws.md)
+does not expose this) to Monte Carlo-simulate AWHC per horizon. The
+resulting list of per-horizon simulation data frames is passed through
 [`Map()`](https://rdrr.io/r/base/funprog.html) alongside `sim_data_df`’s
 `hzdept_r`, `hzdepb_r`, `compname`, and `cokey` vectors, attaching
 `top`, `bottom`, `compname`, and `cokey` columns to each element; the
@@ -245,7 +260,7 @@ the data frame is returned.
     ├── aqp::depths<-()     - promotes a data frame to a SoilProfileCollection keyed by cokey ~ top + bottom
     ├── aqp::slab()         - depth-slice summarization across fixed depth intervals
     ├── stats::rnorm()      - Monte Carlo parameter sampling
-    ├── dplyr (rowwise, mutate, ungroup, bind_rows) - simulation and combination pipeline
+    ├── dplyr (mutate, select, bind_rows) - simulation and combination pipeline
     ├── tidyr::pivot_wider()- reshapes aqp::slab()'s long output to a value-per-row shape
     └── httr                - Suggests-guarded: not called directly by this file, but required
                                transitively because soilDB::ROSETTA() uses it internally for the
@@ -255,9 +270,13 @@ the data frame is returned.
 ### soilSIM dependencies / consumers
 
 This is a leaf group within `soilSIM`: it does not call into any other
-`soilSIM` helper. Upstream, component-level texture, bulk-density, and
-water-retention data produced by SSURGO acquisition/property-simulation
-steps elsewhere in `soilSIM` can be reshaped into the
+`soilSIM` helper, and no other `soilSIM` function calls into it.
+(Available-water-capacity fusion for rasters is a separate mechanism,
+[`remarginalize_awc()`](https://jjmaynard.github.io/soilSIM/reference/remarginalize_awc.md)
+in `R/core-fusion.R`.) Upstream, component-level texture, bulk-density,
+and water-retention data produced by SSURGO
+acquisition/property-simulation steps elsewhere in `soilSIM` can be
+reshaped into the
 `sand_total`/`silt_total`/`clay_total`/`bulk_density_third_bar`/`water_retention_third_bar`/`water_retention_15_bar`/`compname`/`hzdept_r`/`hzdepb_r`/`cokey`
 shape
 [`compute_aws()`](https://jjmaynard.github.io/soilSIM/reference/compute_aws.md)
@@ -275,9 +294,10 @@ and bulk-density/water-retention data keyed by `cokey`, `compname`,
 **Out**: A long-format data frame with one row per `cokey` per depth
 slab (bounded by `slab.structure = c(0, 5, 15, 30, 60, 100)`), columns
 `cokey`, `top`, `bottom`, `AWHC` - mean available water holding capacity
-for that component over that depth slab. This shape is suitable for
-direct join/merge back onto other per-`cokey` or per-depth-slab soil
-property tables downstream.
+for that component over that depth slab (`NA` where the component’s
+horizons do not reach the slab). This shape is suitable for direct
+join/merge back onto other per-`cokey` or per-depth-slab soil property
+tables downstream.
 
 ## Known Limitations
 
@@ -311,8 +331,22 @@ property tables downstream.
   [`simulate_vg_aws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_vg_aws.md)**:
   rows with any missing van Genuchten parameter mean are silently
   omitted from the returned list (no warning), so a horizon that ROSETTA
-  failed to return usable parameters for simply disappears from
-  downstream results rather than surfacing as an explicit `NA` row.
+  failed to return usable parameters simply disappears from downstream
+  results rather than surfacing as an explicit `NA` row.
+  [`compute_aws()`](https://jjmaynard.github.io/soilSIM/reference/compute_aws.md)
+  then pairs the (shorter) result list with the input’s
+  `hzdept_r`/`hzdepb_r`/`compname`/`cokey` vectors by position, so if
+  any horizon is skipped the depth/component attribution of the
+  remaining simulations is not reliable; supply inputs for which ROSETTA
+  returns complete parameters.
+- **Global RNG side effect**:
+  [`simulate_vg_aws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_vg_aws.md)
+  calls `set.seed(123)` for every row, which resets the caller’s
+  random-number stream.
+- **Fixed simulation size**:
+  [`compute_aws()`](https://jjmaynard.github.io/soilSIM/reference/compute_aws.md)
+  always uses 100 draws per horizon; the mean per slab averages 100
+  draws of every overlapping horizon.
 
 ## Usage Example
 
@@ -320,6 +354,7 @@ property tables downstream.
 
 library(soilSIM)
 
+# compute_aws() is internal (not exported), so it is called with `:::`.
 # sim_data_df: one row per horizon, in ROSETTA's expected input shape,
 # plus compname/hzdept_r/hzdepb_r/cokey identifiers.
 sim_data_df <- data.frame(
@@ -338,10 +373,10 @@ sim_data_df <- data.frame(
 # NOTE: requires live network access - calls soilDB::ROSETTA(), which POSTs
 # to https://www.handbook60.org via httr::POST(). Will fail if offline or
 # if handbook60.org is unreachable.
-aws_by_depth <- compute_aws(sim_data_df)
+aws_by_depth <- soilSIM:::compute_aws(sim_data_df)
 
 # aws_by_depth: long-format data frame with columns cokey, top, bottom, AWHC
-# - one row per depth slab (0-5, 5-15, 15-30, 30-60, 60-100 cm) actually
-#   spanned by the component's horizons.
+# - one row per cokey per depth slab (0-5, 5-15, 15-30, 30-60, 60-100 cm);
+#   AWHC is NA for a slab the component's horizons do not reach.
 head(aws_by_depth)
 ```

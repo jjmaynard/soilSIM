@@ -1,4 +1,4 @@
-# Vectorized feasibility check: a valid metalog quantile function must be monotonically increasing in y (equivalent to its density staying non-negative everywhere). Probes `quantile_metalog_linear_raster()` at a fixed grid of y-values and flags cells where consecutive probe values decrease - a probe, not a proof, but fully vectorized raster arithmetic. Streams one probe raster at a time rather than materializing all of them (avoids an allocation failure at large cell counts).
+# Metalog Feasibility Check (Raster)
 
 Vectorized feasibility check: a valid metalog quantile function must be
 monotonically increasing in y (equivalent to its density staying
@@ -37,9 +37,15 @@ check_metalog_feasibility_raster(
 
   Probability grid to probe.
 
+## Value
+
+A logical `SpatRaster`, `TRUE` where the fitted metalog is infeasible.
+
 ## See also
 
 Other raster-fusion:
+[`CACHE_TTL_SECONDS`](https://jjmaynard.github.io/soilSIM/reference/CACHE_TTL_SECONDS.md),
+[`SSURGO_SIM_PROPERTY_COLUMNS`](https://jjmaynard.github.io/soilSIM/reference/SSURGO_SIM_PROPERTY_COLUMNS.md),
 [`align_percentile_probs()`](https://jjmaynard.github.io/soilSIM/reference/align_percentile_probs.md),
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md),
 [`cache_get()`](https://jjmaynard.github.io/soilSIM/reference/cache_get.md),

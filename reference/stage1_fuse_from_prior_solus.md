@@ -54,16 +54,15 @@ stage1_fuse_from_prior_solus(
 
   Passed through to
   [`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md)
-  (default `TRUE`, matching the original inline behavior).
+  (default `TRUE`: the route message prints).
 
 - resampling:
 
   Passed through to
   [`align_prior_likelihood()`](https://jjmaynard.github.io/soilSIM/reference/align_prior_likelihood.md) -
   `"down"` (default) resamples the SSURGO prior onto SOLUS100's coarser
-  grid (today's behavior); `"up"` instead resamples SOLUS100 onto
-  SSURGO's finer native grid, preserving SSURGO's map-unit boundary
-  resolution. See
+  grid; `"up"` instead resamples SOLUS100 onto SSURGO's finer native
+  grid, preserving SSURGO's map-unit boundary resolution. See
   [`align_prior_likelihood()`](https://jjmaynard.github.io/soilSIM/reference/align_prior_likelihood.md)'s
   docs for the full discussion.
 

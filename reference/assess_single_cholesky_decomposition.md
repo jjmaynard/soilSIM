@@ -1,6 +1,6 @@
 # Assess a Single Cholesky Decomposition
 
-Actually attempts a Cholesky decomposition of `matrix_data` and measures
+Attempts a Cholesky decomposition of `matrix_data` and measures the
 reconstruction error (`||L'L - matrix_data||` in Frobenius norm).
 
 ## Usage
@@ -22,4 +22,5 @@ assess_single_cholesky_decomposition(matrix_data, criteria)
 ## Value
 
 List with `decomposition_successful`, `reconstruction_error`,
-`numerical_stability`.
+`numerical_stability` ("excellent" within the tolerance, "good" up to
+1e-6, otherwise "poor").
