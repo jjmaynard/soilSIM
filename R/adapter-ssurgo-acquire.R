@@ -445,8 +445,9 @@ process_aoi_and_get_mukeys_working <- function(aoi_wkt, verbose = FALSE, mukey_r
 #'
 #' Builds and submits the SDA SQL query: `mapunit` INNER JOIN `component` INNER JOIN `chorizon`,
 #' LEFT JOIN `chfrags` (only when `rfv` is requested: `chf.chfragskey` and the `fragvol_*` values)
-#' and, when `include_restrictions = TRUE`, LEFT JOIN `corestrictions` and
-#' `chtexture`. Components without any `chorizon` row are dropped by the INNER JOIN (see
+#' and, when `include_restrictions = TRUE`, LEFT JOIN `corestrictions` and, through
+#' the representative `chtexturegrp` record, `chtexture`. The `texcl`/`lieutex` values of a layered
+#' horizon are joined with `"; "`. Components without any `chorizon` row are dropped by the INNER JOIN (see
 #' `fetch_ssurgo_all_components_working()`). `properties` are matched exactly against
 #' `ssurgo_lookup$Property`.
 #'
@@ -456,8 +457,8 @@ process_aoi_and_get_mukeys_working <- function(aoi_wkt, verbose = FALSE, mukey_r
 #' @param include_restrictions Logical; include restriction data
 #' @param verbose Logical; provide progress messages
 #'
-#' @return Data frame of raw query rows (one per horizon x fragment class x restriction x
-#'   texture row), or an empty data frame when nothing is returned.
+#' @return Data frame of raw query rows (one per horizon x fragment record x
+#'   restriction), or an empty data frame when nothing is returned.
 execute_ssurgo_query_working <- function(mukey_list, properties, ssurgo_lookup,
                                          include_restrictions = TRUE, verbose = FALSE) {
 
@@ -486,7 +487,8 @@ execute_ssurgo_query_working <- function(mukey_list, properties, ssurgo_lookup,
 
     restriction_joins <- "
       LEFT JOIN corestrictions AS cr ON co.cokey = cr.cokey
-      LEFT JOIN chtexture AS cht ON ch.chkey = cht.chtkey"
+      LEFT JOIN chtexturegrp AS chtg ON ch.chkey = chtg.chkey AND chtg.rvindicator = 'Yes'
+      LEFT JOIN chtexture AS cht ON chtg.chtgkey = cht.chtgkey"
   } else {
     restriction_fields <- ""
     restriction_joins <- ""
@@ -534,7 +536,27 @@ execute_ssurgo_query_working <- function(mukey_list, properties, ssurgo_lookup,
     log_message("DEBUG", paste("Query successful:", nrow(ssurgo_data), "records returned"), category = "Query")
   }
 
+  if (include_restrictions) ssurgo_data <- .collapse_texture_rows(ssurgo_data)
+
   return(ssurgo_data)
+}
+
+# A layered (stratified) horizon has several chtexture rows. Join their values per horizon so the
+# query result does not repeat the horizon once per texture.
+.collapse_texture_rows <- function(ssurgo_data) {
+  cols <- intersect(c("texcl", "lieutex"), names(ssurgo_data))
+  if (!"chkey" %in% names(ssurgo_data) || length(cols) == 0) return(ssurgo_data)
+
+  for (col in cols) {
+    values <- as.character(ssurgo_data[[col]])
+    by_horizon <- vapply(split(values, ssurgo_data$chkey), function(x) {
+      x <- sort(unique(x[!is.na(x)]))
+      if (length(x) == 0) NA_character_ else paste(x, collapse = "; ")
+    }, character(1))
+    ssurgo_data[[col]] <- unname(by_horizon[as.character(ssurgo_data$chkey)])
+  }
+
+  dplyr::distinct(ssurgo_data)
 }
 
 #' Fetch All Components for a Set of Map Unit Keys (No Horizon Join)

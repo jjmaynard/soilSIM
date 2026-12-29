@@ -125,6 +125,28 @@ test_that("execute_ssurgo_query_working() joins chfrags only when rfv is request
   expect_false(grepl("chf", sql, fixed = TRUE))
 })
 
+test_that("execute_ssurgo_query_working() reads textures through chtexturegrp, one row per horizon", {
+  sql <- NULL
+  testthat::local_mocked_bindings(
+    SDA_query = function(q) {
+      sql <<- q
+      data.frame(
+        chkey = c(1, 1, 2, 3), texcl = c("Sand", "Loam", NA, "Clay"),
+        lieutex = c(NA, NA, "Bedrock", NA), stringsAsFactors = FALSE
+      )
+    },
+    .package = "soilDB"
+  )
+
+  result <- execute_ssurgo_query_working(1, "sandtotal", build_ssurgo_property_lookup())
+
+  expect_match(sql, "ch.chkey = chtg.chkey AND chtg.rvindicator = 'Yes'", fixed = TRUE)
+  expect_match(sql, "chtg.chtgkey = cht.chtgkey", fixed = TRUE)
+  expect_equal(result$chkey, c(1, 2, 3))
+  expect_equal(result$texcl, c("Loam; Sand", NA, "Clay"))
+  expect_equal(result$lieutex, c(NA, "Bedrock", NA))
+})
+
 test_that("aggregate_rock_fragment_volume_working() is a no-op when RFV or chfragskey columns are absent", {
   df <- data.frame(chkey = "h1", hzname = "A", stringsAsFactors = FALSE)
   expect_identical(aggregate_rock_fragment_volume_working(df, verbose = FALSE), df)

@@ -1,5 +1,11 @@
 # soilSIM (development version)
 
+## Texture fields are now read from SSURGO
+
+* `chtexture` was joined on the wrong key, so `texcl` and `lieutex` were always empty. They are now
+  read through the representative `chtexturegrp` record. In-lieu textures such as bedrock, cemented
+  and indurated can now mark a horizon as potentially restrictive.
+
 ## Rock-fragment volume now totals every `chfrags` record (BREAKING)
 
 * Records without a fragment size were ignored, as were all but the first record of each size, so
