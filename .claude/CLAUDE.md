@@ -18,6 +18,7 @@ Rscript data-raw/generate_architecture_articles.R   # after editing docs/NN_*.md
 ```
 
 - In the Bash tool, `Rscript -e "..."` segfaults unpredictably. Write a temporary `.R` file and run `Rscript file.R`. Run `check()` and the full test suite in the background.
+- The full test suite takes about half an hour, mostly `core-fusion`. While making a change, run only the test files for the code touched (e.g. `devtools::test(filter = "utils|adapter-ssurgo")`). Run the full suite once before pushing a batch of changes, since CI runs no tests.
 - Some tests hit live SSURGO/SOLUS services (`skip_if_offline()`); a failure there may be the service.
 - `data-raw/build_vignette_data.R` makes live network calls to refresh the cached data in `inst/extdata/` that lets vignettes build offline. Run it only to refresh that data.
 - CI (`.github/workflows/pkgdown.yaml`) only builds and deploys the pkgdown site; it does not run tests or `check`.
