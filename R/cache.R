@@ -37,6 +37,10 @@ NULL
 #' @export
 CACHE_TTL_SECONDS <- 30 * 24 * 3600
 
+# Part of every build_cache_key() key. Bump it when a change alters what is computed from the same
+# AOI, so results cached by older code are not reused.
+CACHE_SCHEMA_VERSION <- "v2"
+
 # Directory holding the cache files: tools::R_user_dir("soilSIM", "cache").
 #' @noRd
 raster_cache_dir <- function() {
@@ -67,7 +71,7 @@ build_cache_key <- function(aoi_vect, id, top_depth, bottom_depth, kind) {
   aoi_wkt <- terra::geom(aoi_vect, wkt = TRUE)[1]
   aoi_hash <- digest::digest(aoi_wkt)
 
-  key <- paste0("raster_", substr(aoi_hash, 1, 12), "_", id, "_",
+  key <- paste0("raster_", CACHE_SCHEMA_VERSION, "_", substr(aoi_hash, 1, 12), "_", id, "_",
                 top_depth, "_", bottom_depth, "_", kind)
   gsub("[^A-Za-z0-9_-]", "_", key)
 }

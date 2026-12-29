@@ -4,20 +4,20 @@
 \alias{apply_basic_range_limits}
 \title{Apply Basic Range Limits}
 \usage{
-apply_basic_range_limits(values, property_name, om_r = NULL)
+apply_basic_range_limits(values, property_name, is_organic = NULL)
 }
 \arguments{
 \item{values}{Numeric vector}
 
 \item{property_name}{Property name}
 
-\item{om_r}{Optional numeric vector (same length as \code{values}) of horizon organic-matter
-percent. When supplied, horizons at or above \code{ORGANIC_MATERIAL_OM_THRESHOLD} (organic
-material territory) get relaxed limits: for \code{dbovendry}/\code{dbthirdbar} a much lower floor
-(\code{ORGANIC_BULK_DENSITY_FLOOR}) instead of the mineral-soil \code{0.3} (real organic-material
-bulk density commonly runs 0.1-0.25 g/cm^3), and for \code{wthirdbar}, \code{wfifteenbar}, \code{awc},
-\code{cec7}, \code{cec82} and \code{ecec} a higher ceiling (\code{ORGANIC_WTHIRDBAR_CEILING},
-\code{ORGANIC_WFIFTEENBAR_CEILING}, \code{ORGANIC_AWC_CEILING}, \code{ORGANIC_CEC_CEILING}).}
+\item{is_organic}{Optional logical vector (same length as \code{values}) marking organic-material
+horizons (see \code{\link[=classify_horizon_material]{classify_horizon_material()}}). Those rows get relaxed limits: for
+\code{dbovendry}/\code{dbthirdbar} a much lower floor (\code{ORGANIC_BULK_DENSITY_FLOOR}) instead of the
+mineral-soil \code{0.3} (real organic-material bulk density commonly runs 0.1-0.25 g/cm^3), and
+for \code{wthirdbar}, \code{wfifteenbar}, \code{awc}, \code{cec7}, \code{cec82} and \code{ecec} a higher ceiling
+(\code{ORGANIC_WTHIRDBAR_CEILING}, \code{ORGANIC_WFIFTEENBAR_CEILING}, \code{ORGANIC_AWC_CEILING},
+\code{ORGANIC_CEC_CEILING}).}
 }
 \value{
 Constrained values

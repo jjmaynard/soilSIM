@@ -202,6 +202,8 @@ test_that("related_property_estimation() is a no-op for dbovendry's actual defau
 test_that("related_property_estimation() estimates organic bulk density even under dbovendry's unconfigured default, and even when unsuitable_horizon is TRUE", {
   group <- make_horizon_row(hzname = "Oa", genhz = "O")
   group$dbovendry_r <- NA_real_
+  group$dbovendry_l <- NA_real_  # no reported range: the fixture's defaults are mineral values
+  group$dbovendry_h <- NA_real_
   group$om_r <- 65
   group$unsuitable_horizon <- TRUE  # as is_unsuitable() would set it without exclude_organic
   config <- default_property_config("dbovendry")  # related_properties intentionally unset
@@ -621,5 +623,125 @@ test_that("related_property_estimation() leaves organic bulk density missing whe
     expect_true(is.na(res$dbovendry_r[1]))
     expect_equal(res$dbovendry_r[2], 1.3)
     expect_false(any(grepl("related_", res$infill_method)))
+  }
+})
+
+# Organic/mineral separation in the infill pipeline
+organic_fixture <- function() {
+  data.frame(
+    mukey = "1", cokey = "a", compname = "x",
+    hzname = c("Oa", "A", "Cg"),
+    hzdept_r = c(0, 15, 30), hzdepb_r = c(15, 30, 100),
+    om_r = c(70, 4, 0.5),
+    sandtotal_r = c(NA, 40, 45), silttotal_r = c(NA, 40, 35), claytotal_r = c(NA, 20, 20),
+    dbovendry_r = c(NA, 1.3, 1.6),
+    wthirdbar_r = c(NA, 25, 22), wfifteenbar_r = c(NA, 12, 11),
+    ph1to1h2o_r = c(NA, 6.5, 7), cec7_r = c(NA, 15, 10), rfv_r = c(NA, 2, 2),
+    stringsAsFactors = FALSE
+  )
+}
+
+test_that("infill_ssurgo_data() never fills an organic horizon from mineral horizons", {
+  out <- infill_ssurgo_data(organic_fixture())
+  oa <- out[out$hzname == "Oa", ]
+  expect_true(all(is.na(c(oa$sandtotal_r, oa$claytotal_r, oa$silttotal_r))))
+  expect_equal(oa$dbovendry_r, estimate_organic_bulk_density(70))
+  expect_equal(oa$ph1to1h2o_r, 5.5)
+  expect_gte(oa$cec7_r, 80)
+  expect_match(oa$infill_method, "wthirdbar_r:related_organic_ptf")
+  expect_false(".material_organic" %in% names(out))
+})
+
+test_that("infill_ssurgo_data() never fills a mineral horizon from organic horizons", {
+  d <- organic_fixture()
+  d$hzname <- c("Oa1", "Oa2", "Cg")
+  d$om_r <- c(70, 60, 0.5)
+  d$dbovendry_r <- c(0.15, 0.18, NA)
+  d$sandtotal_r <- c(NA, NA, 45)
+  d$silttotal_r <- c(NA, NA, 35)
+  d$claytotal_r <- c(NA, NA, 20)
+  out <- infill_ssurgo_data(d)
+  # No mineral donor exists, so Cg stays missing instead of taking the peat mean (~0.17)
+  expect_true(is.na(out$dbovendry_r[out$hzname == "Cg"]))
+  expect_true(all(is.na(out$sandtotal_r[out$hzname != "Cg"])))
+})
+
+test_that("organic horizons with texture and bulk density do not get Saxton-Rawls water retention", {
+  d <- organic_fixture()
+  d$sandtotal_r[1] <- 30
+  d$silttotal_r[1] <- 50
+  d$claytotal_r[1] <- 20
+  d$dbovendry_r[1] <- 0.2
+  out <- infill_ssurgo_data(d)
+  expect_equal(out$wthirdbar_r[1], estimate_organic_water_retention(0.2, "wthirdbar"))
+})
+
+test_that("an unrelated organic row does not change how mineral rows are filled", {
+  d <- data.frame(
+    cokey = c("a", "a", "b"), hzname = c("Bw", "Bw2", "Oa"),
+    hzdept_r = c(0, 20, 0), hzdepb_r = c(20, 50, 20), om_r = c(1, 1, 70),
+    ph1to1h2o_r = c(NA, 8.2, NA), stringsAsFactors = FALSE
+  )
+  cfg <- default_property_config("ph1to1h2o")
+  together <- related_property_estimation(d, "ph1to1h2o", cfg)
+  alone <- related_property_estimation(d[1:2, ], "ph1to1h2o", cfg)
+  expect_equal(together$ph1to1h2o_r[1:2], alone$ph1to1h2o_r)
+  expect_equal(together$ph1to1h2o_r[3], 5.5)
+})
+
+test_that("an organic horizon without om_r keeps it missing and keeps measured bulk density", {
+  d <- data.frame(
+    cokey = "a", hzname = c("Oa", "Oe"), hzdept_r = c(0, 40), hzdepb_r = c(40, 90),
+    om_r = c(NA_real_, NA), sandtotal_r = c(NA_real_, NA), silttotal_r = c(NA_real_, NA),
+    claytotal_r = c(NA_real_, NA), dbovendry_r = c(0.15, 0.2), rfv_r = c(NA_real_, NA),
+    stringsAsFactors = FALSE
+  )
+  out <- infill_ssurgo_data(d)
+  expect_true(all(is.na(out$om_r)))
+  expect_equal(out$dbovendry_r, c(0.15, 0.2))
+})
+
+test_that("organic estimates keep reported low/high values", {
+  d <- data.frame(
+    cokey = "a", hzname = "Oa", hzdept_r = 0, hzdepb_r = 20, om_r = 70,
+    ph1to1h2o_l = 4.0, ph1to1h2o_r = NA_real_, ph1to1h2o_h = 4.6,
+    stringsAsFactors = FALSE
+  )
+  res <- related_property_estimation(d, "ph1to1h2o", default_property_config("ph1to1h2o"))
+  expect_equal(c(res$ph1to1h2o_l, res$ph1to1h2o_r, res$ph1to1h2o_h), c(4.0, 4.6, 4.6))
+})
+
+test_that("range infill does not apply mineral limits to organic horizons", {
+  d <- data.frame(
+    cokey = "a", hzname = c("Oa", "Oe"), hzdept_r = c(0, 20), hzdepb_r = c(20, 40),
+    om_r = c(70, 70), dbovendry_r = c(0.2, NA), stringsAsFactors = FALSE
+  )
+  res <- infill_soil_property(d, "dbovendry")
+  expect_true(all(res$dbovendry_l < res$dbovendry_r))
+})
+
+test_that("organic horizons without organic donors get organic-width ranges", {
+  d <- data.frame(
+    cokey = "a", hzname = c("Oa", "A"), hzdept_r = c(0, 20), hzdepb_r = c(20, 40),
+    om_r = c(70, 3), cec7_r = c(NA, 15), wthirdbar_r = c(NA, 25), dbovendry_r = c(0.2, 1.3),
+    claytotal_r = c(NA, 20), stringsAsFactors = FALSE
+  )
+  cec <- infill_soil_property(d, "cec7")
+  expect_equal(c(cec$cec7_l[1], cec$cec7_h[1]), c(80, 350))
+  water <- infill_soil_property(d, "wthirdbar")
+  expect_equal(c(water$wthirdbar_l[1], water$wthirdbar_h[1]), c(60, max(85, water$wthirdbar_r[1])))
+  bulk <- infill_soil_property(d, "dbovendry")
+  expect_equal(c(bulk$dbovendry_l[1], bulk$dbovendry_h[1]), 0.2 * c(0.8, 1.2))
+})
+
+test_that("range infill keeps reported organic low/high values", {
+  cases <- list(
+    cec7 = c(120, 180, 220), wthirdbar = c(65, 75, 85), dbovendry = c(0.10, 0.15, 0.20)
+  )
+  for (property in names(cases)) {
+    d <- data.frame(cokey = "a", hzname = "Oa", hzdept_r = 0, hzdepb_r = 20, om_r = 70)
+    d[paste0(property, c("_l", "_r", "_h"))] <- as.list(cases[[property]])
+    out <- infill_soil_property(d, property)
+    expect_equal(unname(unlist(out[paste0(property, c("_l", "_r", "_h"))])), cases[[property]])
   }
 })

@@ -79,3 +79,8 @@ test_that("is_organic_material() is a logical shorthand for classify_horizon_mat
   data <- data.frame(hzname = c("Oi", "Bw", "R"), om_r = c(NA, 5, NA), stringsAsFactors = FALSE)
   expect_equal(is_organic_material(data), c(TRUE, FALSE, FALSE))
 })
+
+test_that("classify_horizon_material() compares organic matter stored as text numerically", {
+  d <- data.frame(hzname = c("A", "A"), om_r = c("3", "25"), stringsAsFactors = FALSE)
+  expect_equal(classify_horizon_material(d), c("mineral", "organic"))
+})

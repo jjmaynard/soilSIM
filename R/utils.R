@@ -240,7 +240,10 @@ classify_horizon_material <- function(data,
   restrictive <- .is_restrictive_horizon_vec(data, hzname_col)
   organic_structural <- .is_organic_designated_vec(data, hzname_col)
   organic_compositional <- if (om_col %in% names(data)) {
-    !is.na(data[[om_col]]) & data[[om_col]] >= om_threshold
+    # Text values must be converted first: "3" >= 20 is TRUE as a string comparison.
+    om <- data[[om_col]]
+    if (!is.numeric(om)) om <- suppressWarnings(as.numeric(as.character(om)))
+    !is.na(om) & om >= om_threshold
   } else {
     rep(FALSE, n)
   }

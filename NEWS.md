@@ -1,5 +1,20 @@
 # soilSIM (development version)
 
+## Organic and mineral horizons no longer borrow from each other (BREAKING)
+
+* Infilling runs every strategy that borrows from other horizons on organic and mineral rows
+  separately, using a class fixed from reported data. A value with no same-class source and no
+  estimator stays `NA`, where it could previously take a value from the other material.
+* Organic horizons no longer receive Saxton-Rawls water retention or a mineral organic-matter
+  estimate. Organic matter is infilled before bulk density.
+* Organic estimates keep reported `_l`/`_h` values, and range infilling no longer clamps organic
+  horizons to mineral limits.
+* Missing organic pH or bulk density in one row no longer changes how mineral rows are filled.
+* Measured values on O horizons without `om_r` are no longer removed by mineral range limits.
+* Organic horizons with no organic donor get organic-width default `_l`/`_h` ranges for water
+  retention, CEC, bulk density and organic matter instead of the narrow mineral spreads.
+* Cache keys now carry a schema version, so fusion results cached by earlier code are recomputed.
+
 ## Organic (O) horizon handling redesigned across the SSURGO simulation pipeline (BREAKING)
 
 * `simulate_ssurgo_mapunit_draws()` no longer calls `remove_organic_layer()`. Every organic (O)

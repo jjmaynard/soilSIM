@@ -667,8 +667,8 @@ CACHE_TTL_SECONDS  # = 30 * 24 * 3600 (30 days)
 **Returns**: A character string, safe for use as a filename.
 
 **Behavior**: Extracts the AOI's WKT geometry (`terra::geom(aoi_vect, wkt = TRUE)[1]` — the first
-geometry only), hashes it via `digest::digest()`, and concatenates a `"raster_"` prefix, the first 12
-hash characters, `id`, `top_depth`, `bottom_depth`, and `kind`, then sanitizes any character outside
+geometry only), hashes it via `digest::digest()`, and concatenates a `"raster_"` prefix, the internal
+`CACHE_SCHEMA_VERSION` (bumped when code changes alter cached results), the first 12 hash characters, `id`, `top_depth`, `bottom_depth`, and `kind`, then sanitizes any character outside
 `[A-Za-z0-9_-]` to an underscore. The CRS and options such as `resampling` are not part of the key.
 Two internal wrappers give depth-independent keys (fixed sentinel depths `0`, `0`):
 `mukey_grid_cache_key()` (id `"mukey"`, kind `"mukey_grid"`) and `ssurgo_tabular_cache_key()` (id and
