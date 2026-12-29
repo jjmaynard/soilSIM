@@ -13,18 +13,26 @@ safe_correlation(
 )
 }
 \arguments{
-\item{x}{First variable}
+\item{x}{First variable, or (with \code{y = NULL}) a data frame/matrix whose numeric columns
+are correlated.}
 
-\item{y}{Second variable (NULL for correlation matrix)}
+\item{y}{Second variable (\code{NULL} for a correlation matrix of \code{x}).}
 
-\item{method}{Correlation method ("pearson", "spearman", "kendall")}
+\item{method}{Correlation method (\code{"pearson"}, \code{"spearman"}, \code{"kendall"}). In matrix mode a
+Pearson result containing \code{NA}s is recomputed with Spearman.}
 
-\item{handle_constant}{How to handle constant variables ("remove", "zero", "warn")}
+\item{handle_constant}{How to handle constant variables: \code{"remove"} drops constant columns
+(matrix mode), \code{"zero"} returns 0 for a constant pair, \code{"warn"} logs a warning (and returns 0
+for a constant pair).}
 
-\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
+\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level
+messages print for the duration of this call (default \code{getOption("ssurgo.verbose", FALSE)},
+i.e. quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Correlation coefficient or matrix
+A correlation coefficient (pair mode; \code{NA} if fewer than 3 complete cases) or a
+correlation matrix (matrix mode; a 1x1 matrix when fewer than 2 columns remain, an identity
+matrix if the computation fails).
 }
 \description{
 Numerically stable correlation calculation with handling for edge cases.

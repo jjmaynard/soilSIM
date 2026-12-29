@@ -13,18 +13,23 @@ handle_missing_values(
 )
 }
 \arguments{
-\item{data}{Input data}
+\item{data}{Input data frame.}
 
-\item{strategy}{Missing value strategy ("remove", "interpolate", "mean", "median", "forward_fill")}
+\item{strategy}{One of \code{"interpolate"} (default; linear, constant extrapolation at the ends),
+\code{"mean"}, \code{"median"}, \code{"forward_fill"}, or \code{"remove"}. \code{"remove"} returns a shorter vector
+than the column, so it cannot be used on a data-frame column that contains \code{NA}s.}
 
-\item{columns}{Columns to process (NULL = all numeric columns)}
+\item{columns}{Columns to process (\code{NULL} = all numeric columns).}
 
-\item{group_by}{Grouping columns for grouped imputation}
+\item{group_by}{Optional grouping columns; when all exist in \code{data} the strategy is applied
+within each group.}
 
-\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
+\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level
+messages print for the duration of this call (default \code{getOption("ssurgo.verbose", FALSE)},
+i.e. quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Data with handled missing values
+\code{data} with the requested columns' missing values handled.
 }
 \description{
 Comprehensive missing value handling with multiple strategies.

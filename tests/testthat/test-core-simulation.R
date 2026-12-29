@@ -1,3 +1,6 @@
+# remove_organic_layer() is a legacy, opt-in utility (see its roxygen) - not called by the
+# default simulation pipeline (simulate_ssurgo_mapunit_draws() no longer invokes it). These two
+# tests just confirm the standalone function itself still behaves as documented.
 test_that("remove_organic_layer() drops O horizons and re-anchors remaining depths to 0", {
   df <- data.frame(
     cokey = c("1", "1", "1"), hzname = c("O", "A", "Bt"),
@@ -200,6 +203,58 @@ test_that("simulate_cokey_generalized() drops texture but keeps other properties
   expect_equal(nrow(result), 20)
   expect_true(all(c("db", "ph") %in% names(result)))
   expect_false(any(c("sand_total", "silt_total", "clay_total") %in% names(result)))
+})
+
+test_that("simulate_cokey_generalized() silently excludes a single property with a leftover NA triplet, keeping every other property, without erroring", {
+  # get_param_set()'s NA-awareness fix: a property's own l/r/h triplet must be fully non-NA to be
+  # included at all - unlike the old column-existence-only check, which would have passed the
+  # NA-laden triplet through to simulate_correlated_triangular() and (pre-fix) discarded the
+  # WHOLE row's output on the resulting "missing value where TRUE/FALSE needed" error.
+  set.seed(11)
+  sim_cokey <- make_sim_cokey_data(texture = FALSE, sim_comppct = 15)
+  sim_cokey$ph1to1h2o_l <- NA_real_
+  corr <- make_property_correlation_matrices()
+
+  result <- simulate_cokey_generalized(sim_cokey, corr)
+  expect_equal(nrow(result), 15)
+  expect_true("db" %in% names(result))
+  expect_false("ph" %in% names(result))
+})
+
+test_that("simulate_cokey_generalized() falls back to independent per-property simulation when the joint correlated draw itself fails, instead of discarding the whole row", {
+  # An invalid (non-positive-definite) correlation matrix makes chol() inside the joint
+  # simulate_correlated_triangular() call error - both properties nonetheless survive via the
+  # per-property (1x1 identity) fallback, unlike the old single outer tryCatch, which would have
+  # discarded db AND ph together on this same error.
+  vars <- c("db", "ph")
+  bad_corr <- diag(2)
+  dimnames(bad_corr) <- list(vars, vars)
+  bad_corr["db", "ph"] <- bad_corr["ph", "db"] <- 2  # not a valid correlation - guarantees non-PD
+  corr <- list(A = bad_corr)
+
+  sim_cokey <- make_sim_cokey_data(texture = FALSE, sim_comppct = 12)
+
+  expect_message(
+    result <- simulate_cokey_generalized(sim_cokey, corr),
+    "falling back to independent per-property simulation"
+  )
+  expect_equal(nrow(result), 12)
+  expect_true(all(c("db", "ph") %in% names(result)))
+})
+
+test_that("aggregate_depth_window_by_replicate() picks up an organic surface horizon's own properties, not a deeper mineral horizon's, when depths are left at their true (unshifted) values", {
+  # Direct regression guard for the original Pungo-muck bug: with organic-horizon depths no
+  # longer stripped/reanchored (remove_organic_layer() is no longer called by the live
+  # pipeline), a [0, 5] window over a 183cm O horizon (db = 0.16) sitting above a mineral Cg
+  # horizon (db = 1.78, starting at hzdept_r = 183) must return the O horizon's own value.
+  sim_long <- data.frame(
+    mukey = "1", cokey = c("1", "1"), simulation_number = c(1, 1),
+    hzdept_r = c(0, 183), hzdepb_r = c(183, 213),
+    db = c(0.16, 1.78)
+  )
+  result <- aggregate_depth_window_by_replicate(sim_long, top_depth = 0, bottom_depth = 5,
+                                                property_cols = "db")
+  expect_equal(result$db, 0.16)
 })
 
 test_that("simulate_cokey_generalized() falls back to a pooled matrix for an unmatched genhz instead of erroring", {

@@ -27,3 +27,55 @@ test_that("is_unsuitable() returns all FALSE when hzname_col is missing", {
   data <- data.frame(other_col = 1:3)
   expect_equal(is_unsuitable(data), rep(FALSE, 3))
 })
+
+test_that("is_unsuitable(exclude_organic = TRUE) un-flags organic rows but keeps restrictive rows flagged", {
+  data <- data.frame(
+    hzname = c("Oi", "A", "R", "2R", "Bt"),
+    desgnmaster = c(NA, "A", "R", NA, NA),
+    stringsAsFactors = FALSE
+  )
+  default_result <- is_unsuitable(data)
+  organic_excluded <- is_unsuitable(data, exclude_organic = TRUE)
+
+  # Default (exclude_organic = FALSE) behavior is unchanged - backward-compatibility guard.
+  expect_equal(default_result, c(TRUE, FALSE, TRUE, TRUE, FALSE))
+  # exclude_organic = TRUE only un-flags the organic row; restrictive rows stay flagged.
+  expect_equal(organic_excluded, c(FALSE, FALSE, TRUE, TRUE, FALSE))
+})
+
+test_that("is_unsuitable(exclude_organic = TRUE) also skips the organic_horizon column when present", {
+  data <- data.frame(
+    hzname = c("A", "Bw"), organic_horizon = c(TRUE, FALSE),
+    stringsAsFactors = FALSE
+  )
+  expect_true(is_unsuitable(data)[1])
+  expect_false(is_unsuitable(data, exclude_organic = TRUE)[1])
+})
+
+test_that("classify_horizon_material() classifies structural-only, compositional-only, both, and neither", {
+  data <- data.frame(
+    hzname = c("Oi", "A", "Oa", "Bw"),
+    om_r = c(NA, 25, 30, 2),
+    stringsAsFactors = FALSE
+  )
+  result <- classify_horizon_material(data)
+  expect_equal(result, c("organic", "organic", "organic", "mineral"))
+})
+
+test_that("classify_horizon_material() lets restrictive layers win when a row matches both patterns", {
+  # desgnmaster "R" (restrictive) on a row whose hzname also happens to match the organic
+  # "(^|[0-9]+)O" pattern (a contrived case; SSURGO wouldn't normally combine these, but the
+  # classifier must resolve the conflict deterministically toward "restrictive").
+  data <- data.frame(hzname = c("2O", "Bt"), desgnmaster = c("R", "R"), stringsAsFactors = FALSE)
+  expect_equal(classify_horizon_material(data), c("restrictive", "restrictive"))
+})
+
+test_that("classify_horizon_material() tolerates a missing om_col", {
+  data <- data.frame(hzname = c("Oi", "Bw"), stringsAsFactors = FALSE)
+  expect_equal(classify_horizon_material(data), c("organic", "mineral"))
+})
+
+test_that("is_organic_material() is a logical shorthand for classify_horizon_material() == 'organic'", {
+  data <- data.frame(hzname = c("Oi", "Bw", "R"), om_r = c(NA, 5, NA), stringsAsFactors = FALSE)
+  expect_equal(is_organic_material(data), c(TRUE, FALSE, FALSE))
+})

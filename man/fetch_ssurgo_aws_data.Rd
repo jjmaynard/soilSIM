@@ -10,20 +10,26 @@ fetch_ssurgo_aws_data(mukeys)
 \item{mukeys}{A vector of string or numeric map unit keys (mukeys) representing the map units to retrieve data for.}
 }
 \value{
-A data frame with soil horizon data for the given mukeys, including aggregated rock fragment data.
+A data frame, one row per horizon (per \code{cokey}, ordered by top depth), with columns
+\code{mukey}, \code{cokey}, \code{compname}, \code{comppct_l/r/h}, \code{chkey}, \code{hzname}, \code{hzdept_l/r/h},
+\code{hzdepb_l/r/h}, \code{hzthk_l/r/h}, \code{sandtotal_l/r/h}, \code{silttotal_l/r/h}, \code{claytotal_l/r/h},
+\code{dbovendry_l/r/h}, \code{wthirdbar_l/r/h}, \code{wfifteenbar_l/r/h} and the aggregated \code{rfv_l/r/h}.
 }
 \description{
-Queries the NRCS SSURGO database (\code{mapunit}/\code{component}/\code{chorizon}/\code{chfrags})
-for horizon morphology, texture, bulk density, water-retention, and
-rock-fragment-volume data for the given map unit key(s).
+Queries the NRCS SSURGO database (\code{mapunit}/\code{component}/\code{chorizon}/\code{chfrags}) through
+\code{soilDB::SDA_query()} for horizon morphology, texture, bulk density, water-retention, and
+rock-fragment-volume data for the given map unit key(s). Requires live network access; the
+result is not cached.
 }
 \details{
-This deliberately does not reuse \code{execute_ssurgo_query_working()} (which
-also joins \code{mapunit}/\code{component}/\code{chorizon}/\code{chfrags}): that function only
-ever selects \code{chf.fragsize_r}, never \code{chf.fragvol_l/r/h}, so its rock
-fragment aggregation path (\code{aggregate_rock_fragment_volume_working()})
-currently produces no data. This function's entire purpose is summing
-\code{fragvol_l/r/h} per horizon, so delegating would silently drop rock
-fragment volume - a real regression, not a style difference.
+Rock fragment volume comes from the \code{chfrags} table (\code{fragvol_l/r/h}, returned as
+\code{rfv_l/r/h}). A horizon can have several \code{chfrags} rows (one per fragment class), so the values
+are summed per horizon (\code{chkey}) with \code{na.rm = TRUE}; a horizon with no \code{chfrags} rows therefore
+comes back with \code{rfv_l/r/h = 0}, not \code{NA}.
+
+This is a deliberately narrow, AWS/depth-simulation-specific query and does not reuse
+\code{execute_ssurgo_query_working()} (R/adapter-ssurgo-acquire.R), which builds the much wider,
+\code{properties}-driven column set used by \code{download_ssurgo_tabular()} together with its own
+caching and component-recovery machinery.
 }
 \keyword{internal}

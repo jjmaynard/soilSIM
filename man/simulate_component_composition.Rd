@@ -13,19 +13,22 @@ simulate_component_composition(data, n_simulations = 1000)
 \item{n_simulations}{Integer, number of triangular draws per component (default 1000).}
 }
 \value{
-A data frame, one row per component, with an added \code{sim_comppct} column.
+A data frame, one row per component, with columns \code{mukey}, \code{cokey}, \code{compname},
+\code{comppct_l}, \code{comppct_r}, \code{comppct_h} (the low/high values after any fallback fill) and an
+added \code{sim_comppct} column.
 }
 \description{
 Simulates component-composition percentages from low/rep/high (\code{comppct_l/r/h}) values via
 \code{tri_dist()}, one component (\code{cokey}) at a time, and derives a single \code{sim_comppct} value per
 component.
 }
-\section{Grain mismatch with \code{R/core-simulation.R}}{
-
-This returns one row per \strong{component} (\code{cokey}), but \code{simulate_and_perturb_soil_profiles()}/
-\code{simulate_profile_depths()} need \code{sim_comppct} on every \strong{horizon} row. Callers must
-\code{dplyr::left_join()} this output onto horizon-level data by \code{cokey} before passing it to those
-functions - this function alone does not satisfy their requirement.
+\section{Grain}{
+ component, not horizon:
+This returns one row per \strong{component} (\code{cokey}), but \code{simulate_cokey_generalized()} and
+\code{simulate_and_perturb_soil_profiles()} need \code{sim_comppct} on every \strong{horizon} row. Callers must
+\verb{dplyr::left_join(horizon_data, <this output>[, c("cokey", "sim_comppct")], by = "cokey")}
+before passing horizon data to those functions (\code{simulate_ssurgo_mapunit_draws()} and
+\code{simulate_profile_depths()} both do this internally).
 }
 
 \section{\code{sim_comppct}'s derivation}{
@@ -34,6 +37,13 @@ functions - this function alone does not satisfy their requirement.
 \code{round(n_simulations * comppct_r / 100)} in expectation (e.g. \code{comppct_r = 30},
 \code{n_simulations = 1000} -> \code{sim_comppct} ~= 300). It is not an independently-meaningful
 simulation count.
+}
+
+\section{Missing bounds and randomness}{
+
+A missing \code{comppct_l}/\code{comppct_h} is filled with \verb{comppct_r -/+ 2} (\code{RANGE_FALLBACK_HALFWIDTH})
+before drawing. The draws use \code{tri_dist()} and therefore the global RNG stream (there is no
+seed argument; call \code{set.seed()} beforehand for reproducibility).
 }
 
 \concept{profile-simulation}

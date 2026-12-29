@@ -7,16 +7,19 @@
 safe_coalesce(data, column_names, target_type = "numeric", default_value = NA)
 }
 \arguments{
-\item{data}{Input data}
+\item{data}{Input data frame.}
 
-\item{column_names}{Vector of column names in priority order}
+\item{column_names}{Character vector of candidate column names in priority order (names not in
+\code{data} are ignored).}
 
-\item{target_type}{Target data type ("numeric", "character", "logical")}
+\item{target_type}{\code{"numeric"}, \code{"character"} or \code{"logical"}; each column is coerced to it.}
 
-\item{default_value}{Default value if all columns are NA}
+\item{default_value}{Value used where every candidate is \code{NA} (or, for non-numeric targets,
+empty).}
 }
 \value{
-Coalesced values
+Vector of length \code{nrow(data)}; all \code{default_value} (with a warning) if no candidate
+column exists.
 }
 \description{
 Safely coalesces values from multiple columns, handling different data types

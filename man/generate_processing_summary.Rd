@@ -15,6 +15,9 @@ generate_processing_summary(processing_log, df, start_time, end_time)
 
 \item{end_time}{End time}
 }
+\value{
+Called for its logging side effect; returns \code{NULL} invisibly.
+}
 \description{
 Generates a comprehensive summary of the processing results.
 }

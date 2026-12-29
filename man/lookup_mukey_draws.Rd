@@ -21,9 +21,9 @@ simulated column isn't present in \code{draws}.
 The raw-draws analogue of \code{\link{percentiles_from_draws}}: groups \code{draws} by \code{mukey} the
 same way, but keeps each mukey's full vector of simulated values instead of collapsing it to a
 handful of quantiles. This is what lets raster-fusion routes (\code{R/core-fusion.R}'s
-\code{fuse_general_kde()}/\code{fuse_texture_group_batch_core()}, once they opt into
-\code{prior_fusion_method = "raw_draws"}) fuse directly against the real empirical distribution
-computed once per unique mukey, rather than resampling a lower-fidelity reconstruction from
-just a few percentile values.
+\code{fuse_general_kde()}/\code{fuse_closed_form()}, used when \code{prior_fusion_method = "raw_draws"} is
+explicit or defaulted by \code{resolve_want_raw_draws()}) fuse directly against the real empirical
+distribution computed once per unique mukey, rather than resampling a lower-fidelity
+reconstruction from just a few percentile values.
 }
 \keyword{internal}

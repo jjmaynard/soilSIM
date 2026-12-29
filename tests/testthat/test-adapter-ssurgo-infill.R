@@ -199,6 +199,118 @@ test_that("related_property_estimation() is a no-op for dbovendry's actual defau
   expect_true(is.na(res$dbovendry_r))
 })
 
+test_that("related_property_estimation() estimates organic bulk density even under dbovendry's unconfigured default, and even when unsuitable_horizon is TRUE", {
+  group <- make_horizon_row(hzname = "Oa", genhz = "O")
+  group$dbovendry_r <- NA_real_
+  group$om_r <- 65
+  group$unsuitable_horizon <- TRUE  # as is_unsuitable() would set it without exclude_organic
+  config <- default_property_config("dbovendry")  # related_properties intentionally unset
+  res <- related_property_estimation(group, "dbovendry", config)
+  expect_equal(res$dbovendry_r, estimate_organic_bulk_density(65))
+  expect_true(res$dbovendry_r < 0.5)
+  expect_match(res$infill_method, "related_organic_matter_ptf")
+})
+
+test_that("related_property_estimation() never overwrites real reported texture on an organic-designated horizon", {
+  group <- make_horizon_row(hzname = "Oa", genhz = "O", sandtotal_r = 15, silttotal_r = 20)
+  group$claytotal_r <- NA_real_
+  group$om_r <- 40
+  group$unsuitable_horizon <- FALSE
+  config <- default_property_config("claytotal")
+  res <- related_property_estimation(group, "claytotal", config)
+  # Genuinely missing texture on an organic row must NOT be invented (sum-to-100 estimator
+  # excludes organic rows from can_estimate) - stays NA rather than being back-filled to 65.
+  expect_true(is.na(res$claytotal_r))
+
+  # But when texture IS already reported on an organic row, it must never be touched/discarded.
+  group2 <- make_horizon_row(hzname = "Oa", genhz = "O", sandtotal_r = 15, silttotal_r = 20,
+                             claytotal_r = 10)
+  group2$om_r <- 40
+  group2$unsuitable_horizon <- FALSE
+  res2 <- related_property_estimation(group2, "claytotal", config)
+  expect_equal(res2$claytotal_r, 10)
+})
+
+test_that("related_property_estimation() estimates organic water retention from bulk density, ahead of Saxton-Rawls", {
+  group <- make_horizon_row(hzname = "Oa", genhz = "O")
+  group$wthirdbar_r <- NA_real_
+  group$wfifteenbar_r <- NA_real_
+  group$dbovendry_r <- 0.15
+  group$om_r <- 60
+  group$unsuitable_horizon <- FALSE
+  config <- default_property_config("wthirdbar")
+
+  res_fc <- related_property_estimation(group, "wthirdbar", config)
+  expect_equal(res_fc$wthirdbar_r, estimate_organic_water_retention(0.15, "wthirdbar"))
+  expect_true(res_fc$wthirdbar_r > 70)  # well above the old mineral wthirdbar ceiling of 70
+  expect_match(res_fc$infill_method, "related_organic_ptf")
+
+  config_wp <- default_property_config("wfifteenbar")
+  res_wp <- related_property_estimation(group, "wfifteenbar", config_wp)
+  expect_equal(res_wp$wfifteenbar_r, estimate_organic_water_retention(0.15, "wfifteenbar"))
+})
+
+test_that("related_property_estimation() falls back to the Adams bulk-density estimate for organic water retention when dbovendry_r is itself missing", {
+  group <- make_horizon_row(hzname = "Oa", genhz = "O")
+  group$wthirdbar_r <- NA_real_
+  group$dbovendry_r <- NA_real_
+  group$om_r <- 65
+  group$unsuitable_horizon <- FALSE
+  config <- default_property_config("wthirdbar")
+  res <- related_property_estimation(group, "wthirdbar", config)
+  expected_db <- estimate_organic_bulk_density(65)
+  expect_equal(res$wthirdbar_r, estimate_organic_water_retention(expected_db, "wthirdbar"))
+})
+
+test_that("related_property_estimation() estimates organic CEC above the mineral-calibrated cap", {
+  group <- make_horizon_row(hzname = "Oa", genhz = "O", claytotal_r = 5)
+  group$cec7_r <- NA_real_
+  group$om_r <- 50
+  group$unsuitable_horizon <- FALSE
+  config <- default_property_config("cec7")
+  res <- related_property_estimation(group, "cec7", config)
+  expect_true(res$cec7_r > 100)
+  expect_match(res$infill_method, "related_organic_om")
+})
+
+test_that("related_property_estimation() estimates a wide-uncertainty organic pH, even under ph1to1h2o's unconfigured default", {
+  group <- make_horizon_row(hzname = "Oa", genhz = "O")
+  group$ph1to1h2o_r <- NA_real_
+  group$om_r <- 55
+  group$unsuitable_horizon <- TRUE  # as is_unsuitable() would set it without exclude_organic
+  config <- default_property_config("ph1to1h2o")  # related_properties intentionally unset
+  res <- related_property_estimation(group, "ph1to1h2o", config)
+  expect_equal(res$ph1to1h2o_r, 5.5)
+  expect_equal(res$ph1to1h2o_l, 3.5)
+  expect_equal(res$ph1to1h2o_h, 7.5)
+  expect_match(res$infill_method, "related_organic_wide_uncertainty")
+})
+
+test_that("infill_rfv_property_integrated() fills organic-material rows with a near-zero rock-fragment estimate", {
+  df <- data.frame(
+    cokey = "1", hzname = "Oa", genhz = "O",
+    hzdept_r = 0, hzdepb_r = 40, om_r = 45,
+    rfv_r = NA_real_, rfv_l = NA_real_, rfv_h = NA_real_,
+    stringsAsFactors = FALSE
+  )
+  res <- infill_rfv_property_integrated(df)
+  expect_equal(res$rfv_r, 0.5)
+  expect_equal(res$rfv_l, 0)
+  expect_equal(res$rfv_h, 3)
+  expect_match(res$infill_method, "rfv:related_organic_near_zero")
+})
+
+test_that("infill_rfv_property_integrated() preserves real reported RFV on an organic-material row", {
+  df <- data.frame(
+    cokey = "1", hzname = "Oa", genhz = "O",
+    hzdept_r = 0, hzdepb_r = 40, om_r = 45,
+    rfv_r = 8, rfv_l = NA_real_, rfv_h = NA_real_,
+    stringsAsFactors = FALSE
+  )
+  res <- infill_rfv_property_integrated(df)
+  expect_equal(res$rfv_r, 8)
+})
+
 test_that("related_property_estimation()'s vectorized branches match the original per-row scalar loop across many rows", {
   # Regression test for the PERFORMANCE_IMPROVEMENT_PLAN.md Tier 2 related_property_estimation()
   # fix: reimplements the ORIGINAL per-row for-loop version of each branch here and checks the
@@ -498,4 +610,16 @@ test_that("learn_property_ranges() returns the fallback spread (not an error) wh
   out <- infill_property_range_values(tibble::tibble(hzname = "A", claytotal_r = 20), "claytotal", cfg)
   expect_false(is.na(out$claytotal_l))
   expect_false(is.na(out$claytotal_h))
+})
+
+test_that("related_property_estimation() leaves organic bulk density missing when there is no organic-matter value", {
+  base <- data.frame(hzname = c("Oa", "A"), hzdept_r = c(0, 20), hzdepb_r = c(20, 40),
+                     dbovendry_r = c(NA, 1.3), claytotal_r = c(30, 20), sandtotal_r = c(40, 50))
+  cfg <- list(type = "bulk_density")
+  for (group in list(base, transform(base, om_r = c(NA_real_, 2)))) {
+    res <- related_property_estimation(group, "dbovendry", cfg)
+    expect_true(is.na(res$dbovendry_r[1]))
+    expect_equal(res$dbovendry_r[2], 1.3)
+    expect_false(any(grepl("related_", res$infill_method)))
+  }
 })

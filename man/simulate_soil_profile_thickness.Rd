@@ -32,4 +32,8 @@ simulations and calculates the standard deviation of horizon thickness
 (i.e., the difference between representative bottom and top depths)
 across the simulations.
 }
+\details{
+Horizons are identified by \code{hzname} alone: horizons that repeat a name within one profile are
+pooled into a single \code{thickness_sd}.
+}
 \keyword{internal}

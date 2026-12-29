@@ -28,7 +28,13 @@ Data frame with estimated water retention values
 }
 \description{
 Estimates missing water retention values using Saxton-Rawls equations
-with rock fragment correction, integrated with the main workflow.
+with rock fragment correction, integrated with the main workflow. Requires \code{claytotal_r},
+\code{sandtotal_r}, \code{silttotal_r} and \code{dbovendry_r}; only rows with complete, finite texture and bulk
+density are estimated (missing \code{rfv_r} counts as 0, missing \code{om_r} as 2 percent). Existing
+reported \code{wthirdbar_r}/\code{wfifteenbar_r} values are kept unless \code{overwrite = TRUE}. Organic
+horizons are not excluded by the suitability mask, but they have no real mineral texture, so
+their water retention comes from the organic estimate in \code{\link[=related_property_estimation]{related_property_estimation()}}
+instead.
 }
 \seealso{
 Other ssurgo-adapter: 

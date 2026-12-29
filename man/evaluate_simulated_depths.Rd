@@ -15,7 +15,10 @@ evaluate_simulated_depths(simulated_profiles, horizon_data)
 - \code{hzdepb_h}: Upper bound for the bottom depth.}
 }
 \value{
-A data frame containing rows (horizons) where the simulated depths are out of range.
+A data frame containing rows (horizons) where the simulated depths are out of range
+(\code{mukey}, \code{cokey}, \code{compname}, \code{hzname}, \code{top}, \code{bottom}, \code{hzdept_l}, \code{hzdepb_h},
+\code{out_of_range}). Horizons whose \code{hzdept_l}/\code{hzdepb_h} are \code{NA} cannot be assessed and appear
+as all-\code{NA} rows.
 }
 \description{
 Evaluates whether the simulated soil profile depths fall outside the

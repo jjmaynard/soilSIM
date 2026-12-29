@@ -13,18 +13,21 @@ compute_confidence_intervals(
 )
 }
 \arguments{
-\item{data}{Input data}
+\item{data}{Numeric vector (\code{NA}s are dropped with a warning that reports how many).}
 
-\item{statistic}{Statistic to calculate ("mean", "median", "proportion")}
+\item{statistic}{\code{"mean"}, \code{"median"} or \code{"proportion"} (treated as a mean). Honoured only
+for \code{method = "bootstrap"}; the \code{"normal"} and \code{"t"} intervals are always around the mean.}
 
-\item{confidence_level}{Confidence level (default = 0.95)}
+\item{confidence_level}{Confidence level (default 0.95).}
 
-\item{method}{Method for calculation ("normal", "bootstrap", "t")}
+\item{method}{\code{"normal"} (z interval), \code{"t"} (t interval, \code{n - 1} degrees of freedom) or
+\code{"bootstrap"} (percentile interval; uses the ambient RNG state).}
 
-\item{n_bootstrap}{Number of bootstrap samples}
+\item{n_bootstrap}{Number of bootstrap resamples.}
 }
 \value{
-Confidence interval
+List with \code{lower}, \code{upper}, \code{estimate}, \code{confidence_level}, \code{method} (all \code{NA}
+entries when no data remain).
 }
 \description{
 Calculates confidence intervals for various statistics.

@@ -42,8 +42,10 @@ violations are counted into the report, values are not changed.}
 \description{
 The single property-value cleaner for the whole package: parse string/factor cells to
 numeric, null non-finite values, optionally flag statistical outliers, then clamp to
-hardcoded physical-plausibility bounds. Both the tabular pipeline
-(\code{process_ssurgo_data()}) and the infilling hierarchy (\code{infill_soil_property()}) call this.
+hardcoded physical-plausibility bounds (relaxed for organic-material rows when an \code{om_r}
+column is present: lower bulk-density floor, higher water-retention/CEC ceilings). Both the
+tabular pipeline (\code{process_ssurgo_data()}) and the infilling hierarchy
+(\code{infill_soil_property()}) call this.
 }
 \seealso{
 Other ssurgo-adapter: 

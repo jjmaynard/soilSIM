@@ -12,16 +12,22 @@ standardize_property_names(
 )
 }
 \arguments{
-\item{data}{Input data with potentially inconsistent property names}
+\item{data}{Input data with potentially inconsistent property names.}
 
-\item{property_mapping}{Custom property mapping (optional)}
+\item{property_mapping}{Optional named list: canonical name -> character vector of source
+names in priority order. The first source name present in \code{data} is renamed to the
+canonical name and any further present source names are dropped. Default:
+\code{get_default_property_mapping(target_standard)}.}
 
-\item{target_standard}{Target naming standard ("ssurgo", "nrcs", "custom")}
+\item{target_standard}{\code{"ssurgo"} (canonical \verb{_r} column names) or \code{"nrcs"}; any other value
+errors when \code{property_mapping} is \code{NULL}.}
 
-\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
+\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level
+messages print for the duration of this call (default \code{getOption("ssurgo.verbose", FALSE)},
+i.e. quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Data with standardized property names
+\code{data} with standardized column names.
 }
 \description{
 Standardizes soil property names across different data sources using

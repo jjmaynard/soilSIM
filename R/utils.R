@@ -1,30 +1,127 @@
-# Shared utilities and helpers
-# Core utility functions supporting all soil simulation workflow modules
-# Provides data validation, transformations, I/O, logging, configuration management
-# This module serves as the central utility hub for Modules 1 and 2
+# Shared utilities: horizon-material classification (organic / restrictive), data-quality
+# validation, data-transformation and statistical helpers, and small file/backup/metadata
+# helpers. Logging lives in logging.R, configuration in config.R, file I/O in io.R, WKT and
+# geometry validation in geometry.R, and property-name validation in property-names.R.
 
 # ============================================================================
 # 1. CORE DATA VALIDATION & QUALITY CONTROL FUNCTIONS
 # ============================================================================
 
+#' Structural Test: Is the Horizon Designated Organic (O)?
+#'
+#' Vectorized test of the horizon designation only (no composition). A horizon is organic when
+#' `desgnmaster` (if the column exists) equals `"O"`, or when the upper-cased, trimmed horizon
+#' name matches `(^|[0-9]+)O` (a name that starts with `O`, or has `O` directly after a leading
+#' numeric prefix: `Oi`, `Oa`, `2Oe`, `Om`).
+#'
+#' @param data Data frame of horizons.
+#' @param hzname_col Column holding horizon designations (default `"hzname"`). If absent, every
+#'   element of the result is `FALSE`.
+#' @return Logical vector, length `nrow(data)`.
+#' @keywords internal
+.is_organic_designated_vec <- function(data, hzname_col = "hzname") {
+  n <- nrow(data)
+  if (!hzname_col %in% names(data)) return(rep(FALSE, n))
+
+  hznames <- as.character(data[[hzname_col]])
+  hznames[is.na(hznames)] <- ""
+  hz_upper <- toupper(trimws(hznames))
+
+  has_desgnmaster <- "desgnmaster" %in% names(data)
+  master_upper <- if (has_desgnmaster) toupper(trimws(as.character(data$desgnmaster))) else rep(NA_character_, n)
+
+  (!is.na(master_upper) & master_upper == "O") | grepl("(^|[0-9]+)O", hz_upper)
+}
+
+#' Structural Test: Is the Horizon a Restrictive Layer?
+#'
+#' Vectorized test of the horizon designation only. A horizon is restrictive when `desgnmaster`
+#' (if the column exists) equals `"R"`; or the upper-cased, trimmed name matches
+#' `(^|[0-9]+)(R$|Cr|Cd|Cx)`; or the name contains one of the whole words `fragipan`, `duripan`,
+#' `petrocalcic`, `petrogypsic`, `cemented`, `indurated` (case-insensitive); or the name has more
+#' than one character and ends in `m`.
+#'
+#' @section Known limitations:
+#' The name is upper-cased before the `Cr|Cd|Cx` and trailing-`m` patterns are applied, and those
+#' two patterns are case-sensitive, so they never match. In practice bedrock (`R`, `2R`,
+#' `desgnmaster == "R"`) and the descriptor words are the rules that take effect.
+#'
+#' @param data Data frame of horizons.
+#' @param hzname_col Column holding horizon designations (default `"hzname"`). If absent, every
+#'   element of the result is `FALSE`.
+#' @return Logical vector, length `nrow(data)`.
+#' @keywords internal
+.is_restrictive_horizon_vec <- function(data, hzname_col = "hzname") {
+  n <- nrow(data)
+  if (!hzname_col %in% names(data)) return(rep(FALSE, n))
+
+  hznames <- as.character(data[[hzname_col]])
+  hznames[is.na(hznames)] <- ""
+  hz_upper <- toupper(trimws(hznames))
+
+  has_desgnmaster <- "desgnmaster" %in% names(data)
+  master_upper <- if (has_desgnmaster) toupper(trimws(as.character(data$desgnmaster))) else rep(NA_character_, n)
+
+  (!is.na(master_upper) & master_upper == "R") |
+    grepl("(^|[0-9]+)(R$|Cr|Cd|Cx)", hz_upper) |
+    grepl("\\bfragipan\\b|\\bduripan\\b|\\bpetrocalcic\\b|\\bpetrogypsic\\b|\\bcemented\\b|\\bindurated\\b",
+          hz_upper, ignore.case = TRUE) |
+    (nchar(hz_upper) > 1 & grepl("m$", hz_upper))
+}
+
 #' Identify Unsuitable Horizons
 #'
-#' Identifies horizons that should be excluded from soil property modeling
-#' based on horizon designation and characteristics. This is the centralized
-#' function used by all modules.
+#' Flags horizons that should be excluded from soil property modeling, based on the horizon
+#' designation and, when present, restriction columns. This is the single centralized flag used
+#' by every SSURGO stage (acquisition, processing, infilling) and by the GP/Monte Carlo engines.
 #'
-#' @param data Soil horizon data with horizon designation information
-#' @param hzname_col Column name containing horizon designations (default = "hzname")
-#' @param strict_mode Whether to use strict unsuitable criteria (default = TRUE)
-#' @param custom_exclusions Additional horizon patterns to exclude
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Logical vector indicating unsuitable horizons
+#' @details
+#' Rules, OR-combined (a horizon is unsuitable if any applies):
+#' \enumerate{
+#'   \item Restrictive layers: `desgnmaster == "R"`, bedrock names (`R`, `2R`), and the
+#'     descriptor words `fragipan`, `duripan`, `petrocalcic`, `petrogypsic`, `cemented`,
+#'     `indurated`. See the known limitation below.
+#'   \item Organic (O) horizons: `desgnmaster == "O"` or a name starting with `O` (optionally
+#'     after a numeric prefix, e.g. `Oi`, `2Oe`), unless `exclude_organic = TRUE`.
+#'   \item If the columns `is_potentially_restrictive`, `missing_required_properties`,
+#'     `hzdept_r` and `restriction_top` all exist: horizons at or below `restriction_top` that are
+#'     both potentially restrictive and missing required properties.
+#'   \item If an `organic_horizon` column exists (and `exclude_organic = FALSE`): its `TRUE`
+#'     rows.
+#'   \item `strict_mode = TRUE`: horizons with `hzdept_r > 250` and horizon names matching
+#'     `^C$`, `^C[0-9]`, `BC`, `CB`, `2C`, `3C`, `4C` (case-sensitive, on the name as given).
+#'   \item `custom_exclusions`: each regular expression, matched case-sensitively against the
+#'     name as given.
+#' }
+#' If `hzname_col` is not a column of `data`, a warning is logged and all `FALSE` is returned.
+#'
+#' @section Known limitations:
+#' The `Cr|Cd|Cx` and trailing-`m` (cemented) name patterns are applied to the upper-cased name
+#' but are case-sensitive, so they never match; `Cr`/`Cd`/`Cx` horizons are caught only if they
+#' also satisfy another rule (for example a strict-mode pattern).
+#'
+#' @param data Soil horizon data frame (one row per horizon).
+#' @param hzname_col Column name containing horizon designations (default `"hzname"`).
+#' @param strict_mode Whether to also apply the strict depth and transitional-horizon rules
+#'   (default `TRUE`).
+#' @param custom_exclusions Optional character vector of additional regular expressions; a
+#'   horizon whose name matches any of them is flagged.
+#' @param exclude_organic When `FALSE` (default), organic (O) horizons are flagged unsuitable
+#'   by the same rule as restrictive layers. When `TRUE`, organic horizons are NOT flagged
+#'   (restrictive layers still are): organic material is real soil material, and the SSURGO
+#'   infill pipeline passes `TRUE` so it can estimate organic-appropriate properties for these
+#'   horizons instead of excluding them. See [classify_horizon_material()].
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level
+#'   messages print for the duration of this call (default `getOption("ssurgo.verbose", FALSE)`,
+#'   i.e. quiet). See `set_verbose_logging()`.
+#' @return Logical vector, `length == nrow(data)`; `TRUE` marks an unsuitable horizon.
 #' @family utilities
 #' @export
 is_unsuitable <- function(data,
                           hzname_col = "hzname",
                           strict_mode = TRUE,
                           custom_exclusions = NULL,
+                          exclude_organic = FALSE,
                           verbose = getOption("ssurgo.verbose", FALSE)) {
   .old_log_cfg <- set_verbose_logging(verbose)
   on.exit(options(soil_workflow_log_config = .old_log_cfg), add = TRUE)
@@ -41,7 +138,6 @@ is_unsuitable <- function(data,
   hznames[is.na(hznames)] <- ""
 
   # Check what additional columns are available for fuller detection
-  has_desgnmaster <- "desgnmaster" %in% names(data)
   has_restriction_top <- "restriction_top" %in% names(data)
   has_hzdept_r <- "hzdept_r" %in% names(data)
   has_is_potentially_restrictive <- "is_potentially_restrictive" %in% names(data)
@@ -49,52 +145,13 @@ is_unsuitable <- function(data,
   has_organic_horizon <- "organic_horizon" %in% names(data)
 
   n <- length(hznames)
-  unsuitable <- rep(FALSE, n)
 
-  # toupper()/trimws() are vectorized once here rather than per-row inside the loop below.
-  # The loop's own classification logic (which pattern a given row matches) stays row-dependent.
-  hz_upper <- toupper(trimws(hznames))
-  master_upper <- if (has_desgnmaster) toupper(trimws(as.character(data$desgnmaster))) else rep(NA_character_, n)
-
-  # PRIORITY 1: Always check horizon names first (R, Cr, O should ALWAYS be unsuitable)
-  for (i in seq_len(n)) {
-    hz <- hz_upper[i]
-    master <- master_upper[i]
-
-    if (is.na(hz) || hz == "") {
-      if (!is.na(master) && master %in% c("R", "O")) {
-        unsuitable[i] <- TRUE
-      }
-      next
-    }
-
-    # Match O, R, Cr, Cd, Cx using hzname or master designation
-    if (!is.na(master) && master %in% c("R", "O")) {
-      unsuitable[i] <- TRUE
-      next
-    }
-
-    # Match R, Cr, Cd, Cx patterns (with optional numeric prefix)
-    if (grepl("(^|[0-9]+)(R$|Cr|Cd|Cx)", hz)) {
-      unsuitable[i] <- TRUE
-      next
-    }
-    # Match restrictive descriptors
-    if (grepl("\\bfragipan\\b|\\bduripan\\b|\\bpetrocalcic\\b|\\bpetrogypsic\\b|\\bcemented\\b|\\bindurated\\b", hz, ignore.case = TRUE)) {
-      unsuitable[i] <- TRUE
-      next
-    }
-    # Match cemented suffix 'm'
-    if (nchar(hz) > 1 && grepl("m$", hz)) {
-      unsuitable[i] <- TRUE
-      next
-    }
-    # Match organic horizons
-    if (grepl("(^|[0-9]+)O", hz)) {
-      unsuitable[i] <- TRUE
-      next
-    }
-  }
+  # PRIORITY 1: Restrictive layers (R, Cr, Cd, Cx, fragipan/duripan/etc, cemented) are always
+  # unsuitable. Organic ("O") horizons are unsuitable unless the caller opts out via
+  # exclude_organic = TRUE (see @param).
+  restrictive <- .is_restrictive_horizon_vec(data, hzname_col)
+  organic <- .is_organic_designated_vec(data, hzname_col)
+  unsuitable <- restrictive | (organic & !exclude_organic)
 
   # PRIORITY 2: Add high-detail restrictions if available
   if (has_is_potentially_restrictive && has_missing_required_properties && has_hzdept_r && has_restriction_top) {
@@ -103,8 +160,8 @@ is_unsuitable <- function(data,
     unsuitable <- unsuitable | restriction_logic
   }
 
-  # PRIORITY 3: Add organic horizon flags if available
-  if (has_organic_horizon) {
+  # PRIORITY 3: Add organic horizon flags if available (subject to the same exclude_organic opt-out)
+  if (has_organic_horizon && !exclude_organic) {
     organic_logic <- data$organic_horizon
     unsuitable <- unsuitable | organic_logic
   }
@@ -152,17 +209,95 @@ is_unsuitable <- function(data,
   return(unsuitable)
 }
 
+#' Classify Horizon Material as Organic, Mineral, or Restrictive
+#'
+#' The canonical, package-wide "is this organic material" signal. A horizon is classified
+#' `"organic"` if EITHER the structural signal (`hzname`/`desgnmaster` designates an O horizon)
+#' OR the compositional signal (`om_col >= om_threshold`) fires. The rule is deliberately
+#' inclusive rather than requiring both, because the two legitimately disagree at the edges (an
+#' O-named horizon that still reports real texture; a mineral-named horizon that is organic
+#' material by content, per Soil Taxonomy's mineral/organic soil-material test). `"restrictive"`
+#' (bedrock and the other rules of [is_unsuitable()]) always takes priority over `"organic"`: a
+#' rock horizon does not become organic material because its name happens to contain an "O".
+#' Everything else is `"mineral"`. The SSURGO infill pipeline uses this classification (through
+#' the internal shorthand `is_organic_material()`) to choose organic-appropriate pedotransfer
+#' estimates and range limits.
+#'
+#' @param data Soil horizon data frame.
+#' @param hzname_col Column with horizon designations (default `"hzname"`).
+#' @param om_col Column with organic-matter percent (default `"om_r"`); ignored if absent.
+#' @param om_threshold Compositional cutoff in percent organic matter (default `20`, the package
+#'   constant `ORGANIC_MATERIAL_OM_THRESHOLD`).
+#' @return Character vector, one of `"organic"`/`"mineral"`/`"restrictive"`,
+#'   same length as `nrow(data)`.
+#' @family utilities
+#' @export
+classify_horizon_material <- function(data,
+                                      hzname_col = "hzname",
+                                      om_col = "om_r",
+                                      om_threshold = ORGANIC_MATERIAL_OM_THRESHOLD) {
+  n <- nrow(data)
+  restrictive <- .is_restrictive_horizon_vec(data, hzname_col)
+  organic_structural <- .is_organic_designated_vec(data, hzname_col)
+  organic_compositional <- if (om_col %in% names(data)) {
+    !is.na(data[[om_col]]) & data[[om_col]] >= om_threshold
+  } else {
+    rep(FALSE, n)
+  }
+
+  out <- rep("mineral", n)
+  out[organic_structural | organic_compositional] <- "organic"
+  out[restrictive] <- "restrictive"
+  out
+}
+
+#' Is This Horizon Organic Material?
+#'
+#' Shorthand for \code{classify_horizon_material(...) == "organic"}, used throughout the SSURGO
+#' infill pipeline wherever a plain logical organic mask is more convenient than the full
+#' 3-level classification. See [classify_horizon_material()] for the classification rule.
+#'
+#' @inheritParams classify_horizon_material
+#' @return Logical vector, same length as \code{nrow(data)}.
+#' @keywords internal
+is_organic_material <- function(data,
+                                hzname_col = "hzname",
+                                om_col = "om_r",
+                                om_threshold = ORGANIC_MATERIAL_OM_THRESHOLD) {
+  classify_horizon_material(data, hzname_col, om_col, om_threshold) == "organic"
+}
+
 #' Validate Data Quality
 #'
-#' Comprehensive data quality assessment for soil data including missing values,
-#' outliers, and data consistency checks.
+#' Composite data-quality assessment for soil data: missing-value prevalence, numeric
+#' completeness, an informational IQR outlier count, and consistency checks (required columns,
+#' duplicate rows), rolled into a weighted score and a grade. Each step runs inside its own
+#' `tryCatch()`.
 #'
-#' @param data Input soil data
-#' @param required_columns Required columns for the analysis
-#' @param numeric_columns Columns that should be numeric
-#' @param quality_thresholds Quality assessment thresholds
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Data quality assessment results
+#' The score is `0.4 * (1 - avg_missing_percentage) + 0.4 * numeric_score + 0.2 * consistency_score`,
+#' where `numeric_score` is the mean completeness of `numeric_columns` (0.8 when none are
+#' requested) and `consistency_score` is 1, or 0.5 when a required column is missing. Grades:
+#' `>= 0.9` "Excellent", `>= 0.8` "Good", `>= 0.7` "Acceptable", `>= 0.6` "Needs Improvement",
+#' otherwise "Poor". Outliers do not enter the score.
+#'
+#' @param data Input soil data frame.
+#' @param required_columns Character vector of columns that must be present; a missing one sets
+#'   `consistency_summary$required_columns_present = FALSE` and lowers the consistency score.
+#' @param numeric_columns Character vector of columns expected to be numeric; drives the
+#'   numeric-completeness and outlier summaries (columns not in `data` are ignored).
+#' @param quality_thresholds Optional list of thresholds expressed as FRACTIONS (not percent):
+#'   `max_missing_percentage` (default 0.2; columns above it are flagged), `min_completeness`
+#'   (default 0.8; the score cut-off for `validation_passed`), `max_outlier_percentage` (0.05) and
+#'   `min_numeric_columns` (1). Omitted entries take the defaults; the last two are accepted but
+#'   not currently used.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level
+#'   messages print for the duration of this call (default `getOption("ssurgo.verbose", FALSE)`,
+#'   i.e. quiet). See `set_verbose_logging()`.
+#' @return A plain list with `overall_quality` (`score`, `grade`, `validation_passed`,
+#'   `component_scores` with `missing_data`, `numeric_data`, `consistency`), `column_assessments`
+#'   (always empty), `missing_data_summary` (including a per-column `column_details` data frame),
+#'   `numeric_data_summary`, `outlier_summary` (`total_outliers`, `outlier_columns`) and
+#'   `consistency_summary`.
 #' @family utilities
 #' @export
 validate_data_quality <- function(data,
@@ -452,14 +587,15 @@ validate_data_quality <- function(data,
 #'
 #' Validates that required columns exist and have appropriate data types.
 #'
-#' @param data Input data
-#' @param column_specifications List of column specifications
-#' @param strict_mode Whether to enforce strict type checking
-#' @return Column validation results
+#' @param data Input data frame.
+#' @param column_specifications Named list keyed by column name; each entry may hold `$type`, the
+#'   expected `class(x)[1]` string.
+#' @param strict_mode If `TRUE`, also compare each present column's class with `$type`.
+#' @return List with `missing_columns` (character), `type_mismatches` (character, entries like
+#'   `"col (expected: numeric, actual: character)"`) and `validation_passed` (logical).
 #' @section Usage note:
-#' Fully implemented and exported, but not currently called from anywhere
-#' else in the package (confirmed by source grep) - standalone public API
-#' for callers who need it, not dead/broken code.
+#' Internal (not exported; reach it with `soilSIM:::check_required_columns()`). No other function
+#' in the package calls it. It performs no logging.
 #' @keywords internal
 check_required_columns <- function(data, column_specifications, strict_mode = TRUE) {
 
@@ -501,10 +637,14 @@ check_required_columns <- function(data, column_specifications, strict_mode = TR
 #'
 #' Validates that numeric properties fall within realistic ranges.
 #'
-#' @param data Input data
-#' @param property_ranges Named list of property ranges
-#' @param action Action for out-of-range values: "warn", "error", or "clip"
-#' @return Range validation results
+#' @param data Input data frame.
+#' @param property_ranges Named list keyed by column name; each entry is `list(min = , max = )`.
+#'   Only numeric columns present in `data` are checked.
+#' @param action Action for out-of-range values: `"warn"` (log a warning and continue),
+#'   `"error"` (stop at the first offending property), or `"clip"` (clamp the offending values in
+#'   `corrected_data`).
+#' @return List with `range_violations` (per property: `n_violations`, `violation_indices`,
+#'   `out_of_range_values`) and `corrected_data` (identical to `data` unless `action = "clip"`).
 #' @keywords internal
 validate_numeric_ranges <- function(data, property_ranges, action = "warn") {
 
@@ -558,11 +698,17 @@ validate_numeric_ranges <- function(data, property_ranges, action = "warn") {
 #' Standardizes soil property names across different data sources using
 #' a comprehensive mapping system.
 #'
-#' @param data Input data with potentially inconsistent property names
-#' @param property_mapping Custom property mapping (optional)
-#' @param target_standard Target naming standard ("ssurgo", "nrcs", "custom")
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Data with standardized property names
+#' @param data Input data with potentially inconsistent property names.
+#' @param property_mapping Optional named list: canonical name -> character vector of source
+#'   names in priority order. The first source name present in `data` is renamed to the
+#'   canonical name and any further present source names are dropped. Default:
+#'   `get_default_property_mapping(target_standard)`.
+#' @param target_standard `"ssurgo"` (canonical `_r` column names) or `"nrcs"`; any other value
+#'   errors when `property_mapping` is `NULL`.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level
+#'   messages print for the duration of this call (default `getOption("ssurgo.verbose", FALSE)`,
+#'   i.e. quiet). See `set_verbose_logging()`.
+#' @return `data` with standardized column names.
 #' @keywords internal
 standardize_property_names <- function(data,
                                        property_mapping = NULL,
@@ -621,11 +767,11 @@ standardize_property_names <- function(data,
 #'
 #' Converts depth measurements between different units (cm, m, in, ft).
 #'
-#' @param depths Numeric vector of depth values
-#' @param from_unit Source unit ("cm", "m", "in", "ft")
-#' @param to_unit Target unit ("cm", "m", "in", "ft")
-#' @param round_digits Number of decimal places for rounding
-#' @return Converted depth values
+#' @param depths Numeric vector of depth values.
+#' @param from_unit Source unit (`"cm"`, `"m"`, `"in"`, `"ft"`).
+#' @param to_unit Target unit (`"cm"`, `"m"`, `"in"`, `"ft"`).
+#' @param round_digits Number of decimal places for rounding (`NULL` = no rounding).
+#' @return Numeric vector of converted depths (unchanged if the units are equal).
 #' @keywords internal
 convert_depth_units <- function(depths, from_unit, to_unit, round_digits = 2) {
 
@@ -664,11 +810,14 @@ convert_depth_units <- function(depths, from_unit, to_unit, round_digits = 2) {
 #' Safely coalesces values from multiple columns, handling different data types
 #' and missing values.
 #'
-#' @param data Input data
-#' @param column_names Vector of column names in priority order
-#' @param target_type Target data type ("numeric", "character", "logical")
-#' @param default_value Default value if all columns are NA
-#' @return Coalesced values
+#' @param data Input data frame.
+#' @param column_names Character vector of candidate column names in priority order (names not in
+#'   `data` are ignored).
+#' @param target_type `"numeric"`, `"character"` or `"logical"`; each column is coerced to it.
+#' @param default_value Value used where every candidate is `NA` (or, for non-numeric targets,
+#'   empty).
+#' @return Vector of length `nrow(data)`; all `default_value` (with a warning) if no candidate
+#'   column exists.
 #' @keywords internal
 safe_coalesce <- function(data, column_names, target_type = "numeric", default_value = NA) {
 
@@ -717,12 +866,17 @@ safe_coalesce <- function(data, column_names, target_type = "numeric", default_v
 #'
 #' Comprehensive missing value handling with multiple strategies.
 #'
-#' @param data Input data
-#' @param strategy Missing value strategy ("remove", "interpolate", "mean", "median", "forward_fill")
-#' @param columns Columns to process (NULL = all numeric columns)
-#' @param group_by Grouping columns for grouped imputation
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Data with handled missing values
+#' @param data Input data frame.
+#' @param strategy One of `"interpolate"` (default; linear, constant extrapolation at the ends),
+#'   `"mean"`, `"median"`, `"forward_fill"`, or `"remove"`. `"remove"` returns a shorter vector
+#'   than the column, so it cannot be used on a data-frame column that contains `NA`s.
+#' @param columns Columns to process (`NULL` = all numeric columns).
+#' @param group_by Optional grouping columns; when all exist in `data` the strategy is applied
+#'   within each group.
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level
+#'   messages print for the duration of this call (default `getOption("ssurgo.verbose", FALSE)`,
+#'   i.e. quiet). See `set_verbose_logging()`.
+#' @return `data` with the requested columns' missing values handled.
 #' @keywords internal
 handle_missing_values <- function(data,
                                   strategy = "interpolate",
@@ -780,12 +934,20 @@ handle_missing_values <- function(data,
 #'
 #' Numerically stable correlation calculation with handling for edge cases.
 #'
-#' @param x First variable
-#' @param y Second variable (NULL for correlation matrix)
-#' @param method Correlation method ("pearson", "spearman", "kendall")
-#' @param handle_constant How to handle constant variables ("remove", "zero", "warn")
-#' @param verbose Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.
-#' @return Correlation coefficient or matrix
+#' @param x First variable, or (with `y = NULL`) a data frame/matrix whose numeric columns
+#'   are correlated.
+#' @param y Second variable (`NULL` for a correlation matrix of `x`).
+#' @param method Correlation method (`"pearson"`, `"spearman"`, `"kendall"`). In matrix mode a
+#'   Pearson result containing `NA`s is recomputed with Spearman.
+#' @param handle_constant How to handle constant variables: `"remove"` drops constant columns
+#'   (matrix mode), `"zero"` returns 0 for a constant pair, `"warn"` logs a warning (and returns 0
+#'   for a constant pair).
+#' @param verbose Logical; if `TRUE`, temporarily raises the package's log level so `INFO`-level
+#'   messages print for the duration of this call (default `getOption("ssurgo.verbose", FALSE)`,
+#'   i.e. quiet). See `set_verbose_logging()`.
+#' @return A correlation coefficient (pair mode; `NA` if fewer than 3 complete cases) or a
+#'   correlation matrix (matrix mode; a 1x1 matrix when fewer than 2 columns remain, an identity
+#'   matrix if the computation fails).
 #' @keywords internal
 safe_correlation <- function(x, y = NULL, method = "pearson", handle_constant = "warn",
                              verbose = getOption("ssurgo.verbose", FALSE)) {
@@ -885,12 +1047,15 @@ safe_correlation <- function(x, y = NULL, method = "pearson", handle_constant = 
 #'
 #' Calculates confidence intervals for various statistics.
 #'
-#' @param data Input data
-#' @param statistic Statistic to calculate ("mean", "median", "proportion")
-#' @param confidence_level Confidence level (default = 0.95)
-#' @param method Method for calculation ("normal", "bootstrap", "t")
-#' @param n_bootstrap Number of bootstrap samples
-#' @return Confidence interval
+#' @param data Numeric vector (`NA`s are dropped with a warning that reports how many).
+#' @param statistic `"mean"`, `"median"` or `"proportion"` (treated as a mean). Honoured only
+#'   for `method = "bootstrap"`; the `"normal"` and `"t"` intervals are always around the mean.
+#' @param confidence_level Confidence level (default 0.95).
+#' @param method `"normal"` (z interval), `"t"` (t interval, `n - 1` degrees of freedom) or
+#'   `"bootstrap"` (percentile interval; uses the ambient RNG state).
+#' @param n_bootstrap Number of bootstrap resamples.
+#' @return List with `lower`, `upper`, `estimate`, `confidence_level`, `method` (all `NA`
+#'   entries when no data remain).
 #' @keywords internal
 compute_confidence_intervals <- function(data,
                                            statistic = "mean",
@@ -970,9 +1135,9 @@ compute_confidence_intervals <- function(data,
 #' @param scale Scale values (for zscore and robust)
 #' @return Normalized values
 #' @section Usage note:
-#' Fully implemented and exported, but not currently called from anywhere
-#' else in the package (confirmed by source grep) - standalone public API
-#' for callers who need it, not dead/broken code.
+#' Internal (not exported; reach it with `soilSIM:::normalize_values()`). No other function in the
+#' package calls it. Unsupported `method` values raise an error; an all-`NA` input is returned
+#' unchanged.
 #' @keywords internal
 normalize_values <- function(x, method = "minmax", center = TRUE, scale = TRUE) {
 
@@ -1026,11 +1191,13 @@ normalize_values <- function(x, method = "minmax", center = TRUE, scale = TRUE) 
 #'
 #' Outlier detection using multiple methods.
 #'
-#' @param data Input data
-#' @param method Detection method ("iqr", "zscore", "modified_zscore")
-#' @param threshold Threshold parameter
-#' @param return_indices Whether to return indices instead of logical vector
-#' @return Outlier indicators or indices
+#' @param data Numeric vector.
+#' @param method `"iqr"` (default; outside `Q1 - k*IQR`, `Q3 + k*IQR`), `"zscore"`
+#'   (`|z| > k`) or `"modified_zscore"` (`|0.6745 * (x - median) / MAD| > k`).
+#' @param threshold The multiplier/cut-off `k`; `NULL` selects 1.5 (iqr), 3 (zscore) or 3.5
+#'   (modified_zscore).
+#' @param return_indices If `TRUE`, return `which()` indices instead of a logical vector.
+#' @return Logical vector (same length as `data`) or integer indices.
 #' @keywords internal
 detect_outliers <- function(data, method = "iqr", threshold = NULL, return_indices = FALSE) {
 
@@ -1061,7 +1228,17 @@ detect_outliers <- function(data, method = "iqr", threshold = NULL, return_indic
 # SUPPORTING HELPER FUNCTIONS
 # ============================================================================
 
-# Missing value handling for vectors
+#' Apply a Missing-Value Strategy to One Vector
+#'
+#' Vector-level worker behind [handle_missing_values()].
+#'
+#' @param x Vector.
+#' @param strategy `"remove"` (drops `NA`s, so the result is shorter), `"mean"`, `"median"`,
+#'   `"interpolate"` (linear via `approx(rule = 2)`; unchanged if all `NA`), `"forward_fill"`
+#'   (carries the last non-`NA` value forward, starting from element 2); any other value returns
+#'   `x` unchanged.
+#' @return The processed vector.
+#' @keywords internal
 handle_missing_values_vector <- function(x, strategy) {
   switch(strategy,
          "remove" = x[!is.na(x)],
@@ -1083,7 +1260,20 @@ handle_missing_values_vector <- function(x, strategy) {
   )
 }
 
-# File I/O helpers
+#' File Reader/Writer Helpers Used by read_soil_data() and write_soil_data()
+#'
+#' `read_csv_robust()` reads with `readr::read_csv()` and falls back to `read.csv()` on error;
+#' `read_tsv_robust()` does the same with `readr::read_tsv()`/`read.delim()`;
+#' `read_excel_robust()` needs the Suggests package `readxl` (errors if absent) and reads the
+#' named sheet or the first one; `write_excel_with_metadata()` needs `openxlsx` and writes a
+#' `Data` sheet plus, when `include_metadata` is `TRUE`, a `Metadata` sheet (export date, rows,
+#' columns, R version).
+#'
+#' @param file_path File path.
+#' @param sheet_name Sheet name for `read_excel_robust()` (`NULL` = default sheet).
+#' @return A data frame (readers); nothing useful (`write_excel_with_metadata()`).
+#' @name file_io_helpers
+#' @noRd
 read_csv_robust <- function(file_path) {
   tryCatch({
     readr::read_csv(file_path, show_col_types = FALSE)
@@ -1138,13 +1328,18 @@ write_excel_with_metadata <- function(data, file_path, include_metadata) {
   openxlsx::saveWorkbook(wb, file_path, overwrite = TRUE)
 }
 
-# Canonical SSURGO property synonym table (single source of truth).
-#
-# Keyed by the canonical `_r`-suffixed SSURGO column name; each entry lists
-# every known alias/synonym for that property (including common short forms
-# and the non-suffixed base name). `get_default_property_mapping("ssurgo")`,
-# `default_property_synonyms("ssurgo")`, and `validate_properties_with_synonyms()`
-# all derive from this one table, so they cannot drift out of sync.
+#' Canonical SSURGO Property Synonym Table
+#'
+#' Single source of truth for SSURGO property names: a list keyed by the 18 canonical
+#' `_r`-suffixed column names (`claytotal_r`, `sandtotal_r`, `silttotal_r`, `dbovendry_r`,
+#' `dbthirdbar_r`, `ph1to1h2o_r`, `cec7_r`, `om_r`, `wthirdbar_r`, `wfifteenbar_r`, `awc_r`,
+#' `rfv_r`, `ksat_r`, `ec_r`, `caco3_r`, `ecec_r`, `gypsum_r`, `sar_r`), each holding a character
+#' vector of known aliases (short forms and the non-suffixed base name).
+#' `get_default_property_mapping("ssurgo")`, `default_property_synonyms("ssurgo")` and
+#' `validate_properties_with_synonyms()` all derive from this table.
+#'
+#' @return Named list of character vectors.
+#' @keywords internal
 .ssurgo_property_synonyms <- function() {
   list(
     "claytotal_r"   = c("claytotal", "clay_total", "clay_r", "clay", "clay_pct"),
@@ -1170,7 +1365,16 @@ write_excel_with_metadata <- function(data, file_path, include_metadata) {
   )
 }
 
-# Configuration helpers
+#' Default Property-Name Mapping
+#'
+#' Mapping used by [standardize_property_names()]. `"ssurgo"` returns the first seven entries of
+#' the canonical synonym table (`claytotal_r`, `sandtotal_r`, `silttotal_r`, `dbovendry_r`,
+#' `ph1to1h2o_r`, `om_r`, `cec7_r`); `"nrcs"` returns a small list keyed by `clay_pct`,
+#' `sand_pct`, `silt_pct`, `bulk_density`, `pH`, `organic_matter`, `cec`.
+#'
+#' @param standard `"ssurgo"` or `"nrcs"`; anything else is an error.
+#' @return Named list: canonical name -> character vector of source names in priority order.
+#' @keywords internal
 get_default_property_mapping <- function(standard) {
   ssurgo_synonyms <- .ssurgo_property_synonyms()
 
@@ -1190,6 +1394,15 @@ get_default_property_mapping <- function(standard) {
   )
 }
 
+#' Default Statistical-Analysis Quality Thresholds
+#'
+#' Thresholds in PERCENT units (unlike [validate_data_quality()], whose thresholds are
+#' fractions): `max_missing_percentage = 20`, `outlier_threshold = 3`, `min_sample_size = 10`,
+#' `correlation_threshold = 0.95`. Used as the default `quality_thresholds` of the statistics
+#' engine.
+#'
+#' @return Named list.
+#' @keywords internal
 get_default_quality_thresholds <- function() {
   list(
     max_missing_percentage = 20,
@@ -1199,7 +1412,16 @@ get_default_quality_thresholds <- function() {
   )
 }
 
-# Data quality assessment helpers
+#' Unused Data-Quality Assessment Helpers
+#'
+#' `assess_missing_data()`, `validate_numeric_data()`, `assess_outliers()`,
+#' `perform_consistency_checks()` and `calculate_overall_quality_score()` are not called anywhere in
+#' the package; [validate_data_quality()] implements these checks inline.
+#'
+#' @param data,thresholds,numeric_columns,quality_results Arguments of the individual helpers.
+#' @return Lists (per-column missing table, numeric checks, outlier summary, consistency checks, or
+#'   a score and grade).
+#' @noRd
 assess_missing_data <- function(data, thresholds) {
   missing_summary <- data |>
     summarise_all(~ sum(is.na(.))) |>
@@ -1300,7 +1522,16 @@ calculate_overall_quality_score <- function(quality_results) {
   return(list(score = overall_score, grade = grade))
 }
 
-# Outlier detection methods
+#' Outlier Detection Methods Behind detect_outliers()
+#'
+#' `detect_outliers_iqr()`: `x < Q1 - k*IQR | x > Q3 + k*IQR`; `detect_outliers_zscore()`:
+#' `|x - mean| / sd > k`; `detect_outliers_modified_zscore()`:
+#' `|0.6745 * (x - median) / MAD| > k`.
+#'
+#' @param x Numeric vector.
+#' @param threshold The multiplier/cut-off `k`.
+#' @return Logical vector, same length as `x`.
+#' @noRd
 detect_outliers_iqr <- function(x, threshold = 1.5) {
   q1 <- quantile(x, 0.25, na.rm = TRUE)
   q3 <- quantile(x, 0.75, na.rm = TRUE)
@@ -1325,7 +1556,19 @@ detect_outliers_modified_zscore <- function(x, threshold = 3.5) {
   return(abs(modified_z_scores) > threshold)
 }
 
-# Backup and logging helpers
+#' Backup File Naming and Pruning
+#'
+#' `create_backup_filename()` returns `<dir>/<base>_backup_<YYYYmmdd_HHMMSS>.<ext>`;
+#' `cleanup_old_backups()` deletes all but the newest `max_backups` files matching
+#' `<base_name>_backup_*` in `backup_dir` (by modification time); `rotate_log_file()` renames a log
+#' file to `<name>_<timestamp>.<ext>` (called by `log_message()` when the log exceeds its size limit).
+#'
+#' @param file_path,log_file Path of the file to back up or rotate.
+#' @param backup_dir Directory for backups (`NULL` = the file's own directory).
+#' @param base_name,max_backups Base file name and number of backups to keep.
+#' @return A path (`create_backup_filename()`); nothing useful otherwise.
+#' @name backup_helpers
+#' @noRd
 create_backup_filename <- function(file_path, backup_dir = NULL) {
   base_name <- tools::file_path_sans_ext(basename(file_path))
   file_ext <- tools::file_ext(file_path)
@@ -1370,7 +1613,11 @@ rotate_log_file <- function(log_file) {
   }
 }
 
-# Metadata extraction helpers
+#' Installed Versions of the Key Dependencies
+#'
+#' @return Named list of installed version strings for `dplyr`, `tidyr`, `terra`, `soilDB`,
+#'   `readr` and `jsonlite` (only those installed).
+#' @keywords internal
 get_package_versions <- function() {
   installed_packages <- installed.packages()[, c("Package", "Version")]
   relevant_packages <- c("dplyr", "tidyr", "terra", "soilDB", "readr", "jsonlite")
@@ -1386,6 +1633,16 @@ get_package_versions <- function() {
   return(package_versions)
 }
 
+#' Workflow-Metadata Extractors Used by export_workflow_metadata()
+#'
+#' `extract_execution_summary()`, `extract_configuration_info()`, `extract_quality_summary()` and
+#' `extract_data_summary()` look for `processing_metadata`, `validation_results`, `quality_report`
+#' and `processed_data` inside a workflow-result list and fall back to the string `"Not available"`
+#' for anything missing.
+#'
+#' @param workflow_results A workflow result list.
+#' @return A small named list.
+#' @noRd
 extract_execution_summary <- function(workflow_results) {
   # Extract summary information from workflow results
   # Implementation depends on workflow results structure
@@ -1491,6 +1748,18 @@ extract_data_summary <- function(workflow_results) {
   return(data_summary)
 }
 
+#' Validate a Configuration List
+#'
+#' Structural check used by `load_configuration()`. Requires the sections `data_processing` and
+#' `validation`; `data_processing$max_depth` must be a positive number,
+#' `data_processing$missing_value_strategy` one of `"remove"`, `"interpolate"`, `"mean"`,
+#' `"median"`, `"forward_fill"`; `monte_carlo$n_simulations` at least 1;
+#' `monte_carlo$confidence_level` strictly between 0 and 1; `logging$log_level` one of `"DEBUG"`,
+#' `"INFO"`, `"WARN"`, `"ERROR"`.
+#'
+#' @param config Configuration list (for example from [default_config()]).
+#' @return List with `valid` (logical) and `errors` (character vector).
+#' @keywords internal
 validate_configuration <- function(config) {
   # Basic configuration validation
   errors <- character(0)

@@ -12,9 +12,12 @@ simulate_cokey_generalized(
 )
 }
 \arguments{
-\item{sim_cokey}{A data frame of horizon rows for one cokey, with a \code{genhz} column and a
-\code{sim_comppct} column (number of realizations to simulate for that row - see
-\code{simulate_component_composition()}).}
+\item{sim_cokey}{A data frame of horizon rows for one cokey, with \code{genhz}, \code{compname}, \code{mukey},
+\code{cokey}, \code{hzdept_r}, \code{hzdepb_r} and \code{sim_comppct} columns (\code{sim_comppct} = number of
+realizations to simulate for that row - see \code{simulate_component_composition()}), plus the
+\verb{_l/_r/_h} triplet columns of the properties to simulate. A property is simulated for a row
+only when all three of its columns exist and none is \code{NA}; texture additionally needs all nine
+sand/silt/clay columns.}
 
 \item{correlation_matrices}{A list of correlation matrices keyed by \code{genhz}, with row/column
 names matching (a subset of) \code{c("db", "wr_3b", "wr_15b", "ilr1", "ilr2", "rfv", "ph", "cec", "soc", "caco3", "ec", "ecec", "gypsum", "sar")}. The 5 chemistry properties
@@ -37,10 +40,15 @@ one under the default \code{joint_copula} vertical-correlation method (modulo RN
 noise); see \code{simulate_ssurgo_mapunit_draws()} for the \code{gp_quantile_retrofit} caveat.}
 }
 \value{
-A data frame of simulated property values across all rows/realizations, with
-\code{compname}, \code{mukey}, \code{cokey}, \code{hzdept_r}, \code{hzdepb_r}, \code{simulation_number}, \code{unique_id}, and
-(when \code{sim_cokey} itself has a \code{bound_sd} column - see \code{attach_osd_boundary_distinctness()})
-\code{bound_sd}. The \code{soc} column is an SSURGO-organic-matter-\strong{derived SOC estimate}
+A data frame of simulated property values across all rows/realizations, or \code{NULL} when
+no row yields a simulation. Property columns are those simulated among \code{db}, \code{wr_3b},
+\code{wr_15b} (both converted to fractions, \verb{/ 100}), \code{rfv}, \code{ph}, \code{cec}, \code{soc}, \code{caco3}, \code{ec},
+\code{ecec}, \code{gypsum}, \code{sar}, and \code{sand_total}/\code{silt_total}/\code{clay_total} (percent, summing to 100;
+absent for rows whose texture step failed). Identifier columns are \code{compname}, \code{mukey},
+\code{cokey}, \code{hzdept_r}, \code{hzdepb_r}, \code{simulation_number}, \code{unique_id} (\code{"<cokey>-<NN>"}; \code{NN} is
+\code{simulation_number} zero-padded to 2 digits and repeats across the horizon rows of a cokey),
+and (when \code{sim_cokey} itself has a \code{bound_sd} column - see
+\code{attach_osd_boundary_distinctness()}) \code{bound_sd}. The \code{soc} column is an SSURGO-organic-matter-\strong{derived SOC estimate}
 (\code{om * OM_TO_SOC_FACTOR}, the inverse Van Bemmelen factor) - not a lab-measured soil organic
 carbon value. See \code{OM_TO_SOC_FACTOR}'s own docs.
 }

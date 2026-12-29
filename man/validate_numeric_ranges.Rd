@@ -7,14 +7,18 @@
 validate_numeric_ranges(data, property_ranges, action = "warn")
 }
 \arguments{
-\item{data}{Input data}
+\item{data}{Input data frame.}
 
-\item{property_ranges}{Named list of property ranges}
+\item{property_ranges}{Named list keyed by column name; each entry is \code{list(min = , max = )}.
+Only numeric columns present in \code{data} are checked.}
 
-\item{action}{Action for out-of-range values: "warn", "error", or "clip"}
+\item{action}{Action for out-of-range values: \code{"warn"} (log a warning and continue),
+\code{"error"} (stop at the first offending property), or \code{"clip"} (clamp the offending values in
+\code{corrected_data}).}
 }
 \value{
-Range validation results
+List with \code{range_violations} (per property: \code{n_violations}, \code{violation_indices},
+\code{out_of_range_values}) and \code{corrected_data} (identical to \code{data} unless \code{action = "clip"}).
 }
 \description{
 Validates that numeric properties fall within realistic ranges.

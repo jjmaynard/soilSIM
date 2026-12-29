@@ -24,10 +24,24 @@ infill_soil_property(
 \item{verbose}{Whether to provide detailed progress messages}
 }
 \value{
-Data frame with infilled property data
+Data frame with the \verb{<property>_r} (and \verb{_l}/\verb{_h}) columns infilled where possible,
+plus \code{unsuitable_horizon}, \code{infill_method} and \code{property_data_complete} columns.
 }
 \description{
-Version of the core infilling function with comprehensive recovery strategies
-and automatic exclusion of unsuitable horizons (R, Cr, O horizons).
+Core per-property infilling function. Fills missing representative (\verb{_r}) values with a
+six-strategy recovery hierarchy and then fills the \verb{_l}/\verb{_h} range values. Restrictive layers
+(R, Cr/Cd/Cx, fragipan/duripan, cemented; see \code{\link[=is_unsuitable]{is_unsuitable()}}) are neither infilled nor used
+as sources. Organic (O) horizons are treated as real material: \code{unsuitable_horizon} is
+recomputed with \code{exclude_organic = TRUE}, and organic rows receive organic-appropriate estimates
+(see \code{\link[=related_property_estimation]{related_property_estimation()}}). Internal; reached through
+\code{\link[=process_soil_properties_comprehensive]{process_soil_properties_comprehensive()}}.
+}
+\details{
+Strategies, each applied only to cells the previous one left missing: (1) horizon-name
+matching, (2) depth-weighted averaging within 20 cm, (3) within-component interpolation
+(per \code{cokey} group, via \code{process_property_group()}); (4) cross-component interpolation within
+15 cm and (5) related-property estimation (whole data frame); (6) group-mean fallback (per
+group). \code{property_name = "rfv"} is dispatched to \code{infill_rfv_property_integrated()} instead.
+Each filled cell is tagged in the \code{infill_method} column.
 }
 \keyword{internal}

@@ -11,13 +11,16 @@ impute_rfv_values(row)
 \code{silttotal_r}/\code{rfv_r} fields.}
 }
 \value{
-A one-row data frame with \code{rfv_l}/\code{rfv_r}/\code{rfv_h} set.
+A one-row data frame (all input fields carried through) with \code{rfv_l}/\code{rfv_r}/\code{rfv_h} set.
 }
 \description{
 Row-level RFV imputation: texture-informed defaults when \code{rfv_r} is
-missing, floor handling for near-zero values, and a simple
-proportional-spread \verb{_l/_h} estimate (+/-30\%, clamped to \verb{[0.05, 85]})
-for valid representative values.
+missing (0.5 percent when sand + silt + clay sum to 95-105, else 2 percent), an exact zero
+passed through as the degenerate triplet \code{0/0/0} (a genuine zero-fragment horizon is a valid
+value, not a gap), a floor for non-zero near-zero values (\verb{0 < rfv_r <= 0.01} becomes
+0.1 with \verb{_l = 0.05}, \verb{_h = 0.5}), and otherwise a proportional-spread \verb{_l/_h} estimate
+(+/-30\%, \verb{_l} at least 0.05, \verb{_h} at most 85; \code{rfv_r} clamped to \verb{[0.1, 85]}). Reported
+\verb{_l}/\verb{_h} values are replaced by this spread.
 }
 \seealso{
 Other ssurgo-adapter: 

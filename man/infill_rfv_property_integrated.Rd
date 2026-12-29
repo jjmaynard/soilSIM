@@ -21,7 +21,12 @@ infill_rfv_property_integrated(
 Data frame with infilled RFV values
 }
 \description{
-Specialized infilling for rock fragment volume with context-aware estimation
-and integration with the main workflow.
+Specialized rock-fragment-volume infilling. Organic-material rows (see
+\code{classify_horizon_material()}) with a missing \code{rfv_r} get a near-zero estimate up front
+(\code{rfv_r = 0.5}, \code{rfv_l = 0}, \code{rfv_h = 3}; tag \code{rfv:related_organic_near_zero}). Every other
+suitable, in-depth row goes through \code{\link[=impute_rfv_values]{impute_rfv_values()}} (which keeps an exact zero as
+\code{0/0/0}), then \verb{_l}/\verb{_h} gaps are filled by the generic range infilling. Suitability uses the
+existing \code{unsuitable_horizon} column if present, otherwise
+\code{is_unsuitable(exclude_organic = TRUE)}.
 }
 \keyword{internal}

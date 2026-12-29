@@ -374,6 +374,36 @@ test_that("fetch_ssurgo_mukey_raster()/simulate_ssurgo_mapunit_draws()/fetch_ssu
   testthat::skip("Live NRCS Soil Data Access queries are not exercised in automated tests - see test-ssurgo-acquisition.R for the established precedent.")
 })
 
+test_that("fetch_ssurgo_percentiles() returns organic-appropriate bulk density for a real Histosol profile (Pungo muck, mukey 115257 / cokey 26472730), not a deeper mineral horizon's", {
+  # Documents the exact manual repro for the organic-horizon redesign - never run in CI per this
+  # file's own established live-SDA convention (see the test immediately above), but runnable
+  # directly (e.g. via a scratch script under devtools::load_all()) against the live SDA service.
+  # Point: 35.78328N, -76.25726W (coastal North Carolina). Before the redesign,
+  # remove_organic_layer() stripped this profile's 183cm O horizon and re-anchored the mineral Cg
+  # horizon (dbovendry ~1.78) up to depth 0, so a [0,5] query returned ~1.73 - ~7x the correct
+  # organic-material value.
+  testthat::skip_if_offline()
+  testthat::skip("Live NRCS Soil Data Access queries are not exercised in automated tests - see test-ssurgo-acquisition.R for the established precedent.")
+
+  pt <- terra::vect(data.frame(x = -76.25726, y = 35.78328), geom = c("x", "y"), crs = "epsg:4326")
+  aoi <- terra::project(terra::buffer(terra::project(pt, "epsg:5070"), 150), "epsg:5070")
+
+  res <- fetch_ssurgo_percentiles(aoi, "dbovendry", top_depth = 0, bottom_depth = 5,
+                                  probs = c(0.05, 0.5, 0.95))
+  p50 <- mean(terra::values(res$values$P50), na.rm = TRUE)
+  expect_true(p50 < 0.5)  # well under the mineral-range value the old reanchoring bug produced
+
+  # Organic-appropriate water content and CEC for the same window - not clipped/capped by the
+  # old mineral-only apply_basic_range_limits()/related_property_estimation() bounds.
+  res_wr <- fetch_ssurgo_percentiles(aoi, "wthirdbar", top_depth = 0, bottom_depth = 5)
+  wr_p50 <- mean(terra::values(res_wr$values$P50), na.rm = TRUE)
+  expect_true(wr_p50 > 60)
+
+  res_cec <- fetch_ssurgo_percentiles(aoi, "cec7", top_depth = 0, bottom_depth = 5)
+  cec_p50 <- mean(terra::values(res_cec$values$P50), na.rm = TRUE)
+  expect_true(cec_p50 > 100)
+})
+
 ## Narrow, control-flow-only mocking (not a fixture-maintained SDA response) - see
 ## test-ssurgo-acquisition.R's identical note and MUKEY_DRAWS_FUSION_IMPROVEMENT_PLAN.md task
 ## P1.4. Verifies fetch_ssurgo_mukey_raster() no longer issues the redundant

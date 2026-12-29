@@ -7,23 +7,24 @@
 check_required_columns(data, column_specifications, strict_mode = TRUE)
 }
 \arguments{
-\item{data}{Input data}
+\item{data}{Input data frame.}
 
-\item{column_specifications}{List of column specifications}
+\item{column_specifications}{Named list keyed by column name; each entry may hold \verb{$type}, the
+expected \code{class(x)[1]} string.}
 
-\item{strict_mode}{Whether to enforce strict type checking}
+\item{strict_mode}{If \code{TRUE}, also compare each present column's class with \verb{$type}.}
 }
 \value{
-Column validation results
+List with \code{missing_columns} (character), \code{type_mismatches} (character, entries like
+\code{"col (expected: numeric, actual: character)"}) and \code{validation_passed} (logical).
 }
 \description{
 Validates that required columns exist and have appropriate data types.
 }
 \section{Usage note}{
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package (confirmed by source grep) - standalone public API
-for callers who need it, not dead/broken code.
+Internal (not exported; reach it with \code{soilSIM:::check_required_columns()}). No other function
+in the package calls it. It performs no logging.
 }
 
 \keyword{internal}

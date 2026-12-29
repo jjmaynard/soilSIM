@@ -7,10 +7,11 @@
 SSURGO-based soil-profile horizon-depth simulation: top-down/bottom-up
 depth simulation, thickness-variability estimation via repeated simulation,
 OSD-distinctness-derived boundary perturbation, and
-\code{aqp::SoilProfileCollection}-level orchestration (single profile, whole
-collection, parallelized collection, or by-mukey).
+\code{aqp::SoilProfileCollection}-level orchestration through the internal S3 generic
+\code{simulate_profile_depths()} (a \code{SoilProfileCollection}, sequential or parallel, or a mukey
+that is fetched from SSURGO first).
 
-This is the first place \code{aqp}/\code{SoilProfileCollection} objects are used in
-\code{soilSIM}. The random triangular-distribution sampler these functions rely
-on, \code{tri_dist()}, lives in \code{R/core-distributions.R}.
+Except for \code{attach_osd_boundary_distinctness()} (used by the property-simulation pipeline),
+these functions are internal (\verb{soilSIM:::}). The random triangular-distribution sampler they
+rely on, \code{tri_dist()}, lives in \code{R/core-distributions.R}.
 }

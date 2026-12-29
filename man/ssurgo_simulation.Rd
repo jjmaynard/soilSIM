@@ -24,4 +24,15 @@ base columns (\code{comppct_l/r/h}, all \verb{_l/_r/_h} horizon triplets) alread
 directly - the only translation table genuinely needed is \code{property_to_sim_column()}, mapping
 a caller-facing property id to \code{simulate_cokey_generalized()}'s short-code \emph{output} column
 name.
+
+Organic (O) horizons are kept at their true depth (depth 0 is the true ground surface);
+this pipeline never calls \code{remove_organic_layer()}.
+
+Exported: \code{fetch_ssurgo_mukey_raster()}, \code{simulate_ssurgo_mapunit_draws()},
+\code{SSURGO_SIM_PROPERTY_COLUMNS}, \code{property_to_sim_column()}, \code{fetch_ssurgo_percentiles()}.
+Internal: \code{infill_ssurgo_data()}, \code{adjust_one_cokey_depth_trend()},
+\code{maybe_adjust_soil_data_depth_trend()}, \code{aggregate_depth_window_by_replicate()},
+\code{normalize_requested_properties()}, \code{rasterize_mukey_percentiles()},
+\code{percentiles_from_draws()}, \code{lookup_mukey_draws()}, \code{lookup_mukey_texture_draws()},
+\code{extract_mukey_joint_ensemble()}.
 }

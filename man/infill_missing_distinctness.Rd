@@ -10,17 +10,21 @@ infill_missing_distinctness(horizon_data)
 \item{horizon_data}{A data frame containing horizon data. It must include \code{hzname} and \code{distinctness} columns.}
 }
 \value{
-A data frame with missing \code{distinctness} values infilled based on the horizon name or generalized horizon group.
+\code{horizon_data} (with a \code{genhz} column added if it was absent) and missing \code{distinctness}
+values infilled based on the generalized horizon group or horizon name.
 }
 \description{
-Fills in missing \code{distinctness} values for common horizon names (O, A, B, C, R, Cr)
-based on typical boundary characteristics observed in the field.
+Fills in missing \code{distinctness} values for common horizon names (O, A, E, B, C, Cr, R)
+based on typical boundary characteristics observed in the field. The default is looked up by
+the row's generalized horizon (\code{genhz}, derived with \code{classify_genhz()} when absent) first, then
+by its \code{hzname}; anything matching neither stays \code{NA}.
 }
 \details{
 \subsection{Default Boundary Distinctness Assignments:}{
 \itemize{
 \item \strong{O Horizons (Organic Layers):} diffuse
 \item \strong{A Horizons (Topsoil):} clear
+\item \strong{E Horizons (Eluvial):} clear
 \item \strong{B Horizons (Subsoil):} gradual
 \item \strong{C Horizons (Parent Material):} gradual
 \item \strong{Cr Horizons (Weathered Bedrock):} gradual

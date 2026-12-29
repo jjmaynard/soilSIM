@@ -24,3 +24,11 @@ function so it can be applied after the group-spanning Strategy 4/5 passes
 (cross-component interpolation, related-property estimation) have already
 had a chance to fill values - see \code{\link[=infill_soil_property]{infill_soil_property()}}.
 }
+\details{
+For \code{dbovendry_r}/\code{dbthirdbar_r}, sources are additionally split by whether they're
+organic material (\code{om_r >= ORGANIC_MATERIAL_OM_THRESHOLD}) so this last-resort mean never
+mixes a Histosol/muck horizon's bulk density with an unrelated mineral horizon's (or vice
+versa) just because they happen to share a component - the two materials' bulk densities
+differ by roughly an order of magnitude and aren't interchangeable "neighbors". Falls back
+to the unsplit mean if a group has no same-class suitable source.
+}

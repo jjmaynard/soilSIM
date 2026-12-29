@@ -33,6 +33,6 @@ horizon and proceeds upward, setting the bottom depth of each horizon to
 the top depth of the horizon immediately below. For each horizon, the
 bottom and top depths are simulated using a triangular distribution via
 \code{tri_dist()}. The function ensures that there are no gaps between horizons
-and that the top of the uppermost horizon is set to 0.
+and that the top of the uppermost horizon is set to 0. It needs at least two horizons.
 }
 \keyword{internal}

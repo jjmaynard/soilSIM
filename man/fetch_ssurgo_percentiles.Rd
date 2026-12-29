@@ -22,7 +22,12 @@ fetch_ssurgo_percentiles(
 
 \item{property_id}{One of \code{property_to_sim_column()}'s recognized ids.}
 
-\item{top_depth, bottom_depth}{Numeric depth window bounds in cm.}
+\item{top_depth, bottom_depth}{Numeric depth window bounds in cm, measured from the true
+ground surface (depth 0) - including any organic (O) horizon material present there, not
+from the top of the mineral soil. A profile with e.g. a 30 cm-thick O horizon over mineral
+soil has that O horizon at \verb{[0, 30]} and its mineral horizon starting at \code{hzdept_r = 30}; a
+\verb{[0, 5]} query returns the organic horizon's own properties, not the underlying mineral
+horizon's.}
 
 \item{probs}{Percentile probabilities to compute (default \code{c(0.05, 0.25, 0.5, 0.75, 0.95)}).}
 
@@ -30,14 +35,13 @@ fetch_ssurgo_percentiles(
 
 \item{parallel, n_cores}{Passed through to \code{simulate_ssurgo_mapunit_draws()}'s
 \code{parallel}/\code{n_cores} - the per-cokey depth-trend GP fitting step is this function's
-dominant cost for AOIs with many cokeys. Default \code{parallel = FALSE} matches prior behavior
-exactly.}
+dominant cost for AOIs with many cokeys. Default \code{parallel = FALSE} (sequential).}
 
 \item{requested_properties}{Passed through to \code{simulate_ssurgo_mapunit_draws()} to restrict the
 simulation. Default \code{NULL} here means "just \code{property_id}" (this function only ever reads one
 property's column back out), so a bare call simulates only what it needs. Pass an explicit
-vector to keep extra properties in the shared draws (e.g. a caller reusing them); pass
-\code{character(0)}-safe values only - \code{NULL} is the "just this property" shortcut, not "all".}
+vector to keep extra properties in the shared draws (e.g. a caller reusing them). \code{NULL}
+is the "just this property" shortcut, not "all".}
 
 \item{seed}{Optional integer for opt-in determinism, forwarded to
 \code{simulate_ssurgo_mapunit_draws()}. \code{NULL} (default) = current stochastic behavior.}
@@ -53,6 +57,8 @@ percentile-value rasters in the \code{list(values=, probs=)} shape \code{fuse_pr
 }
 \seealso{
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

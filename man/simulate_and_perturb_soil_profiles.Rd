@@ -7,10 +7,16 @@
 simulate_and_perturb_soil_profiles(soil_profile)
 }
 \arguments{
-\item{soil_profile}{A SoilProfileCollection object containing soil profile data.}
+\item{soil_profile}{A single-profile \code{aqp::SoilProfileCollection} whose horizons carry \code{mukey},
+\code{id}, \code{cokey}, \code{compname}, \code{hzname}, \code{sim_comppct}, \code{hzdept_l/r/h}, \code{hzdepb_l/r/h} and
+\code{hzthk_l} columns (\code{sim_comppct} a single value per profile).}
 }
 \value{
-A SoilProfileCollection object with perturbed horizon depths.
+A SoilProfileCollection of \code{sim_comppct} perturbed realizations. Horizon columns are
+\code{mukey}, \code{id}, \code{cokey}, \code{compname}, \code{hzname}, \code{sim_comppct}, \code{hzdept_r}, \code{hzdepb_r},
+\code{thickness_sd}, \code{bound_sd} and the final clamped \code{top}/\code{bottom}. A one-horizon profile is
+replicated unchanged (IDs suffixed \verb{_sim_<i>}) without any OSD lookup. Simulated depths are
+clamped to each horizon's original \code{hzdept_l}/\code{hzdepb_h} when those are present.
 }
 \description{
 Takes a \code{SoilProfileCollection} object and perturbs its horizons to

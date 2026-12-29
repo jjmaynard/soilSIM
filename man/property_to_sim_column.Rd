@@ -8,20 +8,27 @@ property_to_sim_column(property_id)
 }
 \arguments{
 \item{property_id}{One of \code{"ph"}, \code{"ph1to1h2o"}, \code{"bulk_density"}, \code{"dbovendry"},
-\code{"soc"}, \code{"om"}, \code{"cec"}, \code{"cec7"}, \code{"clay"}, \code{"claytotal"}, \code{"sand"},
-\code{"sandtotal"}, \code{"silt"}, \code{"silttotal"}, \code{"rock_fragments"}/\code{"rfv"}/\code{"fragvol"},
+\code{"soc"}, \code{"om"}, \code{"cec"}, \code{"cec7"}, \code{"clay"}, \code{"claytotal"}/\code{"clay_total"}, \code{"sand"},
+\code{"sandtotal"}/\code{"sand_total"}, \code{"silt"}, \code{"silttotal"}/\code{"silt_total"},
+\code{"rock_fragments"}/\code{"rfv"}/\code{"fragvol"},
 \code{"wthirdbar"}/\code{"water_retention_third_bar"}/\code{"wr_3b"},
 \code{"wfifteenbar"}/\code{"water_retention_15_bar"}/\code{"wr_15b"}, or \code{"caco3"}, \code{"ec"}, \code{"ecec"},
 \code{"gypsum"}, \code{"sar"}.}
 }
 \value{
-The corresponding column name in \code{simulate_cokey_generalized()}'s output.
+The corresponding column name in \code{simulate_cokey_generalized()}'s output (one of
+\code{"ph"}, \code{"db"}, \code{"soc"}, \code{"cec"}, \code{"clay_total"}, \code{"sand_total"}, \code{"silt_total"}, \code{"rfv"},
+\code{"wr_3b"}, \code{"wr_15b"}, \code{"caco3"}, \code{"ec"}, \code{"ecec"}, \code{"gypsum"}, \code{"sar"}). \code{stop()}s on an
+unrecognized id. Note that \code{"om"} maps to the SOC column (SSURGO organic matter is converted
+to SOC-scale inside \code{simulate_cokey_generalized()}).
 }
 \description{
 Map a Property Id to its Simulated-Data Column Name
 }
 \seealso{
 Other raster-fusion: 
+\code{\link{CACHE_TTL_SECONDS}},
+\code{\link{SSURGO_SIM_PROPERTY_COLUMNS}},
 \code{\link{align_percentile_probs}()},
 \code{\link{build_cache_key}()},
 \code{\link{cache_get}()},

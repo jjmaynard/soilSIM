@@ -7,16 +7,16 @@
 convert_depth_units(depths, from_unit, to_unit, round_digits = 2)
 }
 \arguments{
-\item{depths}{Numeric vector of depth values}
+\item{depths}{Numeric vector of depth values.}
 
-\item{from_unit}{Source unit ("cm", "m", "in", "ft")}
+\item{from_unit}{Source unit (\code{"cm"}, \code{"m"}, \code{"in"}, \code{"ft"}).}
 
-\item{to_unit}{Target unit ("cm", "m", "in", "ft")}
+\item{to_unit}{Target unit (\code{"cm"}, \code{"m"}, \code{"in"}, \code{"ft"}).}
 
-\item{round_digits}{Number of decimal places for rounding}
+\item{round_digits}{Number of decimal places for rounding (\code{NULL} = no rounding).}
 }
 \value{
-Converted depth values
+Numeric vector of converted depths (unchanged if the units are equal).
 }
 \description{
 Converts depth measurements between different units (cm, m, in, ft).

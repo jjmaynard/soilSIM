@@ -7,16 +7,18 @@
 detect_outliers(data, method = "iqr", threshold = NULL, return_indices = FALSE)
 }
 \arguments{
-\item{data}{Input data}
+\item{data}{Numeric vector.}
 
-\item{method}{Detection method ("iqr", "zscore", "modified_zscore")}
+\item{method}{\code{"iqr"} (default; outside \code{Q1 - k*IQR}, \code{Q3 + k*IQR}), \code{"zscore"}
+(\verb{|z| > k}) or \code{"modified_zscore"} (\verb{|0.6745 * (x - median) / MAD| > k}).}
 
-\item{threshold}{Threshold parameter}
+\item{threshold}{The multiplier/cut-off \code{k}; \code{NULL} selects 1.5 (iqr), 3 (zscore) or 3.5
+(modified_zscore).}
 
-\item{return_indices}{Whether to return indices instead of logical vector}
+\item{return_indices}{If \code{TRUE}, return \code{which()} indices instead of a logical vector.}
 }
 \value{
-Outlier indicators or indices
+Logical vector (same length as \code{data}) or integer indices.
 }
 \description{
 Outlier detection using multiple methods.

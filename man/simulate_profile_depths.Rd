@@ -22,22 +22,21 @@ and builds the collection before delegating to the \code{SoilProfileCollection} 
 \item{seed}{An integer to set the random seed for reproducibility (default \code{123}).}
 
 \item{parallel}{Logical; run the per-profile simulation in parallel via \code{future}/\code{future.apply}
-(default \code{FALSE}, matching the pre-0.2.1 default - the parallel path was previously a
-separate function, \code{simulate_profile_depths(parallel = TRUE)}).}
+(default \code{FALSE}).}
 
 \item{n_cores}{Integer, workers to use when \code{parallel = TRUE} (default \code{6}).}
 
 \item{n_simulations}{Integer, the number of triangular draws per component used to derive
-\code{sim_comppct} via \code{simulate_component_composition()} (default \code{100}). \code{default} method only.}
+\code{sim_comppct} via \code{simulate_component_composition()} (default \code{100}), i.e. the number of
+realizations per component is about \code{n_simulations * comppct_r / 100}. \code{default} method only.}
 }
 \value{
 A \code{SoilProfileCollection} of simulated/perturbed profiles.
 }
 \description{
-A single entry point for horizon depth/thickness simulation, replacing the pre-0.2.1
-\code{simulate_profile_depths()} / \verb{_by_collection()} / \verb{_by_collection_parallel()} trio.
-Each profile in the collection is simulated via \code{simulate_and_perturb_soil_profiles()}, then
-combined into one \code{SoilProfileCollection}.
+A single entry point for horizon depth/thickness simulation. Each profile in the collection is
+simulated via \code{simulate_and_perturb_soil_profiles()}, then all results are combined into one
+\code{SoilProfileCollection}.
 }
 \section{Note on parallel workers}{
 
@@ -47,6 +46,12 @@ Dispatched via \code{run_parallel_lapply()} (\code{R/parallel.R}), this package'
 function and attach the package in each worker automatically - this only works when \code{soilSIM}
 is actually installed and attached in the calling session, not merely \code{devtools::load_all()}'d.
 The caller's own \code{future::plan()} (if any) is restored afterward regardless of success/failure.
+}
+
+\section{Seeding}{
+
+In the \code{default} method the \code{sim_comppct} draw happens before \code{seed} is applied (the seed is
+set by the \code{SoilProfileCollection} method), so \code{seed} controls the depth simulation only.
 }
 
 \keyword{internal}

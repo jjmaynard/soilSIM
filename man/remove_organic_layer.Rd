@@ -2,7 +2,7 @@
 % Please edit documentation in R/core-simulation.R
 \name{remove_organic_layer}
 \alias{remove_organic_layer}
-\title{Remove Organic Layers and Adjust Depths}
+\title{Remove Organic Layers and Re-Anchor Depths (Opt-In)}
 \usage{
 remove_organic_layer(df)
 }
@@ -11,11 +11,44 @@ remove_organic_layer(df)
 \code{hzdept_r}, \code{hzdepb_r}, and optionally \code{hzdept_l}, \code{hzdepb_l}, \code{hzdept_h}, \code{hzdepb_h}.}
 }
 \value{
-A data frame with organic layers removed and depths adjusted within each \code{cokey} group.
+A data frame with organic layers removed and depths adjusted within each \code{cokey} group,
+except groups whose organic material is too thick to be surface litter (see above), which are
+returned unchanged.
 }
 \description{
-Removes rows with organic horizons (where \code{hzname} contains a capital "O") and recalculates
-the remaining horizons' depths within each \code{cokey} group so they stay cumulative and
-re-anchored to 0, preserving each horizon's thickness.
+Removes rows with organic horizons (where \code{hzname} contains a capital "O", matched
+case-sensitively anywhere in the name) and recalculates the remaining horizons' depths within
+each \code{cokey} group so they stay cumulative and re-anchored to 0, preserving each horizon's
+thickness.
 }
-\keyword{internal}
+\details{
+\strong{Not used by this package's default simulation pipeline} (\code{simulate_ssurgo_mapunit_draws()}
+never calls this). It is an opt-in utility for callers who specifically want a
+mineral-surface-datum convention - depths measured from the top of the \emph{mineral} soil, with
+thin surface litter excluded from the origin - rather than this package's default convention
+of depth 0 meaning the true ground surface, organic material included.
+
+The package's own infill/simulation pipeline instead represents organic horizons (thin or
+thick) at their true depth with organic-appropriate property estimates - see
+\code{classify_horizon_material()}/\code{is_organic_material()} (R/utils.R) and
+\code{related_property_estimation()}'s organic branches (R/adapter-ssurgo-infill.R). Re-anchoring is
+wrong for genuine organic soil material (a Histosol/muck/peat profile, not surface litter):
+stripping, e.g., a 183 cm O horizon would shift the mineral horizon beneath it up to depth 0,
+so a \verb{[0, 5]} query would return that deep mineral horizon's properties instead of the organic
+horizon's. For that reason, a \code{cokey} group whose combined organic thickness is 20 cm or more
+(\code{ORGANIC_LAYER_STRIP_MAX_THICKNESS_CM}, an internal constant) is returned unchanged; only
+thinner, surface-litter-scale organic material is stripped and re-anchored. A group that is
+entirely thin organic material yields zero rows.
+}
+\seealso{
+Other utilities: 
+\code{\link{available_properties}()},
+\code{\link{classify_horizon_material}()},
+\code{\link{default_config}()},
+\code{\link{default_diagnostics_config}()},
+\code{\link{default_property_synonyms}()},
+\code{\link{is_unsuitable}()},
+\code{\link{predefined_properties}()},
+\code{\link{validate_data_quality}()}
+}
+\concept{utilities}

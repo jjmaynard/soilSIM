@@ -16,22 +16,22 @@ all requested series (any already-cached plus any newly fetched).
 }
 \description{
 \code{soilDB::fetchOSD()} is a live network call. Multiple profiles/components in the same
-mukey/AOI frequently share the same series name (e.g. \code{simulate_profile_depths()}
-calls \code{query_osd_distinctness()} once per component), so fetching unconditionally on every
-call re-requests identical data redundantly. This wrapper caches each series' raw
-\code{id}/\code{hzname}/\code{distinctness} rows on disk - the same \code{cache_get()}/\code{cache_set()} mechanism
-\code{R/cache.R} already uses for AOI-keyed raster fetches, just with a series-name-keyed
-cache key instead - fetching only the series not already cached.
+mukey/AOI frequently share the same series name, so fetching unconditionally on every call
+would re-request identical data. This wrapper caches each series' raw
+\code{id}/\code{hzname}/\code{distinctness} rows on disk with \code{cache_get()}/\code{cache_set()} (R/cache.R; the same
+raster-cache directory, default 30-day TTL, and RDS files as the AOI-keyed raster fetches), one
+entry per series under the key \code{"osd_series_"} + the MD5 digest of the upper-cased series name,
+and fetches only the series not already cached (in a single \code{soilDB::fetchOSD()} call).
 }
-\section{Known quirk preserved (not a bug introduced here)}{
- \code{soilDB::fetchOSD()} returns its
-\code{id} column upper-cased regardless of the requested case (e.g. requesting \code{"amador"}
-returns rows with \code{id == "AMADOR"}) - confirmed via a live call before writing this
-function. Splitting a combined multi-series fetch into per-series cache entries is done via
-case-insensitive matching on \code{id} to account for this. This casing difference was already
-present in \code{soilDB::fetchOSD()}'s output before this caching layer existed, and downstream
-code (\code{simulate_and_perturb_soil_profiles()}) was already unaffected by it, since it joins
-\code{query_osd_distinctness()}'s output by \code{genhz} only, never by \code{id}.
+\section{Series-name casing}{
+
+\code{soilDB::fetchOSD()} returns its \code{id} column upper-cased regardless of the requested case
+(e.g. requesting \code{"amador"} returns rows with \code{id == "AMADOR"}). Splitting a combined
+multi-series fetch into per-series cache entries is therefore done by case-insensitive
+matching on \code{id}, and callers that join the result by series name (as
+\code{attach_osd_boundary_distinctness()} does) must compare case-insensitively.
+\code{simulate_and_perturb_soil_profiles()} joins by \code{genhz} only and is unaffected. A series
+with no OSD rows is cached as an empty data frame.
 }
 
 \keyword{internal}

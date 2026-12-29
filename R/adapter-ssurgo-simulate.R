@@ -20,6 +20,17 @@
 #'   directly - the only translation table genuinely needed is `property_to_sim_column()`, mapping
 #'   a caller-facing property id to `simulate_cokey_generalized()`'s short-code *output* column
 #'   name.
+#'
+#'   Organic (O) horizons are kept at their true depth (depth 0 is the true ground surface);
+#'   this pipeline never calls `remove_organic_layer()`.
+#'
+#'   Exported: `fetch_ssurgo_mukey_raster()`, `simulate_ssurgo_mapunit_draws()`,
+#'   `SSURGO_SIM_PROPERTY_COLUMNS`, `property_to_sim_column()`, `fetch_ssurgo_percentiles()`.
+#'   Internal: `infill_ssurgo_data()`, `adjust_one_cokey_depth_trend()`,
+#'   `maybe_adjust_soil_data_depth_trend()`, `aggregate_depth_window_by_replicate()`,
+#'   `normalize_requested_properties()`, `rasterize_mukey_percentiles()`,
+#'   `percentiles_from_draws()`, `lookup_mukey_draws()`, `lookup_mukey_texture_draws()`,
+#'   `extract_mukey_joint_ensemble()`.
 #' @name ssurgo_simulation
 NULL
 
@@ -195,13 +206,19 @@ maybe_adjust_soil_data_depth_trend <- function(sim_long, properties, min_depths 
 #' `[top_depth, bottom_depth]`. Horizons with zero overlap contribute nothing.
 #'
 #' @param sim_long Long-format simulated data with `hzdept_r`/`hzdepb_r` and `replicate_cols`.
-#' @param top_depth,bottom_depth Numeric depth window bounds in cm.
+#' @param top_depth,bottom_depth Numeric depth window bounds in cm, measured from the true
+#'   ground surface (depth 0) - including any organic (O) horizon material present there, not
+#'   from the top of the mineral soil. A profile with e.g. a 30 cm-thick O horizon over mineral
+#'   soil has that O horizon at `[0, 30]` and its mineral horizon starting at `hzdept_r = 30`; a
+#'   `[0, 5]` query returns the organic horizon's own properties, not the underlying mineral
+#'   horizon's.
 #' @param property_cols Character vector of property columns to aggregate.
 #' @param replicate_cols Columns identifying one replicate (default `c("mukey", "cokey",
 #'   "simulation_number")`).
-#' @return One row per replicate, with `top`/`bottom` set to the requested window and each
-#'   property column replaced by its overlap-weighted mean (`NA` if the replicate has no overlap
-#'   with the window).
+#' @return One row per replicate that has any horizon overlapping the window, with `top`/`bottom`
+#'   set to the requested window and each property column replaced by its overlap-weighted mean
+#'   (`stats::weighted.mean(na.rm = TRUE)` over that replicate's overlapping horizons). Replicates
+#'   with no overlap produce no row; if nothing overlaps, a zero-row slice of `sim_long`.
 #' @keywords internal
 aggregate_depth_window_by_replicate <- function(sim_long, top_depth, bottom_depth, property_cols,
                                                  replicate_cols = c("mukey", "cokey", "simulation_number")) {
@@ -227,12 +244,17 @@ aggregate_depth_window_by_replicate <- function(sim_long, top_depth, bottom_dept
 #' Map a Property Id to its Simulated-Data Column Name
 #'
 #' @param property_id One of `"ph"`, `"ph1to1h2o"`, `"bulk_density"`, `"dbovendry"`,
-#'   `"soc"`, `"om"`, `"cec"`, `"cec7"`, `"clay"`, `"claytotal"`, `"sand"`,
-#'   `"sandtotal"`, `"silt"`, `"silttotal"`, `"rock_fragments"`/`"rfv"`/`"fragvol"`,
+#'   `"soc"`, `"om"`, `"cec"`, `"cec7"`, `"clay"`, `"claytotal"`/`"clay_total"`, `"sand"`,
+#'   `"sandtotal"`/`"sand_total"`, `"silt"`, `"silttotal"`/`"silt_total"`,
+#'   `"rock_fragments"`/`"rfv"`/`"fragvol"`,
 #'   `"wthirdbar"`/`"water_retention_third_bar"`/`"wr_3b"`,
 #'   `"wfifteenbar"`/`"water_retention_15_bar"`/`"wr_15b"`, or `"caco3"`, `"ec"`, `"ecec"`,
 #'   `"gypsum"`, `"sar"`.
-#' @return The corresponding column name in `simulate_cokey_generalized()`'s output.
+#' @return The corresponding column name in `simulate_cokey_generalized()`'s output (one of
+#'   `"ph"`, `"db"`, `"soc"`, `"cec"`, `"clay_total"`, `"sand_total"`, `"silt_total"`, `"rfv"`,
+#'   `"wr_3b"`, `"wr_15b"`, `"caco3"`, `"ec"`, `"ecec"`, `"gypsum"`, `"sar"`). `stop()`s on an
+#'   unrecognized id. Note that `"om"` maps to the SOC column (SSURGO organic matter is converted
+#'   to SOC-scale inside `simulate_cokey_generalized()`).
 #' @family raster-fusion
 #' @export
 property_to_sim_column <- function(property_id) {
@@ -309,23 +331,35 @@ normalize_requested_properties <- function(requested_properties) {
 #' Monte Carlo-Simulate SSURGO Property Draws for an AOI
 #'
 #' Orchestrates the full SSURGO percentile-prior pipeline for one AOI/depth-window: fetch (cached)
-#' tabular SSURGO data, infill missing values, derive `genhz`, simulate component composition
+#' tabular SSURGO data, infill missing values, derive `genhz`, attach OSD-derived boundary
+#' distinctness, simulate component composition
 #' (`simulate_component_composition()`) and join it onto horizons, simulate correlated properties per cokey
-#' (`simulate_cokey_generalized()`, using the KSSL reference correlation matrices), optionally
-#' remove organic horizons and apply depth-trend GP adjustment, then aggregate to the requested
-#' depth window.
+#' (`simulate_cokey_generalized()`, using the KSSL reference correlation matrices, extended with
+#' identity rows/columns for the five chemistry properties), apply the depth-trend GP /
+#' vertical-correlation adjustment, then aggregate to the requested depth window(s).
+#'
+#' Organic (O) horizons are NOT stripped: every horizon keeps its true `hzdept_r`/`hzdepb_r`, so
+#' depth 0 is the true ground surface and a `[0, N]` window over an O-horizon profile returns
+#' that O horizon's own (organic-appropriate, infilled) properties. `remove_organic_layer()` is
+#' not called; it remains available as an explicit, opt-in utility. A `log_message("WARN", ...)`
+#' is emitted if any `hzdept_r` is negative (not a valid SSURGO encoding here).
 #'
 #' @param aoi_vect A `terra::SpatVector` AOI.
-#' @param top_depth,bottom_depth Numeric depth window bounds in cm.
+#' @param top_depth,bottom_depth Numeric depth window bounds in cm, measured from the true
+#'   ground surface (depth 0) - including any organic (O) horizon material present there, not
+#'   from the top of the mineral soil. A profile with e.g. a 30 cm-thick O horizon over mineral
+#'   soil has that O horizon at `[0, 30]` and its mineral horizon starting at `hzdept_r = 30`; a
+#'   `[0, 5]` query returns the organic horizon's own properties, not the underlying mineral
+#'   horizon's.
 #' @param n_mc Number of triangular draws `simulate_component_composition()` uses per component (default 1000).
 #' @param parallel,n_cores Passed through to `maybe_adjust_soil_data_depth_trend()`'s
 #'   `parallel`/`n_cores` - the depth-trend GP adjustment step is this function's dominant cost
 #'   for AOIs with many cokeys, and each cokey's GP fitting is independent of every other cokey's.
-#'   Default `parallel = FALSE` matches prior behavior exactly.
+#'   Default `parallel = FALSE` (sequential).
 #' @param config Optional Monte Carlo config, passed through to
 #'   `maybe_adjust_soil_data_depth_trend()` -> `apply_local_gp_adjustments()` ->
-#'   `apply_gp_depth_trends()`. `config$monte_carlo$vertical_correlation_method` (default
-#'   `"joint_copula"` default, or `"gp_quantile_retrofit"`) selects this top-level entry
+#'   `apply_gp_depth_trends()`. `config$monte_carlo$vertical_correlation_method`
+#'   (`"joint_copula"` or `"gp_quantile_retrofit"`) selects this top-level entry
 #'   point's vertical-correlation method; `NULL` (default) resolves to `"joint_copula"`,
 #'   matching `default_monte_carlo_config()`'s own default.
 #' @param mukey_raster Optional, already-fetched `terra::SpatRaster` of mukey codes for this same
@@ -333,8 +367,7 @@ normalize_requested_properties <- function(requested_properties) {
 #'   `download_ssurgo_tabular()` so its tabular fetch reuses it instead of issuing a second,
 #'   independent `soilDB::mukey.wcs()` call. Only consulted on a `"ssurgo_tabular"` cache
 #'   miss. `NULL` (default): the tabular fetch issues its own call.
-#' @param requested_properties `NULL` (default) simulates every recognized property, bit-identical
-#'   to before. Otherwise a character vector (any vocabulary `normalize_requested_properties()`
+#' @param requested_properties `NULL` (default) simulates every recognized property. Otherwise a character vector (any vocabulary `normalize_requested_properties()`
 #'   accepts) restricting `simulate_cokey_generalized()` to just those (plus texture coupling) -
 #'   the per-cokey GP depth-trend fit then runs once per kept property instead of ~8 times, the
 #'   pipeline's dominant saving. A restricted simulation is only *law*-equivalent (not
@@ -349,8 +382,7 @@ normalize_requested_properties <- function(requested_properties) {
 #'   identical upstream SSURGO data (`download_ssurgo_tabular()` can change over time) and does
 #'   **not** make a `requested_properties` subset bit-identical to a full simulation.
 #' @param depth_windows Optional list of `c(top, bottom)` numeric pairs. `NULL` (default) - one
-#'   aggregation over `[top_depth, bottom_depth]`, returning a single data frame exactly as before
-#'   (bit-identical). When supplied, the (expensive) per-horizon simulation runs once and is then
+#'   aggregation over `[top_depth, bottom_depth]`, returning a single data frame. When supplied, the (expensive) per-horizon simulation runs once and is then
 #'   aggregated once per window, returning a **named list** of data frames (names `"top-bottom"`).
 #'   `top_depth`/`bottom_depth` are ignored in this mode - pass the overall span for them. Built for
 #'   `extract_mukey_joint_ensemble()`, which needs the SOLUS depth windows from one simulation.
@@ -373,6 +405,7 @@ normalize_requested_properties <- function(requested_properties) {
 #' draws. Raw-draws fusion reuses draws in memory within one `run_fusion()` call
 #' (computed once, used for both the percentile cache and `lookup_mukey_draws()`); see also
 #' `run_fusion_group()`'s `shared_draws` pattern.
+#' @seealso `SSURGO_SIM_PROPERTY_COLUMNS`, `fetch_ssurgo_percentiles()`
 #' @family raster-fusion
 #' @export
 simulate_ssurgo_mapunit_draws <- function(aoi_vect, top_depth, bottom_depth, n_mc = 1000,
@@ -426,8 +459,18 @@ simulate_ssurgo_mapunit_draws <- function(aoi_vect, top_depth, bottom_depth, n_m
 
   hz_data <- infill_ssurgo_data(hz_data)
 
-  if (any(grepl("O", hz_data$hzname))) {
-    hz_data <- remove_organic_layer(hz_data)
+  # Organic (O) horizons are represented at their true depth, not stripped/reanchored to a
+  # mineral-surface datum - see remove_organic_layer()'s roxygen for why that was actively wrong
+  # for genuine organic soil material, and classify_horizon_material()/
+  # related_property_estimation()'s organic branches (R/utils.R, R/adapter-ssurgo-infill.R) for
+  # how organic horizons get organic-appropriate property estimates instead.
+  #
+  # SSURGO's real chorizon table never encodes negative hzdept_r for O horizons (that convention
+  # only ever applied to the reanchoring this pipeline no longer does) - warn rather than
+  # silently mis-slicing depth windows if it's ever seen.
+  if (any(hz_data$hzdept_r < 0, na.rm = TRUE)) {
+    log_message("WARN", "Negative hzdept_r found in SSURGO data - unexpected encoding, depths not reanchored",
+                category = "Simulation")
   }
 
   hz_data$genhz <- classify_genhz(hz_data$hzname)
@@ -510,7 +553,16 @@ simulate_ssurgo_mapunit_draws <- function(aoi_vect, top_depth, bottom_depth, n_m
   )
 }
 
-#' @rdname simulate_ssurgo_mapunit_draws
+#' Simulated Property Columns Aggregated by the SSURGO Pipeline
+#'
+#' The fixed set of simulated property columns (`simulate_cokey_generalized()` output names)
+#' that `simulate_ssurgo_mapunit_draws()` depth-trend-adjusts and aggregates, and the default
+#' `properties` of `extract_mukey_joint_ensemble()`: `"db"`, `"wr_3b"`, `"wr_15b"`, `"rfv"`,
+#' `"ph"`, `"cec"`, `"soc"`, `"sand_total"`, `"silt_total"`, `"clay_total"`, `"caco3"`, `"ec"`,
+#' `"ecec"`, `"gypsum"`, `"sar"`.
+#' @format A character vector of length 15.
+#' @seealso [simulate_ssurgo_mapunit_draws()], [property_to_sim_column()]
+#' @family raster-fusion
 #' @export
 SSURGO_SIM_PROPERTY_COLUMNS <- c("db", "wr_3b", "wr_15b", "rfv", "ph", "cec", "soc",
                                   "sand_total", "silt_total", "clay_total",
@@ -590,10 +642,10 @@ percentiles_from_draws <- function(mukey_raster, draws, property_id,
 #' The raw-draws analogue of \code{\link{percentiles_from_draws}}: groups `draws` by `mukey` the
 #' same way, but keeps each mukey's full vector of simulated values instead of collapsing it to a
 #' handful of quantiles. This is what lets raster-fusion routes (`R/core-fusion.R`'s
-#' `fuse_general_kde()`/`fuse_texture_group_batch_core()`, once they opt into
-#' `prior_fusion_method = "raw_draws"`) fuse directly against the real empirical distribution
-#' computed once per unique mukey, rather than resampling a lower-fidelity reconstruction from
-#' just a few percentile values.
+#' `fuse_general_kde()`/`fuse_closed_form()`, used when `prior_fusion_method = "raw_draws"` is
+#' explicit or defaulted by `resolve_want_raw_draws()`) fuse directly against the real empirical
+#' distribution computed once per unique mukey, rather than resampling a lower-fidelity
+#' reconstruction from just a few percentile values.
 #'
 #' @param draws A data frame from \code{\link{simulate_ssurgo_mapunit_draws}}, for the same
 #'   AOI/depth window the caller's mukey raster covers.
@@ -767,18 +819,22 @@ extract_mukey_joint_ensemble <- function(aoi_vect, depth_windows, n_mc = 1000,
 #'
 #' @param aoi_vect A `terra::SpatVector` AOI.
 #' @param property_id One of `property_to_sim_column()`'s recognized ids.
-#' @param top_depth,bottom_depth Numeric depth window bounds in cm.
+#' @param top_depth,bottom_depth Numeric depth window bounds in cm, measured from the true
+#'   ground surface (depth 0) - including any organic (O) horizon material present there, not
+#'   from the top of the mineral soil. A profile with e.g. a 30 cm-thick O horizon over mineral
+#'   soil has that O horizon at `[0, 30]` and its mineral horizon starting at `hzdept_r = 30`; a
+#'   `[0, 5]` query returns the organic horizon's own properties, not the underlying mineral
+#'   horizon's.
 #' @param probs Percentile probabilities to compute (default `c(0.05, 0.25, 0.5, 0.75, 0.95)`).
 #' @param n_mc Number of triangular draws per component (default 1000).
 #' @param parallel,n_cores Passed through to `simulate_ssurgo_mapunit_draws()`'s
 #'   `parallel`/`n_cores` - the per-cokey depth-trend GP fitting step is this function's
-#'   dominant cost for AOIs with many cokeys. Default `parallel = FALSE` matches prior behavior
-#'   exactly.
+#'   dominant cost for AOIs with many cokeys. Default `parallel = FALSE` (sequential).
 #' @param requested_properties Passed through to `simulate_ssurgo_mapunit_draws()` to restrict the
 #'   simulation. Default `NULL` here means "just `property_id`" (this function only ever reads one
 #'   property's column back out), so a bare call simulates only what it needs. Pass an explicit
-#'   vector to keep extra properties in the shared draws (e.g. a caller reusing them); pass
-#'   `character(0)`-safe values only - `NULL` is the "just this property" shortcut, not "all".
+#'   vector to keep extra properties in the shared draws (e.g. a caller reusing them). `NULL`
+#'   is the "just this property" shortcut, not "all".
 #' @param seed Optional integer for opt-in determinism, forwarded to
 #'   `simulate_ssurgo_mapunit_draws()`. `NULL` (default) = current stochastic behavior.
 #' @return `list(values = <named list of percentile-value SpatRasters>, probs = probs)`, or `NULL`

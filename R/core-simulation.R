@@ -11,20 +11,52 @@
 #' @name property_simulation
 NULL
 
-#' Remove Organic Layers and Adjust Depths
+#' Remove Organic Layers and Re-Anchor Depths (Opt-In)
 #'
-#' Removes rows with organic horizons (where `hzname` contains a capital "O") and recalculates
-#' the remaining horizons' depths within each `cokey` group so they stay cumulative and
-#' re-anchored to 0, preserving each horizon's thickness.
+#' Removes rows with organic horizons (where `hzname` contains a capital "O", matched
+#' case-sensitively anywhere in the name) and recalculates the remaining horizons' depths within
+#' each `cokey` group so they stay cumulative and re-anchored to 0, preserving each horizon's
+#' thickness.
+#'
+#' **Not used by this package's default simulation pipeline** (`simulate_ssurgo_mapunit_draws()`
+#' never calls this). It is an opt-in utility for callers who specifically want a
+#' mineral-surface-datum convention - depths measured from the top of the *mineral* soil, with
+#' thin surface litter excluded from the origin - rather than this package's default convention
+#' of depth 0 meaning the true ground surface, organic material included.
+#'
+#' The package's own infill/simulation pipeline instead represents organic horizons (thin or
+#' thick) at their true depth with organic-appropriate property estimates - see
+#' `classify_horizon_material()`/`is_organic_material()` (R/utils.R) and
+#' `related_property_estimation()`'s organic branches (R/adapter-ssurgo-infill.R). Re-anchoring is
+#' wrong for genuine organic soil material (a Histosol/muck/peat profile, not surface litter):
+#' stripping, e.g., a 183 cm O horizon would shift the mineral horizon beneath it up to depth 0,
+#' so a `[0, 5]` query would return that deep mineral horizon's properties instead of the organic
+#' horizon's. For that reason, a `cokey` group whose combined organic thickness is 20 cm or more
+#' (`ORGANIC_LAYER_STRIP_MAX_THICKNESS_CM`, an internal constant) is returned unchanged; only
+#' thinner, surface-litter-scale organic material is stripped and re-anchored. A group that is
+#' entirely thin organic material yields zero rows.
 #'
 #' @param df A data frame containing soil horizon data, with columns `cokey`, `hzname`,
 #'   `hzdept_r`, `hzdepb_r`, and optionally `hzdept_l`, `hzdepb_l`, `hzdept_h`, `hzdepb_h`.
-#' @return A data frame with organic layers removed and depths adjusted within each `cokey` group.
-#' @keywords internal
+#' @return A data frame with organic layers removed and depths adjusted within each `cokey` group,
+#'   except groups whose organic material is too thick to be surface litter (see above), which are
+#'   returned unchanged.
+#' @family utilities
+#' @export
 remove_organic_layer <- function(df) {
 
   process_group <- function(group) {
-    filtered_group <- group[!grepl("O", group$hzname), ]
+    is_organic <- grepl("O", group$hzname)
+
+    # Genuine organic soil material (Histosol/muck/peat), not surface litter - leave the
+    # profile's real depths intact rather than stripping and re-anchoring.
+    organic_thickness <- sum(pmax(0, group$hzdepb_r[is_organic] - group$hzdept_r[is_organic]),
+                              na.rm = TRUE)
+    if (organic_thickness >= ORGANIC_LAYER_STRIP_MAX_THICKNESS_CM) {
+      return(group)
+    }
+
+    filtered_group <- group[!is_organic, ]
 
     if (nrow(filtered_group) == 0) {
       return(filtered_group)
@@ -179,11 +211,12 @@ slice_and_aggregate_soil_data <- function(df, depth_ranges = list(c(0, 30), c(30
 #' `tri_dist()`, one component (`cokey`) at a time, and derives a single `sim_comppct` value per
 #' component.
 #'
-#' @section Grain mismatch with `R/core-simulation.R`:
-#' This returns one row per **component** (`cokey`), but `simulate_and_perturb_soil_profiles()`/
-#' `simulate_profile_depths()` need `sim_comppct` on every **horizon** row. Callers must
-#' `dplyr::left_join()` this output onto horizon-level data by `cokey` before passing it to those
-#' functions - this function alone does not satisfy their requirement.
+#' @section Grain: component, not horizon:
+#' This returns one row per **component** (`cokey`), but `simulate_cokey_generalized()` and
+#' `simulate_and_perturb_soil_profiles()` need `sim_comppct` on every **horizon** row. Callers must
+#' `dplyr::left_join(horizon_data, <this output>[, c("cokey", "sim_comppct")], by = "cokey")`
+#' before passing horizon data to those functions (`simulate_ssurgo_mapunit_draws()` and
+#' `simulate_profile_depths()` both do this internally).
 #'
 #' @section `sim_comppct`'s derivation:
 #' `sim_comppct <- round(sum(<n_simulations> triangular draws of comppct) / 100)`, which is
@@ -191,10 +224,17 @@ slice_and_aggregate_soil_data <- function(df, depth_ranges = list(c(0, 30), c(30
 #' `n_simulations = 1000` -> `sim_comppct` ~= 300). It is not an independently-meaningful
 #' simulation count.
 #'
+#' @section Missing bounds and randomness:
+#' A missing `comppct_l`/`comppct_h` is filled with `comppct_r -/+ 2` (`RANGE_FALLBACK_HALFWIDTH`)
+#' before drawing. The draws use `tri_dist()` and therefore the global RNG stream (there is no
+#' seed argument; call `set.seed()` beforehand for reproducibility).
+#'
 #' @param data Data frame with `mukey`, `cokey`, `compname`, `comppct_l`, `comppct_r`, `comppct_h`
 #'   (one or more rows per component; deduplicated internally).
 #' @param n_simulations Integer, number of triangular draws per component (default 1000).
-#' @return A data frame, one row per component, with an added `sim_comppct` column.
+#' @return A data frame, one row per component, with columns `mukey`, `cokey`, `compname`,
+#'   `comppct_l`, `comppct_r`, `comppct_h` (the low/high values after any fallback fill) and an
+#'   added `sim_comppct` column.
 #' @family profile-simulation
 #' @export
 simulate_component_composition <- function(data, n_simulations = 1000) {
@@ -345,9 +385,12 @@ extend_corr_matrix_with_identity <- function(m, missing_names) {
 #' (`ilr1`/`ilr2`) before being included in the main correlated simulation, then converted back
 #' after.
 #'
-#' @param sim_cokey A data frame of horizon rows for one cokey, with a `genhz` column and a
-#'   `sim_comppct` column (number of realizations to simulate for that row - see
-#'   `simulate_component_composition()`).
+#' @param sim_cokey A data frame of horizon rows for one cokey, with `genhz`, `compname`, `mukey`,
+#'   `cokey`, `hzdept_r`, `hzdepb_r` and `sim_comppct` columns (`sim_comppct` = number of
+#'   realizations to simulate for that row - see `simulate_component_composition()`), plus the
+#'   `_l/_r/_h` triplet columns of the properties to simulate. A property is simulated for a row
+#'   only when all three of its columns exist and none is `NA`; texture additionally needs all nine
+#'   sand/silt/clay columns.
 #' @param correlation_matrices A list of correlation matrices keyed by `genhz`, with row/column
 #'   names matching (a subset of) `c("db", "wr_3b", "wr_15b", "ilr1", "ilr2", "rfv", "ph", "cec",
 #'   "soc", "caco3", "ec", "ecec", "gypsum", "sar")`. The 5 chemistry properties
@@ -366,10 +409,15 @@ extend_corr_matrix_with_identity <- function(m, missing_names) {
 #'   Gaussian-copula marginals of a restricted simulation match the corresponding columns of a full
 #'   one under the default `joint_copula` vertical-correlation method (modulo RNG-stream Monte Carlo
 #'   noise); see `simulate_ssurgo_mapunit_draws()` for the `gp_quantile_retrofit` caveat.
-#' @return A data frame of simulated property values across all rows/realizations, with
-#'   `compname`, `mukey`, `cokey`, `hzdept_r`, `hzdepb_r`, `simulation_number`, `unique_id`, and
-#'   (when `sim_cokey` itself has a `bound_sd` column - see `attach_osd_boundary_distinctness()`)
-#'   `bound_sd`. The `soc` column is an SSURGO-organic-matter-**derived SOC estimate**
+#' @return A data frame of simulated property values across all rows/realizations, or `NULL` when
+#'   no row yields a simulation. Property columns are those simulated among `db`, `wr_3b`,
+#'   `wr_15b` (both converted to fractions, `/ 100`), `rfv`, `ph`, `cec`, `soc`, `caco3`, `ec`,
+#'   `ecec`, `gypsum`, `sar`, and `sand_total`/`silt_total`/`clay_total` (percent, summing to 100;
+#'   absent for rows whose texture step failed). Identifier columns are `compname`, `mukey`,
+#'   `cokey`, `hzdept_r`, `hzdepb_r`, `simulation_number`, `unique_id` (`"<cokey>-<NN>"`; `NN` is
+#'   `simulation_number` zero-padded to 2 digits and repeats across the horizon rows of a cokey),
+#'   and (when `sim_cokey` itself has a `bound_sd` column - see
+#'   `attach_osd_boundary_distinctness()`) `bound_sd`. The `soc` column is an SSURGO-organic-matter-**derived SOC estimate**
 #'   (`om * OM_TO_SOC_FACTOR`, the inverse Van Bemmelen factor) - not a lab-measured soil organic
 #'   carbon value. See `OM_TO_SOC_FACTOR`'s own docs.
 #' @keywords internal
@@ -396,14 +444,20 @@ simulate_cokey_generalized <- function(sim_cokey, correlation_matrices, txt_corr
                              "silttotal_l", "silttotal_r", "silttotal_h",
                              "claytotal_l", "claytotal_r", "claytotal_h")
 
+  # Returns NULL - excluding this property from param_list entirely - unless the l/r/h triplet
+  # both exists AND is fully non-NA. Column existence alone used to be treated as "usable", which
+  # let an all-NA triplet (routine for many properties on an organic horizon, which the infill
+  # pipeline may not have populated) flow into simulate_correlated_triangular()'s `if (c == a)`
+  # comparison and throw "missing value where TRUE/FALSE needed" - excluding it here, one property
+  # at a time, means a horizon missing e.g. pH still gets every other property simulated normally.
   get_param_set <- function(row, prefix) {
     lcol <- paste0(prefix, "_l")
     rcol <- paste0(prefix, "_r")
     hcol <- paste0(prefix, "_h")
-    if (all(c(lcol, rcol, hcol) %in% names(row))) {
-      return(c(row[[lcol]], row[[rcol]], row[[hcol]]))
-    }
-    return(NULL)
+    if (!all(c(lcol, rcol, hcol) %in% names(row))) return(NULL)
+    vals <- c(row[[lcol]], row[[rcol]], row[[hcol]])
+    if (anyNA(vals)) return(NULL)
+    vals
   }
 
   sim_data_out <- list()
@@ -448,6 +502,10 @@ simulate_cokey_generalized <- function(sim_cokey, correlation_matrices, txt_corr
       local_corr <- pooled_property_corr
     }
 
+    # Column-existence only (not NA-awareness) is deliberate here: a leftover NA in the texture
+    # triplet is already caught and logged by the tryCatch below ("texture simulation failed"),
+    # which is the tested, intentional way this specific failure stays visible per row - unlike
+    # get_param_set()'s properties, which are silently excluded rather than logged per row.
     has_texture <- all(texture_cols_required %in% names(row))
 
     ilr1_lrh <- NULL
@@ -584,24 +642,66 @@ simulate_cokey_generalized <- function(sim_cokey, correlation_matrices, txt_corr
     }
     local_corr_sub <- local_corr[keep_cols, keep_cols, drop = FALSE]
 
-    tryCatch({
-      n_sim <- as.integer(row$sim_comppct)
-      sim_data <- simulate_correlated_triangular(
+    n_sim <- as.integer(row$sim_comppct)
+
+    # First attempt: one joint correlated draw across every complete-data property on this row
+    # (preserves inter-property correlation - the happy path, unchanged from before). Only on
+    # failure (e.g. a correlation submatrix that isn't positive-definite even after
+    # extend_corr_matrix_with_identity()) do we degrade to independent per-property draws below -
+    # NA-incomplete triplets are already excluded upstream by get_param_set()'s own NA check, so
+    # this joint draw should normally succeed even for horizons (organic or otherwise) missing
+    # several properties; it just simulates fewer of them.
+    sim_data <- tryCatch({
+      raw <- simulate_correlated_triangular(
         n = n_sim,
         params = params_for_sim,
         correlation_matrix = local_corr_sub
       )
-      sim_data <- as.data.frame(sim_data)
-      colnames(sim_data) <- names(param_list)
+      raw <- as.data.frame(raw)
+      colnames(raw) <- names(param_list)
+      raw
+    }, error = function(e) {
+      message("simulate_cokey_generalized(): correlated draw failed for row ", i, ": ",
+              e$message, " - falling back to independent per-property simulation")
+      NULL
+    })
 
-      if ("wr_3b" %in% names(param_list)) {
+    # Fallback: simulate each property independently (1x1 identity "correlation"), so a single
+    # property's own remaining failure no longer discards every other property's already-viable
+    # simulated value for this row - unlike the old single joint-tryCatch, which dropped the
+    # whole row (bulk density, om, everything) on any one property's failure.
+    if (is.null(sim_data)) {
+      cols_list <- list()
+      for (k in seq_along(params_for_sim)) {
+        pname <- keep_cols[k]
+        col_val <- tryCatch({
+          draw <- simulate_correlated_triangular(n = n_sim, params = params_for_sim[k],
+                                                 correlation_matrix = matrix(1, 1, 1))
+          as.data.frame(draw)[[1]]
+        }, error = function(e) {
+          message("simulate_cokey_generalized(): property '", pname,
+                  "' simulation failed for row ", i, ": ", e$message)
+          NULL
+        })
+        if (!is.null(col_val)) cols_list[[pname]] <- col_val
+      }
+
+      if (length(cols_list) == 0) {
+        message("No properties survived simulation for row ", i, ". Skipping.")
+      } else {
+        sim_data <- as.data.frame(cols_list)
+      }
+    }
+
+    if (!is.null(sim_data)) {
+      if ("wr_3b" %in% names(sim_data)) {
         sim_data[["wr_3b"]] <- sim_data[["wr_3b"]] / 100
       }
-      if ("wr_15b" %in% names(param_list)) {
+      if ("wr_15b" %in% names(sim_data)) {
         sim_data[["wr_15b"]] <- sim_data[["wr_15b"]] / 100
       }
 
-      if (has_texture && all(c("ilr1", "ilr2") %in% names(param_list))) {
+      if (has_texture && all(c("ilr1", "ilr2") %in% names(sim_data))) {
         # ilr_inverse()'s `total = 100` default already returns percentage-scale values summing
         # to 100 - unlike compositions::ilrInv() (fraction-scale, summing to 1), no separate
         # "* 100" rescale step is needed here.
@@ -633,9 +733,7 @@ simulate_cokey_generalized <- function(sim_cokey, correlation_matrices, txt_corr
       sim_data$unique_id <- paste0(row$cokey, "-", sprintf("%02d", sim_data$simulation_number))
 
       sim_data_out <- append(sim_data_out, list(sim_data))
-    }, error = function(e) {
-      message("Error for row ", i, ": ", e$message)
-    })
+    }
   }
 
   # dplyr::bind_rows() (not base do.call(rbind, ...)) - since one row's texture simulation
@@ -655,7 +753,6 @@ simulate_cokey_generalized <- function(sim_cokey, correlation_matrices, txt_corr
 
 
 # ============================================================================
-# merged from core-simulation.R (P1 file reorg)
 # ============================================================================
 
 #' @title Soil Profile Depth Simulation
@@ -663,33 +760,39 @@ simulate_cokey_generalized <- function(sim_cokey, correlation_matrices, txt_corr
 #' @description SSURGO-based soil-profile horizon-depth simulation: top-down/bottom-up
 #'   depth simulation, thickness-variability estimation via repeated simulation,
 #'   OSD-distinctness-derived boundary perturbation, and
-#'   `aqp::SoilProfileCollection`-level orchestration (single profile, whole
-#'   collection, parallelized collection, or by-mukey).
+#'   `aqp::SoilProfileCollection`-level orchestration through the internal S3 generic
+#'   `simulate_profile_depths()` (a `SoilProfileCollection`, sequential or parallel, or a mukey
+#'   that is fetched from SSURGO first).
 #'
-#'   This is the first place `aqp`/`SoilProfileCollection` objects are used in
-#'   `soilSIM`. The random triangular-distribution sampler these functions rely
-#'   on, `tri_dist()`, lives in `R/core-distributions.R`.
+#'   Except for `attach_osd_boundary_distinctness()` (used by the property-simulation pipeline),
+#'   these functions are internal (`soilSIM:::`). The random triangular-distribution sampler they
+#'   rely on, `tri_dist()`, lives in `R/core-distributions.R`.
 #' @name depth_simulation
 NULL
 
 #' Query SSURGO Database for Soil Data by Mukey
 #'
-#' Queries the NRCS SSURGO database (`mapunit`/`component`/`chorizon`/`chfrags`)
-#' for horizon morphology, texture, bulk density, water-retention, and
-#' rock-fragment-volume data for the given map unit key(s).
+#' Queries the NRCS SSURGO database (`mapunit`/`component`/`chorizon`/`chfrags`) through
+#' `soilDB::SDA_query()` for horizon morphology, texture, bulk density, water-retention, and
+#' rock-fragment-volume data for the given map unit key(s). Requires live network access; the
+#' result is not cached.
 #'
-#' This deliberately does not reuse `execute_ssurgo_query_working()` (which also joins
-#' `mapunit`/`component`/`chorizon`/`chfrags`): that function is oriented around
-#' `download_ssurgo_tabular()`'s much wider, `properties`-driven column set (texture, chemistry,
-#' restrictions, etc.) and its own separate caching/component-recovery machinery, none of which
-#' this narrower AWS-specific query needs. (Historical note: prior to the fix documented in
-#' `aggregate_rock_fragment_volume_working()`'s own docs, `execute_ssurgo_query_working()` also
-#' never selected `chf.fragvol_l/r/h` at all regardless of `properties` - that gap is now closed,
-#' but this function's separate, narrower query was never affected by it either way.)
+#' Rock fragment volume comes from the `chfrags` table (`fragvol_l/r/h`, returned as
+#' `rfv_l/r/h`). A horizon can have several `chfrags` rows (one per fragment class), so the values
+#' are summed per horizon (`chkey`) with `na.rm = TRUE`; a horizon with no `chfrags` rows therefore
+#' comes back with `rfv_l/r/h = 0`, not `NA`.
+#'
+#' This is a deliberately narrow, AWS/depth-simulation-specific query and does not reuse
+#' `execute_ssurgo_query_working()` (R/adapter-ssurgo-acquire.R), which builds the much wider,
+#' `properties`-driven column set used by `download_ssurgo_tabular()` together with its own
+#' caching and component-recovery machinery.
 #'
 #' @param mukeys A vector of string or numeric map unit keys (mukeys) representing the map units to retrieve data for.
 #'
-#' @return A data frame with soil horizon data for the given mukeys, including aggregated rock fragment data.
+#' @return A data frame, one row per horizon (per `cokey`, ordered by top depth), with columns
+#'   `mukey`, `cokey`, `compname`, `comppct_l/r/h`, `chkey`, `hzname`, `hzdept_l/r/h`,
+#'   `hzdepb_l/r/h`, `hzthk_l/r/h`, `sandtotal_l/r/h`, `silttotal_l/r/h`, `claytotal_l/r/h`,
+#'   `dbovendry_l/r/h`, `wthirdbar_l/r/h`, `wfifteenbar_l/r/h` and the aggregated `rfv_l/r/h`.
 #'
 #' @keywords internal
 fetch_ssurgo_aws_data <- function(mukeys) {
@@ -754,15 +857,23 @@ fetch_ssurgo_aws_data <- function(mukeys) {
 #' and converts the distinctness codes into boundary-offset values via
 #' `aqp::hzDistinctnessCodeToOffset()`.
 #'
+#' OSD data is fetched through `fetch_osd_horizons_cached()` (per-series disk cache). Horizon
+#' names are generalized with `classify_genhz()` (`O`/`A`/`E`/`B`/`C`/`Cr`/`R`, else `NA`); genhz
+#' values present in `horizon_data` but absent from the OSD get placeholder rows, and remaining
+#' `NA` distinctness values are filled by `infill_missing_distinctness()`. The offsets from
+#' `aqp::hzDistinctnessCodeToOffset()` are very abrupt 0.25, abrupt 1, clear 2.5, gradual 7.5 and
+#' diffuse 10; an unresolved (`NA`) distinctness becomes `0`.
+#'
 #' @param horizon_data Data frame containing SSURGO horizon data, with at
-#'   least `compname` and `hzname` columns.
+#'   least `compname` and `hzname` columns (`genhz` is derived when absent).
 #'
 #' @return A data frame containing the following columns:
-#'         - `id`: Unique identifier for the soil profile (the component name).
+#'         - `id`: The soil series/component name (upper-cased for rows that came from the OSD).
 #'         - `hzname`: The name of the soil horizon.
-#'         - `distinctness`: The distinctness code for the horizon (e.g., A, C, G, D).
+#'         - `distinctness`: The boundary-distinctness term for the horizon (abrupt, clear,
+#'           gradual, diffuse, ...), possibly infilled.
 #'         - `genhz`: The generalized horizon designation.
-#'         - `bound_sd`: The calculated offset value from the distinctness code.
+#'         - `bound_sd`: The offset value derived from the distinctness term.
 #'
 #' @keywords internal
 query_osd_distinctness <- function(horizon_data) {
@@ -880,21 +991,21 @@ attach_osd_boundary_distinctness <- function(hz_data) {
 #' Fetch OSD horizon distinctness data for a set of soil series names, with per-series caching
 #'
 #' `soilDB::fetchOSD()` is a live network call. Multiple profiles/components in the same
-#' mukey/AOI frequently share the same series name (e.g. `simulate_profile_depths()`
-#' calls `query_osd_distinctness()` once per component), so fetching unconditionally on every
-#' call re-requests identical data redundantly. This wrapper caches each series' raw
-#' `id`/`hzname`/`distinctness` rows on disk - the same `cache_get()`/`cache_set()` mechanism
-#' `R/cache.R` already uses for AOI-keyed raster fetches, just with a series-name-keyed
-#' cache key instead - fetching only the series not already cached.
+#' mukey/AOI frequently share the same series name, so fetching unconditionally on every call
+#' would re-request identical data. This wrapper caches each series' raw
+#' `id`/`hzname`/`distinctness` rows on disk with `cache_get()`/`cache_set()` (R/cache.R; the same
+#' raster-cache directory, default 30-day TTL, and RDS files as the AOI-keyed raster fetches), one
+#' entry per series under the key `"osd_series_"` + the MD5 digest of the upper-cased series name,
+#' and fetches only the series not already cached (in a single `soilDB::fetchOSD()` call).
 #'
-#' @section Known quirk preserved (not a bug introduced here): `soilDB::fetchOSD()` returns its
-#'   `id` column upper-cased regardless of the requested case (e.g. requesting `"amador"`
-#'   returns rows with `id == "AMADOR"`) - confirmed via a live call before writing this
-#'   function. Splitting a combined multi-series fetch into per-series cache entries is done via
-#'   case-insensitive matching on `id` to account for this. This casing difference was already
-#'   present in `soilDB::fetchOSD()`'s output before this caching layer existed, and downstream
-#'   code (`simulate_and_perturb_soil_profiles()`) was already unaffected by it, since it joins
-#'   `query_osd_distinctness()`'s output by `genhz` only, never by `id`.
+#' @section Series-name casing:
+#'   `soilDB::fetchOSD()` returns its `id` column upper-cased regardless of the requested case
+#'   (e.g. requesting `"amador"` returns rows with `id == "AMADOR"`). Splitting a combined
+#'   multi-series fetch into per-series cache entries is therefore done by case-insensitive
+#'   matching on `id`, and callers that join the result by series name (as
+#'   `attach_osd_boundary_distinctness()` does) must compare case-insensitively.
+#'   `simulate_and_perturb_soil_profiles()` joins by `genhz` only and is unaffected. A series
+#'   with no OSD rows is cached as an empty data frame.
 #'
 #' @param compnames Character vector of soil series names, as would be passed directly to
 #'   `soilDB::fetchOSD()`.
@@ -929,12 +1040,15 @@ fetch_osd_horizons_cached <- function(compnames) {
 
 #' Infill Missing Distinctness Values for Horizons
 #'
-#' Fills in missing `distinctness` values for common horizon names (O, A, B, C, R, Cr)
-#' based on typical boundary characteristics observed in the field.
+#' Fills in missing `distinctness` values for common horizon names (O, A, E, B, C, Cr, R)
+#' based on typical boundary characteristics observed in the field. The default is looked up by
+#' the row's generalized horizon (`genhz`, derived with `classify_genhz()` when absent) first, then
+#' by its `hzname`; anything matching neither stays `NA`.
 #'
 #' ## Default Boundary Distinctness Assignments:
 #' - **O Horizons (Organic Layers):** diffuse
 #' - **A Horizons (Topsoil):** clear
+#' - **E Horizons (Eluvial):** clear
 #' - **B Horizons (Subsoil):** gradual
 #' - **C Horizons (Parent Material):** gradual
 #' - **Cr Horizons (Weathered Bedrock):** gradual
@@ -942,7 +1056,8 @@ fetch_osd_horizons_cached <- function(compnames) {
 #'
 #' @param horizon_data A data frame containing horizon data. It must include `hzname` and `distinctness` columns.
 #'
-#' @return A data frame with missing `distinctness` values infilled based on the horizon name or generalized horizon group.
+#' @return `horizon_data` (with a `genhz` column added if it was absent) and missing `distinctness`
+#'   values infilled based on the generalized horizon group or horizon name.
 #'
 #' @keywords internal
 infill_missing_distinctness <- function(horizon_data) {
@@ -993,8 +1108,8 @@ infill_missing_distinctness <- function(horizon_data) {
 #'
 #' Infills missing depth variability values in a horizon data frame by
 #' replacing missing top and bottom depth bounds with the representative
-#' depth value plus or minus 2, ensuring that the resulting values are not
-#' negative.
+#' depth value plus or minus `RANGE_FALLBACK_HALFWIDTH` (2 cm), ensuring that the
+#' resulting values are not negative.
 #'
 #' @param horizon_data A data frame containing horizon depth data. It must include the following columns:
 #'   - `hzdept_r`: Representative top depth.
@@ -1110,7 +1225,7 @@ simulate_soil_profile_top_down <- function(horizon_data) {
 #' the top depth of the horizon immediately below. For each horizon, the
 #' bottom and top depths are simulated using a triangular distribution via
 #' `tri_dist()`. The function ensures that there are no gaps between horizons
-#' and that the top of the uppermost horizon is set to 0.
+#' and that the top of the uppermost horizon is set to 0. It needs at least two horizons.
 #'
 #' @param horizon_data A data frame containing horizon data. The data frame must include the following columns:
 #'   - `hzname`: The name of the horizon.
@@ -1213,6 +1328,9 @@ simulate_soil_profile_bottom_up <- function(horizon_data) {
 #' (i.e., the difference between representative bottom and top depths)
 #' across the simulations.
 #'
+#' Horizons are identified by `hzname` alone: horizons that repeat a name within one profile are
+#' pooled into a single `thickness_sd`.
+#'
 #' @param horizon_data A dataframe containing horizon data. It must include the following columns:
 #'        - `hzname`: The name of each horizon (e.g., A, B, C).
 #'        - `hzdept_r`: The representative top depth of each horizon.
@@ -1311,9 +1429,15 @@ simulate_soil_profile_thickness <- function(horizon_data, n_simulations = 500) {
 #' before calling this function; it will still error with a missing-column
 #' condition if that join hasn't been done first.
 #'
-#' @param soil_profile A SoilProfileCollection object containing soil profile data.
+#' @param soil_profile A single-profile `aqp::SoilProfileCollection` whose horizons carry `mukey`,
+#'   `id`, `cokey`, `compname`, `hzname`, `sim_comppct`, `hzdept_l/r/h`, `hzdepb_l/r/h` and
+#'   `hzthk_l` columns (`sim_comppct` a single value per profile).
 #'
-#' @return A SoilProfileCollection object with perturbed horizon depths.
+#' @return A SoilProfileCollection of `sim_comppct` perturbed realizations. Horizon columns are
+#'   `mukey`, `id`, `cokey`, `compname`, `hzname`, `sim_comppct`, `hzdept_r`, `hzdepb_r`,
+#'   `thickness_sd`, `bound_sd` and the final clamped `top`/`bottom`. A one-horizon profile is
+#'   replicated unchanged (IDs suffixed `_sim_<i>`) without any OSD lookup. Simulated depths are
+#'   clamped to each horizon's original `hzdept_l`/`hzdepb_h` when those are present.
 #'
 #' @keywords internal
 simulate_and_perturb_soil_profiles <- function(soil_profile) {
@@ -1421,10 +1545,9 @@ simulate_and_perturb_soil_profiles <- function(soil_profile) {
 
 #' Simulate soil profile depths, dispatching on input type
 #'
-#' A single entry point for horizon depth/thickness simulation, replacing the pre-0.2.1
-#' `simulate_profile_depths()` / `_by_collection()` / `_by_collection_parallel()` trio.
-#' Each profile in the collection is simulated via `simulate_and_perturb_soil_profiles()`, then
-#' combined into one `SoilProfileCollection`.
+#' A single entry point for horizon depth/thickness simulation. Each profile in the collection is
+#' simulated via `simulate_and_perturb_soil_profiles()`, then all results are combined into one
+#' `SoilProfileCollection`.
 #'
 #' @param x Either a `SoilProfileCollection` ([simulate_profile_depths.SoilProfileCollection()]) or
 #'   a mukey string/number ([simulate_profile_depths.default()], which fetches SSURGO data for it
@@ -1437,8 +1560,7 @@ simulate_profile_depths <- function(x, ...) UseMethod("simulate_profile_depths")
 #' @rdname simulate_profile_depths
 #' @param seed An integer to set the random seed for reproducibility (default `123`).
 #' @param parallel Logical; run the per-profile simulation in parallel via `future`/`future.apply`
-#'   (default `FALSE`, matching the pre-0.2.1 default - the parallel path was previously a
-#'   separate function, `simulate_profile_depths(parallel = TRUE)`).
+#'   (default `FALSE`).
 #' @param n_cores Integer, workers to use when `parallel = TRUE` (default `6`).
 #' @section Note on parallel workers:
 #' Dispatched via `run_parallel_lapply()` (`R/parallel.R`), this package's shared
@@ -1482,7 +1604,11 @@ simulate_profile_depths.SoilProfileCollection <- function(x, seed = 123, paralle
 
 #' @rdname simulate_profile_depths
 #' @param n_simulations Integer, the number of triangular draws per component used to derive
-#'   `sim_comppct` via `simulate_component_composition()` (default `100`). `default` method only.
+#'   `sim_comppct` via `simulate_component_composition()` (default `100`), i.e. the number of
+#'   realizations per component is about `n_simulations * comppct_r / 100`. `default` method only.
+#' @section Seeding:
+#'   In the `default` method the `sim_comppct` draw happens before `seed` is applied (the seed is
+#'   set by the `SoilProfileCollection` method), so `seed` controls the depth simulation only.
 #' @keywords internal
 simulate_profile_depths.default <- function(x, n_simulations = 100, seed = 123, ...) {
   mukey <- x
@@ -1527,7 +1653,10 @@ simulate_profile_depths.default <- function(x, n_simulations = 100, seed = 123, 
 #'        - `hzdept_l`: Lower bound for the top depth.
 #'        - `hzdepb_h`: Upper bound for the bottom depth.
 #'
-#' @return A data frame containing rows (horizons) where the simulated depths are out of range.
+#' @return A data frame containing rows (horizons) where the simulated depths are out of range
+#'   (`mukey`, `cokey`, `compname`, `hzname`, `top`, `bottom`, `hzdept_l`, `hzdepb_h`,
+#'   `out_of_range`). Horizons whose `hzdept_l`/`hzdepb_h` are `NA` cannot be assessed and appear
+#'   as all-`NA` rows.
 #'
 #' @keywords internal
 evaluate_simulated_depths <- function(simulated_profiles, horizon_data) {

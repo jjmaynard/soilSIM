@@ -23,9 +23,10 @@ compute_saxton_rawls(
 \item{om_pct}{Organic matter percentage, clamped to \verb{[0.1, 50]}.}
 }
 \value{
-A list of estimated water retention values (field capacity,
-wilting point, and their \verb{_l/_h} spread) - see the function body for
-the exact returned fields.
+A list with \code{field_capacity}, \code{wilting_point}, \code{field_capacity_l},
+\code{field_capacity_h}, \code{wilting_point_l}, \code{wilting_point_h} (percent volumetric water, rounded
+to 2 places; the \verb{_l}/\verb{_h} band is +/-\code{SAXTON_RAWLS_RANGE_FRAC}, 15 percent) and
+\code{available_water_capacity} (\code{field_capacity - wilting_point}).
 }
 \description{
 Estimates field capacity and wilting point water content from texture,

@@ -13,30 +13,53 @@ validate_data_quality(
 )
 }
 \arguments{
-\item{data}{Input soil data}
+\item{data}{Input soil data frame.}
 
-\item{required_columns}{Required columns for the analysis}
+\item{required_columns}{Character vector of columns that must be present; a missing one sets
+\code{consistency_summary$required_columns_present = FALSE} and lowers the consistency score.}
 
-\item{numeric_columns}{Columns that should be numeric}
+\item{numeric_columns}{Character vector of columns expected to be numeric; drives the
+numeric-completeness and outlier summaries (columns not in \code{data} are ignored).}
 
-\item{quality_thresholds}{Quality assessment thresholds}
+\item{quality_thresholds}{Optional list of thresholds expressed as FRACTIONS (not percent):
+\code{max_missing_percentage} (default 0.2; columns above it are flagged), \code{min_completeness}
+(default 0.8; the score cut-off for \code{validation_passed}), \code{max_outlier_percentage} (0.05) and
+\code{min_numeric_columns} (1). Omitted entries take the defaults; the last two are accepted but
+not currently used.}
 
-\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
+\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level
+messages print for the duration of this call (default \code{getOption("ssurgo.verbose", FALSE)},
+i.e. quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Data quality assessment results
+A plain list with \code{overall_quality} (\code{score}, \code{grade}, \code{validation_passed},
+\code{component_scores} with \code{missing_data}, \code{numeric_data}, \code{consistency}), \code{column_assessments}
+(always empty), \code{missing_data_summary} (including a per-column \code{column_details} data frame),
+\code{numeric_data_summary}, \code{outlier_summary} (\code{total_outliers}, \code{outlier_columns}) and
+\code{consistency_summary}.
 }
 \description{
-Comprehensive data quality assessment for soil data including missing values,
-outliers, and data consistency checks.
+Composite data-quality assessment for soil data: missing-value prevalence, numeric
+completeness, an informational IQR outlier count, and consistency checks (required columns,
+duplicate rows), rolled into a weighted score and a grade. Each step runs inside its own
+\code{tryCatch()}.
+}
+\details{
+The score is \code{0.4 * (1 - avg_missing_percentage) + 0.4 * numeric_score + 0.2 * consistency_score},
+where \code{numeric_score} is the mean completeness of \code{numeric_columns} (0.8 when none are
+requested) and \code{consistency_score} is 1, or 0.5 when a required column is missing. Grades:
+\verb{>= 0.9} "Excellent", \verb{>= 0.8} "Good", \verb{>= 0.7} "Acceptable", \verb{>= 0.6} "Needs Improvement",
+otherwise "Poor". Outliers do not enter the score.
 }
 \seealso{
 Other utilities: 
 \code{\link{available_properties}()},
+\code{\link{classify_horizon_material}()},
 \code{\link{default_config}()},
 \code{\link{default_diagnostics_config}()},
 \code{\link{default_property_synonyms}()},
 \code{\link{is_unsuitable}()},
-\code{\link{predefined_properties}()}
+\code{\link{predefined_properties}()},
+\code{\link{remove_organic_layer}()}
 }
 \concept{utilities}

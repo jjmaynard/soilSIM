@@ -36,14 +36,29 @@ hierarchy like any other property (which itself falls back to Saxton-Rawls at st
 \item{verbose}{Whether to print detailed progress messages}
 }
 \value{
-Data frame with processed and infilled properties
+Data frame with processed and infilled properties, plus the attributes
+\code{processing_log} (per-property initial/final missing counts), \code{processing_time} (seconds) and
+\code{properties_processed}.
 }
 \description{
 The single property-infilling orchestrator. Infills a whole property set in three phases -
 foundation (texture, bulk density, organic matter, rock fragments), water retention, then the
 remaining chemical properties - each property going through \code{\link[=infill_soil_property]{infill_soil_property()}}'s
-six-strategy hierarchy, with unsuitable horizons excluded throughout.
-\code{\link[=infill_ssurgo_data]{infill_ssurgo_data()}} is a thin wrapper that calls this with the standard SSURGO property set.
+six-strategy hierarchy, with restrictive (unsuitable) horizons excluded throughout. Organic
+(O) horizons are not excluded: they are infilled with organic-appropriate estimates.
+\code{\link[=infill_ssurgo_data]{infill_ssurgo_data()}} is a thin (internal) wrapper that calls this with the standard SSURGO
+property set.
+}
+\details{
+Phase 1 (foundation) processes \code{sandtotal}, \code{claytotal}, \code{silttotal}, \code{dbovendry}, \code{om}, \code{rfv}
+(in that order); Phase 2 handles \code{wthirdbar}/\code{wfifteenbar} (Saxton-Rawls where texture and bulk
+density columns exist, then the generic hierarchy for any remaining gaps, which includes the
+organic-horizon estimate); Phase 3 handles every other property (e.g. \code{ph1to1h2o}, \code{cec7},
+\code{caco3}, \code{ec}, \code{ecec}, \code{gypsum}, \code{sar}). Only missing (\code{NA}) cells are filled: real reported
+values are never overwritten (except by an explicit \code{overwrite = TRUE} in
+\code{\link[=infill_water_retention_saxton_rawls_integrated]{infill_water_retention_saxton_rawls_integrated()}}). The \code{unsuitable_horizon} column is
+recomputed with \code{is_unsuitable(exclude_organic = TRUE)}, so afterwards it no longer marks
+organic horizons.
 }
 \seealso{
 Other ssurgo-adapter: 

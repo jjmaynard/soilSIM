@@ -8,20 +8,29 @@ query_osd_distinctness(horizon_data)
 }
 \arguments{
 \item{horizon_data}{Data frame containing SSURGO horizon data, with at
-least \code{compname} and \code{hzname} columns.}
+least \code{compname} and \code{hzname} columns (\code{genhz} is derived when absent).}
 }
 \value{
 A data frame containing the following columns:
-- \code{id}: Unique identifier for the soil profile (the component name).
+- \code{id}: The soil series/component name (upper-cased for rows that came from the OSD).
 - \code{hzname}: The name of the soil horizon.
-- \code{distinctness}: The distinctness code for the horizon (e.g., A, C, G, D).
+- \code{distinctness}: The boundary-distinctness term for the horizon (abrupt, clear,
+gradual, diffuse, ...), possibly infilled.
 - \code{genhz}: The generalized horizon designation.
-- \code{bound_sd}: The calculated offset value from the distinctness code.
+- \code{bound_sd}: The offset value derived from the distinctness term.
 }
 \description{
 Retrieves Official Series Description (OSD) data for the soil series
 (component names) present in \code{horizon_data}, extracts horizon distinctness,
 and converts the distinctness codes into boundary-offset values via
 \code{aqp::hzDistinctnessCodeToOffset()}.
+}
+\details{
+OSD data is fetched through \code{fetch_osd_horizons_cached()} (per-series disk cache). Horizon
+names are generalized with \code{classify_genhz()} (\code{O}/\code{A}/\code{E}/\code{B}/\code{C}/\code{Cr}/\code{R}, else \code{NA}); genhz
+values present in \code{horizon_data} but absent from the OSD get placeholder rows, and remaining
+\code{NA} distinctness values are filled by \code{infill_missing_distinctness()}. The offsets from
+\code{aqp::hzDistinctnessCodeToOffset()} are very abrupt 0.25, abrupt 1, clear 2.5, gradual 7.5 and
+diffuse 10; an unresolved (\code{NA}) distinctness becomes \code{0}.
 }
 \keyword{internal}

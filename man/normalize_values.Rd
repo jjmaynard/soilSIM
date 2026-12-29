@@ -23,9 +23,9 @@ Data normalization with multiple methods.
 }
 \section{Usage note}{
 
-Fully implemented and exported, but not currently called from anywhere
-else in the package (confirmed by source grep) - standalone public API
-for callers who need it, not dead/broken code.
+Internal (not exported; reach it with \code{soilSIM:::normalize_values()}). No other function in the
+package calls it. Unsupported \code{method} values raise an error; an all-\code{NA} input is returned
+unchanged.
 }
 
 \keyword{internal}

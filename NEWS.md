@@ -1,5 +1,42 @@
 # soilSIM (development version)
 
+## Organic (O) horizon handling redesigned across the SSURGO simulation pipeline (BREAKING)
+
+* `simulate_ssurgo_mapunit_draws()` no longer calls `remove_organic_layer()`. Every organic (O)
+  horizon - thin surface litter or a thick Histosol/muck/peat profile - now keeps its true
+  `hzdept_r`/`hzdepb_r` depth and is represented with organic-appropriate estimated properties
+  instead of being stripped and having the rest of the profile re-anchored to depth 0. **This
+  changes simulated output for any mukey with an O horizon** - a `[0, N]` depth-window query over
+  an O-horizon profile now returns that O horizon's own properties, not a deeper mineral
+  horizon's (this was the root cause of a real Histosol, mukey 115257 "Pungo muck", returning
+  bulk density ~7x too high for a `[0,5]` query). `remove_organic_layer()` remains available (now
+  exported) for callers who explicitly want the old mineral-surface-datum behavior; it only strips
+  organic layers whose total thickness is under `ORGANIC_LAYER_STRIP_MAX_THICKNESS_CM` (20 cm) and
+  returns thicker organic profiles unchanged. `classify_horizon_material()` is exported as well;
+  `is_organic_material()` is an internal shorthand for it.
+* `is_unsuitable()` gained an `exclude_organic` parameter (default `FALSE`, fully backward
+  compatible - every existing caller and test is unaffected) so organic horizons can be treated
+  as real, infillable soil material by the infill pipeline while bedrock/fragipan/duripan
+  restrictive layers remain excluded exactly as before.
+* New `classify_horizon_material()`/internal `is_organic_material()` (`R/utils.R`) is now the
+  single canonical organic-material signal package-wide (structural hzname/desgnmaster OR
+  compositional `om_r >= 20%`), replacing three previously-disconnected ad hoc checks (the
+  `organic_horizon` column, `is_unsuitable()`'s own O-pattern check, and scattered `om_r >= 20`
+  checks that only ever applied to bulk density).
+* New organic-material pedotransfer estimates for water retention (`estimate_organic_water_retention()`,
+  a bulk-density-driven decomposition-index proxy), CEC, pH, and rock-fragment volume
+  (`R/adapter-ssurgo-infill.R`), extending the existing Adams (1973) organic bulk-density model's
+  pattern. Real SSURGO-reported values on organic horizons are never overwritten by these -
+  organic-material texture in particular is left as genuinely missing rather than invented, since
+  peat/muck has no meaningful mineral sand/silt/clay fraction. Water-retention, CEC, and pH
+  organic estimates are documented approximations pending real KSSL organic-horizon lab data for
+  a calibrated fit.
+* Fixed `simulate_cokey_generalized()` silently discarding an entire horizon's simulated
+  properties (bulk density, om, etc.) whenever just one unrelated property (e.g. pH) had a
+  leftover NA in its low/representative/high triplet - `get_param_set()` now excludes that one
+  property up front, and the remaining per-row simulation falls back to independent per-property
+  draws (preserving every other property) if the joint correlated draw itself ever fails.
+
 ## Bug fix: rock fragment volume was never fetched at all by the default SSURGO pipeline
 
 * `execute_ssurgo_query_working()`'s SQL query only ever selected `chf.fragsize_r` from the

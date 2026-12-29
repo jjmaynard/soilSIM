@@ -1,5 +1,7 @@
 #' @title Soil Property Infilling System
-#' @description Comprehensive soil property infilling with automatic exclusion of unsuitable horizons
+#' @description Comprehensive soil property infilling: a six-strategy recovery hierarchy per
+#'   property, with restrictive layers (bedrock, Cr/Cd/Cx, fragipan/duripan, cemented) excluded and
+#'   organic (O) horizons treated as real material with organic-specific pedotransfer estimates
 #' @name soil_infilling
 NULL
 
@@ -12,8 +14,10 @@ NULL
 #' The single property-infilling orchestrator. Infills a whole property set in three phases -
 #' foundation (texture, bulk density, organic matter, rock fragments), water retention, then the
 #' remaining chemical properties - each property going through [infill_soil_property()]'s
-#' six-strategy hierarchy, with unsuitable horizons excluded throughout.
-#' [infill_ssurgo_data()] is a thin wrapper that calls this with the standard SSURGO property set.
+#' six-strategy hierarchy, with restrictive (unsuitable) horizons excluded throughout. Organic
+#' (O) horizons are not excluded: they are infilled with organic-appropriate estimates.
+#' [infill_ssurgo_data()] is a thin (internal) wrapper that calls this with the standard SSURGO
+#' property set.
 #'
 #' @param df Input soil data frame
 #' @param properties Vector of properties to process (NULL = auto-detect)
@@ -27,7 +31,20 @@ NULL
 #' @param required_properties Vector of properties that must be complete
 #' @param verbose Whether to print detailed progress messages
 #'
-#' @return Data frame with processed and infilled properties
+#' @details
+#' Phase 1 (foundation) processes `sandtotal`, `claytotal`, `silttotal`, `dbovendry`, `om`, `rfv`
+#' (in that order); Phase 2 handles `wthirdbar`/`wfifteenbar` (Saxton-Rawls where texture and bulk
+#' density columns exist, then the generic hierarchy for any remaining gaps, which includes the
+#' organic-horizon estimate); Phase 3 handles every other property (e.g. `ph1to1h2o`, `cec7`,
+#' `caco3`, `ec`, `ecec`, `gypsum`, `sar`). Only missing (`NA`) cells are filled: real reported
+#' values are never overwritten (except by an explicit `overwrite = TRUE` in
+#' [infill_water_retention_saxton_rawls_integrated()]). The `unsuitable_horizon` column is
+#' recomputed with `is_unsuitable(exclude_organic = TRUE)`, so afterwards it no longer marks
+#' organic horizons.
+#'
+#' @return Data frame with processed and infilled properties, plus the attributes
+#'   `processing_log` (per-property initial/final missing counts), `processing_time` (seconds) and
+#'   `properties_processed`.
 #'
 #' @family ssurgo-adapter
 #' @export
@@ -157,8 +174,21 @@ process_soil_properties_comprehensive <- function(df,
 
 #' Main Soil Property Infilling Function
 #'
-#' Version of the core infilling function with comprehensive recovery strategies
-#' and automatic exclusion of unsuitable horizons (R, Cr, O horizons).
+#' Core per-property infilling function. Fills missing representative (`_r`) values with a
+#' six-strategy recovery hierarchy and then fills the `_l`/`_h` range values. Restrictive layers
+#' (R, Cr/Cd/Cx, fragipan/duripan, cemented; see [is_unsuitable()]) are neither infilled nor used
+#' as sources. Organic (O) horizons are treated as real material: `unsuitable_horizon` is
+#' recomputed with `exclude_organic = TRUE`, and organic rows receive organic-appropriate estimates
+#' (see [related_property_estimation()]). Internal; reached through
+#' [process_soil_properties_comprehensive()].
+#'
+#' @details
+#' Strategies, each applied only to cells the previous one left missing: (1) horizon-name
+#' matching, (2) depth-weighted averaging within 20 cm, (3) within-component interpolation
+#' (per `cokey` group, via `process_property_group()`); (4) cross-component interpolation within
+#' 15 cm and (5) related-property estimation (whole data frame); (6) group-mean fallback (per
+#' group). `property_name = "rfv"` is dispatched to `infill_rfv_property_integrated()` instead.
+#' Each filled cell is tagged in the `infill_method` column.
 #'
 #' @param df Input soil data frame
 #' @param property_name Name of the property to infill
@@ -166,7 +196,8 @@ process_soil_properties_comprehensive <- function(df,
 #' @param max_depth Maximum depth for infilling (default: 250 cm)
 #' @param verbose Whether to provide detailed progress messages
 #'
-#' @return Data frame with infilled property data
+#' @return Data frame with the `<property>_r` (and `_l`/`_h`) columns infilled where possible,
+#'   plus `unsuitable_horizon`, `infill_method` and `property_data_complete` columns.
 #'
 #' @keywords internal
 infill_soil_property <- function(df,
@@ -203,8 +234,14 @@ infill_soil_property <- function(df,
   clean_result <- clean_property_data(df, property_name, verbose = FALSE)
   df <- clean_result$data
 
-  # Detect unsuitable horizons
-  df$unsuitable_horizon <- is_unsuitable(df, hzname_col = "hzname")
+  # Detect unsuitable horizons. is_unsuitable() (R/utils.R) would otherwise flag every
+  # "O"-designated horizon unsuitable using the same rule as restrictive layers (bedrock/
+  # fragipan/duripan) - right for those (no real material to model), wrong here: organic
+  # material is real, common soil material with defensible organic-appropriate pedotransfer
+  # estimates (related_property_estimation()'s organic branches, one per property type).
+  # exclude_organic = TRUE un-flags it for every property's infill hierarchy, not just bulk
+  # density - see the Histosol bulk-density handoff and its follow-up organic-horizon redesign.
+  df$unsuitable_horizon <- is_unsuitable(df, hzname_col = "hzname", exclude_organic = TRUE)
 
   # Get property configuration
   if (is.null(property_config)) {
@@ -298,8 +335,10 @@ infill_soil_property <- function(df,
 #'
 #' The single property-value cleaner for the whole package: parse string/factor cells to
 #' numeric, null non-finite values, optionally flag statistical outliers, then clamp to
-#' hardcoded physical-plausibility bounds. Both the tabular pipeline
-#' (`process_ssurgo_data()`) and the infilling hierarchy (`infill_soil_property()`) call this.
+#' hardcoded physical-plausibility bounds (relaxed for organic-material rows when an `om_r`
+#' column is present: lower bulk-density floor, higher water-retention/CEC ceilings). Both the
+#' tabular pipeline (`process_ssurgo_data()`) and the infilling hierarchy
+#' (`infill_soil_property()`) call this.
 #'
 #' @param df Input data frame.
 #' @param property_name Name of the property to clean.
@@ -422,8 +461,11 @@ clean_property_data <- function(df,
       }
 
       # Always: clamp to hardcoded physical-plausibility bounds (a sanity clamp, not an
-      # outlier policy).
-      df[[col]] <- apply_basic_range_limits(df[[col]], property_name)
+      # outlier policy). om_r (when present) relaxes the dbovendry/dbthirdbar floor and raises
+      # the wthirdbar/wfifteenbar/awc/cec7/cec82/ecec ceilings for organic-material horizons -
+      # see apply_basic_range_limits().
+      om_r_vec <- if ("om_r" %in% names(df)) df$om_r else NULL
+      df[[col]] <- apply_basic_range_limits(df[[col]], property_name, om_r = om_r_vec)
     }
   }
 
@@ -467,7 +509,16 @@ default_property_config <- function(property_name) {
   new_soilSIM_property_config(.default_property_config_raw(property_name))
 }
 
-#' @keywords internal
+#' Raw Default Property Configuration
+#'
+#' The plain-list defaults behind [default_property_config()]: `type`, `units`, `typical_range`,
+#' `fallback_range` and type-specific flags for texture, bulk density, water retention, rock
+#' fragments (`rfv`), CEC, pH and organic matter/carbon properties, or a generic fallback for any
+#' other name (including `caco3`, `ec`, `gypsum`, `sar`).
+#'
+#' @param property_name Name of the soil property.
+#' @return Named list of configuration values.
+#' @noRd
 .default_property_config_raw <- function(property_name) {
 
   # Texture properties
@@ -482,14 +533,18 @@ default_property_config <- function(property_name) {
     ))
   }
 
-  # Bulk density
-  else if (property_name == 'dbovendry') {
+  # Bulk density (oven-dry and third-bar are the same physical quantity on
+  # slightly different moisture bases - share type/range/om-awareness so a
+  # fix to one (e.g. the organic-matter pedotransfer fallback) isn't silently
+  # dbovendry-only)
+  else if (property_name %in% c('dbovendry', 'dbthirdbar')) {
     return(list(
       type = 'bulk_density',
       units = 'g/cm^3',
       typical_range = c(0.8, 2.2),
       fallback_range = 0.15,
-      horizon_effects = TRUE
+      horizon_effects = TRUE,
+      om_dependent = TRUE
     ))
   }
 
@@ -1239,6 +1294,13 @@ infill_missing_property_data <- function(group, property_name, problematic_mask,
 #' @param problematic_mask Logical vector for problematic horizons
 #'
 #' @return Data frame with fallback-filled values
+#'
+#' @details For `dbovendry_r`/`dbthirdbar_r`, sources are additionally split by whether they're
+#'   organic material (`om_r >= ORGANIC_MATERIAL_OM_THRESHOLD`) so this last-resort mean never
+#'   mixes a Histosol/muck horizon's bulk density with an unrelated mineral horizon's (or vice
+#'   versa) just because they happen to share a component - the two materials' bulk densities
+#'   differ by roughly an order of magnitude and aren't interchangeable "neighbors". Falls back
+#'   to the unsplit mean if a group has no same-class suitable source.
 apply_group_fallback_mean <- function(group, property_col, problematic_mask) {
 
   has_depth <- all(c('hzdept_r', 'hzdepb_r') %in% names(group))
@@ -1253,24 +1315,56 @@ apply_group_fallback_mean <- function(group, property_col, problematic_mask) {
 
     suitable_group <- group[suitable_mask, ]
 
-    if (has_depth && nrow(suitable_group) > 0) {
-      depth_weighted_mean <- calculate_depth_weighted_mean(suitable_group, property_col)
-    } else if (nrow(suitable_group) > 0) {
-      depth_weighted_mean <- mean(suitable_group[[property_col]], na.rm = TRUE)
-    } else {
-      depth_weighted_mean <- NA
+    is_bd_property <- property_col %in% c("dbovendry_r", "dbthirdbar_r")
+    has_om <- "om_r" %in% names(group)
+
+    if (!"infill_method" %in% names(group)) {
+      group$infill_method <- ""
     }
 
-    if (!is.na(depth_weighted_mean)) {
-      group[[property_col]][remaining_missing] <- depth_weighted_mean
+    if (is_bd_property && has_om) {
+      target_is_organic <- !is.na(group$om_r) & group$om_r >= ORGANIC_MATERIAL_OM_THRESHOLD
 
-      # Update tracking
-      if (!"infill_method" %in% names(group)) {
-        group$infill_method <- ""
+      for (organic_class in c(TRUE, FALSE)) {
+        class_missing <- remaining_missing & target_is_organic == organic_class
+        if (!any(class_missing)) next
+
+        source_is_organic <- !is.na(suitable_group$om_r) &
+          suitable_group$om_r >= ORGANIC_MATERIAL_OM_THRESHOLD
+        same_class_source <- suitable_group[source_is_organic == organic_class, ]
+
+        # No same-class source in this component - fall back to the unsplit mean rather than
+        # leaving the cell NA.
+        source_group <- if (nrow(same_class_source) > 0) same_class_source else suitable_group
+
+        class_mean <- if (has_depth && nrow(source_group) > 0) {
+          calculate_depth_weighted_mean(source_group, property_col)
+        } else if (nrow(source_group) > 0) {
+          mean(source_group[[property_col]], na.rm = TRUE)
+        } else {
+          NA
+        }
+
+        if (!is.na(class_mean)) {
+          group[[property_col]][class_missing] <- class_mean
+          group$infill_method[class_missing] <- paste0(group$infill_method[class_missing],
+                                                        property_col, ":group_fallback; ")
+        }
+      }
+    } else {
+      if (has_depth && nrow(suitable_group) > 0) {
+        depth_weighted_mean <- calculate_depth_weighted_mean(suitable_group, property_col)
+      } else if (nrow(suitable_group) > 0) {
+        depth_weighted_mean <- mean(suitable_group[[property_col]], na.rm = TRUE)
+      } else {
+        depth_weighted_mean <- NA
       }
 
-      group$infill_method[remaining_missing] <- paste0(group$infill_method[remaining_missing],
-                                                       property_col, ":group_fallback; ")
+      if (!is.na(depth_weighted_mean)) {
+        group[[property_col]][remaining_missing] <- depth_weighted_mean
+        group$infill_method[remaining_missing] <- paste0(group$infill_method[remaining_missing],
+                                                         property_col, ":group_fallback; ")
+      }
     }
   }
 
@@ -1394,8 +1488,13 @@ infill_property_by_horizon_name <- function(group, property_col, problematic_mas
 
 #' Infill Rock Fragment Volume
 #'
-#' Specialized infilling for rock fragment volume with context-aware estimation
-#' and integration with the main workflow.
+#' Specialized rock-fragment-volume infilling. Organic-material rows (see
+#' `classify_horizon_material()`) with a missing `rfv_r` get a near-zero estimate up front
+#' (`rfv_r = 0.5`, `rfv_l = 0`, `rfv_h = 3`; tag `rfv:related_organic_near_zero`). Every other
+#' suitable, in-depth row goes through [impute_rfv_values()] (which keeps an exact zero as
+#' `0/0/0`), then `_l`/`_h` gaps are filled by the generic range infilling. Suitability uses the
+#' existing `unsuitable_horizon` column if present, otherwise
+#' `is_unsuitable(exclude_organic = TRUE)`.
 #'
 #' @param df Input data frame
 #' @param max_depth Maximum depth for processing
@@ -1413,11 +1512,15 @@ infill_rfv_property_integrated <- function(df, max_depth = DEFAULT_MAX_DEPTH_CM,
   # Ensure essential columns
   df <- ensure_infilling_columns(df, verbose = FALSE)
 
-  # Determine processing mask
+  # Determine processing mask. This function is dispatched directly from infill_soil_property()'s
+  # RFV early-return, before that function's general-path unsuitable_horizon assignment - so a
+  # missing column here isn't "no suitability info available", it's "not computed yet". Compute
+  # it explicitly (exclude_organic = TRUE, matching every other property's infill hierarchy)
+  # rather than defaulting to "everything is suitable".
   suitable_mask <- if ("unsuitable_horizon" %in% names(df)) {
     !df$unsuitable_horizon
   } else {
-    rep(TRUE, nrow(df))
+    !is_unsuitable(df, hzname_col = "hzname", exclude_organic = TRUE)
   }
 
   if ("hzdepb_r" %in% names(df)) {
@@ -1425,6 +1528,21 @@ infill_rfv_property_integrated <- function(df, max_depth = DEFAULT_MAX_DEPTH_CM,
     process_mask <- suitable_mask & depth_mask
   } else {
     process_mask <- suitable_mask
+  }
+
+  # Organic material structurally carries ~no rock fragments - fill missing rfv on organic rows
+  # with a near-zero estimate up front (r=0.5, l=0, h=3: a small nominal band, not exactly 0, to
+  # avoid a degenerate triangular distribution downstream), before the generic per-row imputation
+  # loop below runs on the remaining (non-organic) rows.
+  organic_mask <- is_organic_material(df)
+  rfv_missing_organic <- process_mask & organic_mask & is.na(df$rfv_r)
+  if (any(rfv_missing_organic)) {
+    df$rfv_r[rfv_missing_organic] <- 0.5
+    df$rfv_l[rfv_missing_organic] <- 0
+    df$rfv_h[rfv_missing_organic] <- 3
+    df$infill_method[rfv_missing_organic] <- paste0(df$infill_method[rfv_missing_organic],
+                                                     "rfv:related_organic_near_zero; ")
+    process_mask <- process_mask & !rfv_missing_organic
   }
 
   process_indices <- which(process_mask)
@@ -1472,7 +1590,13 @@ infill_rfv_property_integrated <- function(df, max_depth = DEFAULT_MAX_DEPTH_CM,
 #' Water Retention Estimation using Saxton-Rawls
 #'
 #' Estimates missing water retention values using Saxton-Rawls equations
-#' with rock fragment correction, integrated with the main workflow.
+#' with rock fragment correction, integrated with the main workflow. Requires `claytotal_r`,
+#' `sandtotal_r`, `silttotal_r` and `dbovendry_r`; only rows with complete, finite texture and bulk
+#' density are estimated (missing `rfv_r` counts as 0, missing `om_r` as 2 percent). Existing
+#' reported `wthirdbar_r`/`wfifteenbar_r` values are kept unless `overwrite = TRUE`. Organic
+#' horizons are not excluded by the suitability mask, but they have no real mineral texture, so
+#' their water retention comes from the organic estimate in [related_property_estimation()]
+#' instead.
 #'
 #' @param df Input data frame
 #' @param max_depth Maximum depth for estimation
@@ -1517,9 +1641,13 @@ infill_water_retention_saxton_rawls_integrated <- function(df,
     if (!"wfifteenbar_h" %in% names(df)) df$wfifteenbar_h <- NA_real_
   }
 
-  # Ensure unsuitable horizon detection
+  # Ensure unsuitable horizon detection. exclude_organic = TRUE: Saxton-Rawls itself still can't
+  # run without real mineral texture (organic horizons are handled by their own PTF branch in
+  # related_property_estimation() instead), but this mask must not permanently exclude organic
+  # rows from the *generic*-hierarchy pass that follows Saxton-Rawls (see infill_ssurgo_data()'s
+  # Phase 2) - that pass is where the organic water-retention PTF actually runs.
   if (!"unsuitable_horizon" %in% names(df)) {
-    df$unsuitable_horizon <- is_unsuitable(df)
+    df$unsuitable_horizon <- is_unsuitable(df, exclude_organic = TRUE)
   }
 
   # Determine processing mask
@@ -1864,6 +1992,7 @@ apply_data_filtering <- function(df, remove_unsuitable, remove_incomplete,
 #' @param df Final data frame
 #' @param start_time Start time
 #' @param end_time End time
+#' @return Called for its logging side effect; returns `NULL` invisibly.
 generate_processing_summary <- function(processing_log, df, start_time, end_time) {
 
   log_message("INFO", "=== PROCESSING COMPLETE ===", category = "Summary")
@@ -2063,9 +2192,17 @@ detect_statistical_outliers_soil_aware <- function(values, df, property_name) {
       )
     ))
 
-  } else if (property_name == "dbovendry") {
-    # Bulk density: only flag physically impossible values
-    impossible_outliers <- (values < 0.3 | values > 3.5) & !is.na(values)
+  } else if (property_name %in% c("dbovendry", "dbthirdbar")) {
+    # Bulk density: only flag physically impossible values. Organic-material horizons
+    # (high om_r) get a much lower floor - see apply_basic_range_limits() for why.
+    om_r <- if ("om_r" %in% names(df)) df$om_r else NULL
+    floor_vec <- if (!is.null(om_r) && length(om_r) == length(values)) {
+      ifelse(!is.na(om_r) & om_r >= ORGANIC_MATERIAL_OM_THRESHOLD,
+             ORGANIC_BULK_DENSITY_FLOOR, 0.3)
+    } else {
+      0.3
+    }
+    impossible_outliers <- (values < floor_vec | values > 3.5) & !is.na(values)
 
     return(list(
       outliers = impossible_outliers,
@@ -2105,9 +2242,16 @@ detect_statistical_outliers_soil_aware <- function(values, df, property_name) {
 #'
 #' @param values Numeric vector
 #' @param property_name Property name
+#' @param om_r Optional numeric vector (same length as `values`) of horizon organic-matter
+#'   percent. When supplied, horizons at or above `ORGANIC_MATERIAL_OM_THRESHOLD` (organic
+#'   material territory) get relaxed limits: for `dbovendry`/`dbthirdbar` a much lower floor
+#'   (`ORGANIC_BULK_DENSITY_FLOOR`) instead of the mineral-soil `0.3` (real organic-material
+#'   bulk density commonly runs 0.1-0.25 g/cm^3), and for `wthirdbar`, `wfifteenbar`, `awc`,
+#'   `cec7`, `cec82` and `ecec` a higher ceiling (`ORGANIC_WTHIRDBAR_CEILING`,
+#'   `ORGANIC_WFIFTEENBAR_CEILING`, `ORGANIC_AWC_CEILING`, `ORGANIC_CEC_CEILING`).
 #'
 #' @return Constrained values
-apply_basic_range_limits <- function(values, property_name) {
+apply_basic_range_limits <- function(values, property_name, om_r = NULL) {
 
   if (all(is.na(values))) return(values)
 
@@ -2142,7 +2286,39 @@ apply_basic_range_limits <- function(values, property_name) {
     caco3 = c(0, 100), gypsum = c(0, 100), ec = c(0, 100), sar = c(0, 100)
   )
 
-  if (property_name %in% names(limits)) {
+  organic_ceilings <- list(
+    wthirdbar = ORGANIC_WTHIRDBAR_CEILING, wfifteenbar = ORGANIC_WFIFTEENBAR_CEILING,
+    awc = ORGANIC_AWC_CEILING, cec7 = ORGANIC_CEC_CEILING, cec82 = ORGANIC_CEC_CEILING,
+    ecec = ORGANIC_CEC_CEILING
+  )
+
+  if (property_name %in% c("dbovendry", "dbthirdbar")) {
+    range_limits <- limits[[property_name]]
+
+    has_om <- !is.null(om_r) && length(om_r) == length(values)
+    floor_vec <- if (has_om) {
+      ifelse(!is.na(om_r) & om_r >= ORGANIC_MATERIAL_OM_THRESHOLD,
+             ORGANIC_BULK_DENSITY_FLOOR, range_limits[1])
+    } else {
+      range_limits[1]
+    }
+
+    values[values < floor_vec | values > range_limits[2]] <- NA
+  } else if (property_name %in% names(organic_ceilings)) {
+    # Water retention / CEC: organic-material rows get a much higher ceiling than mineral soil -
+    # see ORGANIC_WTHIRDBAR_CEILING's own docs for why.
+    range_limits <- limits[[property_name]]
+
+    has_om <- !is.null(om_r) && length(om_r) == length(values)
+    ceiling_vec <- if (has_om) {
+      ifelse(!is.na(om_r) & om_r >= ORGANIC_MATERIAL_OM_THRESHOLD,
+             organic_ceilings[[property_name]], range_limits[2])
+    } else {
+      range_limits[2]
+    }
+
+    values[values < range_limits[1] | values > ceiling_vec] <- NA
+  } else if (property_name %in% names(limits)) {
     range_limits <- limits[[property_name]]
     values[values < range_limits[1] | values > range_limits[2]] <- NA
   } else {
@@ -2418,13 +2594,16 @@ get_contextual_spread <- function(row, property_name, context_ranges, property_c
 #' Impute Rock Fragment Volume (RFV) Values for One Row
 #'
 #' Row-level RFV imputation: texture-informed defaults when `rfv_r` is
-#' missing, floor handling for near-zero values, and a simple
-#' proportional-spread `_l/_h` estimate (+/-30%, clamped to `[0.05, 85]`)
-#' for valid representative values.
+#' missing (0.5 percent when sand + silt + clay sum to 95-105, else 2 percent), an exact zero
+#' passed through as the degenerate triplet `0/0/0` (a genuine zero-fragment horizon is a valid
+#' value, not a gap), a floor for non-zero near-zero values (`0 < rfv_r <= 0.01` becomes
+#' 0.1 with `_l = 0.05`, `_h = 0.5`), and otherwise a proportional-spread `_l/_h` estimate
+#' (+/-30%, `_l` at least 0.05, `_h` at most 85; `rfv_r` clamped to `[0.1, 85]`). Reported
+#' `_l`/`_h` values are replaced by this spread.
 #'
 #' @param row A one-row data frame or list with `claytotal_r`/`sandtotal_r`/
 #'   `silttotal_r`/`rfv_r` fields.
-#' @return A one-row data frame with `rfv_l`/`rfv_r`/`rfv_h` set.
+#' @return A one-row data frame (all input fields carried through) with `rfv_l`/`rfv_r`/`rfv_h` set.
 #' @family ssurgo-adapter
 #' @export
 impute_rfv_values <- function(row) {
@@ -2534,9 +2713,10 @@ impute_rfv_values <- function(row) {
 #' @param bulk_density Bulk density (g/cm^3), clamped to `[0.6, 2.5]`.
 #' @param rfv_pct Rock fragment volume percentage, clamped to `[0, 95]`.
 #' @param om_pct Organic matter percentage, clamped to `[0.1, 50]`.
-#' @return A list of estimated water retention values (field capacity,
-#'   wilting point, and their `_l/_h` spread) - see the function body for
-#'   the exact returned fields.
+#' @return A list with `field_capacity`, `wilting_point`, `field_capacity_l`,
+#'   `field_capacity_h`, `wilting_point_l`, `wilting_point_h` (percent volumetric water, rounded
+#'   to 2 places; the `_l`/`_h` band is +/-`SAXTON_RAWLS_RANGE_FRAC`, 15 percent) and
+#'   `available_water_capacity` (`field_capacity - wilting_point`).
 #' @keywords internal
 compute_saxton_rawls <- function(sand_pct, clay_pct, silt_pct, bulk_density, rfv_pct = 0, om_pct = 2) {
 
@@ -2587,6 +2767,57 @@ compute_saxton_rawls <- function(sand_pct, clay_pct, silt_pct, bulk_density, rfv
     wilting_point_h = round(min(45, wilting_point + wp_spread), 2),
     available_water_capacity = round(field_capacity - wilting_point, 2)
   ))
+}
+
+#' Organic-Matter Bulk-Density Pedotransfer Estimate
+#'
+#' Estimates oven-dry-basis bulk density for organic-material (Histosol/muck/peat) horizons
+#' from `om_r` alone, via the Adams (1973) organic-matter/mineral bulk-density mixing model:
+#' the horizon is treated as a mix of organic matter (particle bulk density
+#' `ORGANIC_MATTER_PARTICLE_BD`) and mineral material (particle bulk density
+#' `MINERAL_SOIL_PARTICLE_BD`), combined harmonically by mass fraction. Used as a
+#' [related_property_estimation()] fallback so a missing oven-dry BD on an organic horizon
+#' isn't left to the generic group/depth fallback strategies, which have no way to avoid
+#' borrowing from an unrelated mineral horizon elsewhere in the same component.
+#'
+#' @param om_pct Numeric vector of organic-matter percent (0-100).
+#' @return Numeric vector of estimated bulk density (g/cm^3), same length as `om_pct`.
+#' @keywords internal
+estimate_organic_bulk_density <- function(om_pct) {
+  om_pct <- pmax(0.1, pmin(om_pct, 100))
+  mineral_pct <- 100 - om_pct
+  bd <- 100 / (om_pct / ORGANIC_MATTER_PARTICLE_BD + mineral_pct / MINERAL_SOIL_PARTICLE_BD)
+  round(bd, 3)
+}
+
+#' Organic-Material Water-Retention Pedotransfer Estimate (Approximate)
+#'
+#' Estimates field capacity (`wthirdbar`) or wilting point (`wfifteenbar`) for organic-material
+#' (Histosol/muck/peat) horizons from oven-dry bulk density alone, via a decomposition-index
+#' proxy: lower bulk density (fibric/undecomposed peat, ~0.05-0.1 g/cm^3) retains more water at
+#' both potentials than higher bulk density (sapric/muck, ~0.2-0.35 g/cm^3), interpolated
+#' linearly between literature-typical bracket values (fibric: field capacity ~85%, wilting
+#' point ~45%; sapric: field capacity ~60%, wilting point ~25%) and clamped to that bracket.
+#'
+#' This is a documented approximation, not a calibrated pedotransfer function - no single
+#' established organic-soil water-retention PTF exists the way Saxton-Rawls exists for mineral
+#' soil. Revisit if/when KSSL organic-horizon water-retention lab data becomes available for a
+#' real fit. Used by [related_property_estimation()]'s water-retention branch, checked before
+#' Saxton-Rawls (which needs real mineral texture and is meaningless for organic material).
+#'
+#' @param db Oven-dry bulk density (g/cm^3), one value per horizon.
+#' @param property_name Either `"wthirdbar"` (field capacity) or `"wfifteenbar"` (wilting point).
+#' @return Numeric vector of estimated water content (percent, matching `wthirdbar_r`/
+#'   `wfifteenbar_r`'s SSURGO units), same length as `db`.
+#' @keywords internal
+estimate_organic_water_retention <- function(db, property_name) {
+  db <- pmax(0.05, pmin(db, 0.35))
+  frac <- (db - 0.05) / (0.35 - 0.05)  # 0 = most fibric, 1 = most sapric
+  if (property_name == "wthirdbar") {
+    round((0.85 - frac * (0.85 - 0.60)) * 100, 1)
+  } else {
+    round((0.45 - frac * (0.45 - 0.25)) * 100, 1)
+  }
 }
 
 #' Depth Weighted Property Infill
@@ -2787,6 +3018,26 @@ cross_component_property_interpolation <- function(group, property_col) {
   source_mids <- source_mids[valid_source_mask]
   source_values <- source_values[valid_source_mask]
 
+  # Bulk density (dbovendry/dbthirdbar) is compared by depth *midpoint* here, across different
+  # components of the same mukey - which breaks down for a thick organic horizon (e.g. a 0-183cm
+  # Histosol O horizon has its midpoint deep in the profile, ~92cm) matching some other
+  # component's ordinary mineral horizon that merely happens to sit at a similar depth. Restrict
+  # matches to the same organic/mineral classification for this property so cross-component
+  # interpolation never mixes the two (see apply_group_fallback_mean()'s matching guard, and the
+  # Histosol bulk-density handoff this was written for).
+  is_bd_property <- property_col %in% c("dbovendry_r", "dbthirdbar_r")
+  has_om <- "om_r" %in% names(group)
+  target_is_organic <- if (is_bd_property && has_om) {
+    !is.na(group$om_r) & group$om_r >= ORGANIC_MATERIAL_OM_THRESHOLD
+  } else {
+    NULL
+  }
+  source_is_organic <- if (is_bd_property && has_om) {
+    !is.na(group$om_r[source_indices]) & group$om_r[source_indices] >= ORGANIC_MATERIAL_OM_THRESHOLD
+  } else {
+    NULL
+  }
+
   missing_indices <- which(missing_mask)
   depth_tolerance <- 15  # 15 cm tolerance for similar depths
 
@@ -2801,6 +3052,10 @@ cross_component_property_interpolation <- function(group, property_col) {
 
     depth_diffs <- abs(target_mid - source_mids)
     within_tolerance <- (depth_diffs <= depth_tolerance) & (source_indices != idx)
+
+    if (!is.null(target_is_organic)) {
+      within_tolerance <- within_tolerance & (source_is_organic == target_is_organic[idx])
+    }
 
     if (!any(within_tolerance)) next
 
@@ -2837,11 +3092,17 @@ cross_component_property_interpolation <- function(group, property_col) {
 #' Related Property Estimation
 #'
 #' Estimates missing values from pedologically-related properties, using
-#' property-type-specific relationships (e.g. texture sum-to-100 constraint,
-#' clay/organic-matter based CEC estimation, clay-based water retention,
-#' horizon/organic-matter adjusted pH, depth/horizon/clay adjusted organic
-#' matter, texture-adjusted bulk density). Only suitable horizons are
-#' estimated.
+#' property-type-specific relationships: texture sum-to-100 constraint (never applied to organic
+#' material, whose texture stays missing); water retention via Saxton-Rawls for mineral rows
+#' (a crude clay-linear model only as last resort) and a bulk-density-driven organic estimate
+#' (`estimate_organic_water_retention()`) for organic rows; CEC from clay and organic matter
+#' (organic rows: an organic-matter-driven estimate of 80-350 cmol(+)/kg); pH from horizon letter
+#' and organic matter (organic rows: 5.5 with an explicit 3.5-7.5 `_l`/`_h` band); depth/horizon/clay
+#' adjusted organic matter; and bulk density (organic rows: `estimate_organic_bulk_density()` with a
+#' +/-20 percent `_l`/`_h` band; other rows a texture-linear estimate). Organic rows are
+#' identified with `is_organic_material()` (hzname/desgnmaster O, or `om_r >= 20`). Only
+#' suitable horizons (and, for bulk density and pH, organic rows) are estimated, and only cells that
+#' are missing.
 #'
 #' @param group Data frame group to process
 #' @param property_name Name of the property to estimate
@@ -2853,16 +3114,32 @@ related_property_estimation <- function(group, property_name, property_config) {
   property_col <- paste0(property_name, "_r")
   if (!property_col %in% names(group)) return(group)
 
+  # unsuitable_horizon is computed upstream (infill_soil_property(), exclude_organic = TRUE) so
+  # organic horizons already flow through suitable_mask/missing_mask normally here, just like any
+  # other real soil material - the only remaining wrinkle is `related_properties`: bulk_density's
+  # and ph's *default* property configs deliberately leave it unset (a pre-existing legacy
+  # characteristic - see the dedicated no-op tests), which would otherwise return before ever
+  # reaching those two types' organic branches below even under the unconfigured default. Bypass
+  # that gate specifically (and only) when the property is organic-material-aware AND has a
+  # genuinely organic row missing a value.
   suitable_mask <- if ("unsuitable_horizon" %in% names(group)) {
     !group$unsuitable_horizon
   } else {
     rep(TRUE, nrow(group))
   }
 
-  if (is.null(property_config$related_properties)) return(group)
+  organic_bypass_types <- c('bulk_density', 'ph')
+  organic_missing <- property_config$type %in% organic_bypass_types &&
+    any(is.na(group[[property_col]]) & is_organic_material(group))
+
+  if (is.null(property_config$related_properties) && !organic_missing) return(group)
 
   missing_mask <- is.na(group[[property_col]]) & suitable_mask
-  if (!any(missing_mask)) return(group)
+  if (organic_missing) {
+    missing_mask <- missing_mask | (is.na(group[[property_col]]) & is_organic_material(group))
+  }
+
+  if (!any(missing_mask) && !organic_missing) return(group)
 
   if (!"infill_method" %in% names(group)) {
     group$infill_method <- ""
@@ -2878,14 +3155,19 @@ related_property_estimation <- function(group, property_name, property_config) {
     group
   }
 
-  # Texture properties - use sum constraint (sand + clay + silt ~= 100%)
+  # Texture properties - use sum constraint (sand + clay + silt ~= 100%). Never invent texture
+  # for a horizon that's missing it *because* it's organic material (peat/muck structurally has
+  # no meaningful mineral sand/silt/clay fraction) - excluded from can_estimate below. This never
+  # touches real reported texture on an organic-designated horizon: missing_mask/idx_all already
+  # only include cells that were NA to begin with, so genuinely-measured SSURGO values are
+  # untouched either way.
   if (property_config$type == 'texture') {
     texture_cols <- paste0(property_config$related_properties, "_r")
     available_cols <- intersect(texture_cols, names(group))
 
     if (length(available_cols) >= 2) {
       other_mat <- as.matrix(group[idx_all, available_cols, drop = FALSE])
-      can_estimate <- rowSums(!is.na(other_mat)) >= 2
+      can_estimate <- rowSums(!is.na(other_mat)) >= 2 & !is_organic_material(group)[idx_all]
       sum_others <- rowSums(other_mat, na.rm = TRUE)
       estimated_value <- pmax(0, pmin(100, 100 - sum_others))
 
@@ -2895,8 +3177,10 @@ related_property_estimation <- function(group, property_name, property_config) {
     }
   }
 
-  # Water retention. Preferred: the Saxton-Rawls pedotransfer function, per row, wherever the
-  # inputs (sand + silt + clay + bulk density) are present - the same PTF
+  # Water retention. Organic-material rows are handled first, since Saxton-Rawls fundamentally
+  # needs real mineral sand/silt/clay fractions and is meaningless for peat/muck (which
+  # structurally has none). Everything else: the Saxton-Rawls pedotransfer function, per row,
+  # wherever the inputs (sand + silt + clay + bulk density) are present - the same PTF
   # process_soil_properties_comprehensive() / infill_ssurgo_data() run in their dedicated
   # water-retention phase, so this strategy stays consistent with them. The crude clay-linear
   # model is kept ONLY as the genuine last resort, for rows where Saxton-Rawls cannot run.
@@ -2904,17 +3188,42 @@ related_property_estimation <- function(group, property_name, property_config) {
            property_name %in% c('wthirdbar', 'wfifteenbar') &&
            'claytotal_r' %in% names(group)) {
 
+    is_org <- is_organic_material(group)[idx_all]
+
+    # --- Organic-material branch: bulk-density-driven decomposition-index proxy (approximate;
+    # no established organic-soil water-retention PTF exists the way Saxton-Rawls exists for
+    # mineral soil - see estimate_organic_water_retention()'s own roxygen). Falls back to the
+    # Adams (1973) bulk-density estimate when dbovendry_r is itself still missing.
+    organic_idx <- idx_all[is_org]
+    if (length(organic_idx)) {
+      db_for_wr <- group$dbovendry_r[organic_idx]
+      needs_db_estimate <- is.na(db_for_wr)
+      if (any(needs_db_estimate) && 'om_r' %in% names(group)) {
+        db_for_wr[needs_db_estimate] <- estimate_organic_bulk_density(group$om_r[organic_idx][needs_db_estimate])
+      }
+      has_db <- !is.na(db_for_wr)
+      if (any(has_db)) {
+        fill_idx <- organic_idx[has_db]
+        group[[property_col]][fill_idx] <- estimate_organic_water_retention(db_for_wr[has_db], property_name)
+        group <- mark_estimated_vec(group, fill_idx, "related_organic_ptf")
+      }
+    }
+
+    # --- Everything else: existing Saxton-Rawls / clay-linear path, restricted to the remaining
+    # (non-organic) rows.
+    mineral_idx <- idx_all[!is_org]
+
     sr_cols <- c('sandtotal_r', 'silttotal_r', 'claytotal_r', 'dbovendry_r')
     have_sr <- all(sr_cols %in% names(group))
-    om_vec  <- if ('om_r'  %in% names(group)) group$om_r[idx_all]  else rep(NA_real_, length(idx_all))
-    rfv_vec <- if ('rfv_r' %in% names(group)) group$rfv_r[idx_all] else rep(NA_real_, length(idx_all))
-    clay_vec <- group[['claytotal_r']][idx_all]
+    om_vec  <- if ('om_r'  %in% names(group)) group$om_r[mineral_idx]  else rep(NA_real_, length(mineral_idx))
+    rfv_vec <- if ('rfv_r' %in% names(group)) group$rfv_r[mineral_idx] else rep(NA_real_, length(mineral_idx))
+    clay_vec <- group[['claytotal_r']][mineral_idx]
 
-    estimated_value <- rep(NA_real_, length(idx_all))
-    method_tag      <- rep(NA_character_, length(idx_all))
+    estimated_value <- rep(NA_real_, length(mineral_idx))
+    method_tag      <- rep(NA_character_, length(mineral_idx))
 
-    for (j in seq_along(idx_all)) {
-      i <- idx_all[j]
+    for (j in seq_along(mineral_idx)) {
+      i <- mineral_idx[j]
       sr_ok <- have_sr && all(is.finite(c(group$sandtotal_r[i], group$silttotal_r[i],
                                           group$claytotal_r[i], group$dbovendry_r[i])))
       if (sr_ok) {
@@ -2940,33 +3249,47 @@ related_property_estimation <- function(group, property_name, property_config) {
     }
 
     for (tag in stats::na.omit(unique(method_tag))) {
-      sel <- idx_all[which(method_tag == tag)]
+      sel <- mineral_idx[which(method_tag == tag)]
       group[[property_col]][sel] <- estimated_value[method_tag == tag]
       group <- mark_estimated_vec(group, sel, paste0("related_", tag))
     }
   }
 
-  # CEC - use clay and organic matter relationships
+  # CEC - use clay and organic matter relationships. Organic-material rows get an om-driven-only
+  # estimate with a real organic-soil ceiling (documented approximation, ~80-350 cmol(+)/kg -
+  # Histosol CEC commonly runs well above the mineral-calibrated 100 cap below) instead of the
+  # clay+om mineral formula, which understates organic CEC substantially.
   else if (property_config$type == 'cec') {
     clay <- if ('claytotal_r' %in% names(group)) group$claytotal_r[idx_all] else rep(NA_real_, length(idx_all))
     om <- if ('om_r' %in% names(group)) group$om_r[idx_all] else rep(NA_real_, length(idx_all))
+    is_org <- is_organic_material(group)[idx_all]
 
-    can_estimate <- !is.na(clay) | !is.na(om)
-    estimated_cec <- ifelse(is.na(clay), 0, clay * 0.5) + ifelse(is.na(om), 0, om * 20)
-    estimated_cec <- pmax(0, pmin(100, pmax(2, estimated_cec)))
+    mineral_cec <- pmax(0, pmin(100, pmax(2, ifelse(is.na(clay), 0, clay * 0.5) + ifelse(is.na(om), 0, om * 20))))
+    organic_cec <- pmin(350, pmax(80, ifelse(is.na(om), 150, om * 8)))
+    estimated_cec <- ifelse(is_org, organic_cec, mineral_cec)
+
+    can_estimate <- is_org | !is.na(clay) | !is.na(om)
 
     update_idx <- idx_all[can_estimate]
     group[[property_col]][update_idx] <- estimated_cec[can_estimate]
-    group <- mark_estimated_vec(group, update_idx, "related_clay_om")
+    group <- mark_estimated_vec(group, update_idx[is_org[can_estimate]], "related_organic_om")
+    group <- mark_estimated_vec(group, update_idx[!is_org[can_estimate]], "related_clay_om")
   }
 
-  # pH - use horizon and organic matter context
+  # pH - use horizon and organic matter context for mineral rows. Organic material gets its own
+  # branch: real organic-soil pH legitimately ranges from acidic ombrotrophic bogs (~3.5) to
+  # circumneutral minerotrophic fens (~7+), so a single point estimate can't be precise - use a
+  # commonly-cited organic-soil median (5.5) as the point estimate but set an explicitly wide
+  # _l/_h band (3.5/7.5) directly, rather than deferring to the generic +/-0.5 fallback spread,
+  # which would understate the real uncertainty.
   else if (property_config$type == 'ph') {
+    is_org <- is_organic_material(group)[idx_all]
+
     estimated_ph <- rep(6.2, length(idx_all))
 
     if ('hzname' %in% names(group)) {
       hz <- group$hzname[idx_all]
-      has_hz <- !is.na(hz)
+      has_hz <- !is.na(hz) & !is_org
       first_letter <- substr(toupper(as.character(hz)), 1, 1)
       estimated_ph <- estimated_ph + ifelse(has_hz & first_letter == 'A', -0.3, 0) +
         ifelse(has_hz & first_letter == 'C', 0.2, 0)
@@ -2974,11 +3297,24 @@ related_property_estimation <- function(group, property_name, property_config) {
 
     if ('om_r' %in% names(group)) {
       om_vals <- group$om_r[idx_all]
-      estimated_ph <- estimated_ph + ifelse(!is.na(om_vals) & om_vals > 5, -0.4, 0)
+      estimated_ph <- estimated_ph + ifelse(!is_org & !is.na(om_vals) & om_vals > 5, -0.4, 0)
     }
 
+    estimated_ph[is_org] <- 5.5
+
     group[[property_col]][idx_all] <- pmax(3.0, pmin(10.0, estimated_ph))
-    group <- mark_estimated_vec(group, idx_all, "related_horizon_om")
+    group <- mark_estimated_vec(group, idx_all[!is_org], "related_horizon_om")
+    group <- mark_estimated_vec(group, idx_all[is_org], "related_organic_wide_uncertainty")
+
+    org_idx <- idx_all[is_org]
+    if (length(org_idx)) {
+      l_col <- paste0(property_name, "_l")
+      h_col <- paste0(property_name, "_h")
+      if (!l_col %in% names(group)) group[[l_col]] <- NA_real_
+      if (!h_col %in% names(group)) group[[h_col]] <- NA_real_
+      group[[l_col]][org_idx] <- 3.5
+      group[[h_col]][org_idx] <- 7.5
+    }
   }
 
   # Organic matter - use depth and horizon relationships
@@ -3011,21 +3347,61 @@ related_property_estimation <- function(group, property_name, property_config) {
     group <- mark_estimated_vec(group, idx_all, "related_depth_horizon")
   }
 
-  # Bulk density - use texture relationship if available
-  else if (property_config$type == 'bulk_density' &&
-           any(c('sandtotal_r', 'claytotal_r') %in% names(group))) {
-    clay <- if ('claytotal_r' %in% names(group)) group$claytotal_r[idx_all] else rep(NA_real_, length(idx_all))
-    sand <- if ('sandtotal_r' %in% names(group)) group$sandtotal_r[idx_all] else rep(NA_real_, length(idx_all))
+  # Bulk density (dbovendry/dbthirdbar). Two independent sub-estimates:
+  #
+  # 1. Organic-material horizons: an Adams (1973)-style organic-matter/mineral bulk-density
+  #    mixing model driven by om_r alone. NASIS rarely carries oven-dry BD on organic horizons at
+  #    all, so a missing value there is routine, not anomalous - and the generic group/depth
+  #    fallback strategies (which borrow from *any* suitable horizon in the same component/
+  #    mukey) can otherwise substitute a completely unrelated mineral horizon's bulk density for
+  #    a shallow Histosol/muck surface horizon, since they have no way to tell the two materials
+  #    apart. Handled first, before those fallbacks run. Computed directly off `group` (not
+  #    `idx_all`) since this needs to run even under bulk density's unconfigured default config
+  #    (see the early-return bypass above) - sets `_l`/`_h` directly rather than relying on
+  #    infill_property_range_values()'s later range-infill pass.
+  #
+  # 2. Everything else (ordinary mineral horizons missing bulk density, with texture available):
+  #    the original texture-linear estimate, unchanged - only reached for rows the organic
+  #    sub-estimate above didn't already fill.
+  else if (property_config$type == 'bulk_density') {
+    {
+      # The organic estimate needs an organic-matter value; rows without one are left missing.
+      organic <- is_organic_material(group)
+      has_om <- if ("om_r" %in% names(group)) !is.na(group$om_r) else rep(FALSE, nrow(group))
+      bd_missing <- is.na(group[[property_col]]) & organic & has_om
 
-    can_estimate <- !is.na(clay) | !is.na(sand)
-    base_bd <- rep(1.4, length(idx_all))
-    base_bd <- base_bd - ifelse(is.na(clay), 0, (clay - 20) * 0.01)
-    base_bd <- base_bd + ifelse(is.na(sand), 0, (sand - 50) * 0.005)
-    estimated_bd <- pmax(0.8, pmin(2.2, base_bd))
+      if (any(bd_missing)) {
+        point_est <- estimate_organic_bulk_density(group$om_r[bd_missing])
+        group[[property_col]][bd_missing] <- point_est
 
-    update_idx <- idx_all[can_estimate]
-    group[[property_col]][update_idx] <- estimated_bd[can_estimate]
-    group <- mark_estimated_vec(group, update_idx, "related_texture")
+        l_col <- paste0(property_name, "_l")
+        h_col <- paste0(property_name, "_h")
+        if (!l_col %in% names(group)) group[[l_col]] <- NA_real_
+        if (!h_col %in% names(group)) group[[h_col]] <- NA_real_
+        spread <- point_est * ORGANIC_BD_RANGE_FRAC
+        group[[l_col]][bd_missing] <- pmax(ORGANIC_BULK_DENSITY_FLOOR, point_est - spread)
+        group[[h_col]][bd_missing] <- point_est + spread
+
+        group <- mark_estimated_vec(group, which(bd_missing), "related_organic_matter_ptf")
+      }
+    }
+
+    if (any(c('sandtotal_r', 'claytotal_r') %in% names(group))) {
+      # Organic rows never take the mineral texture estimate.
+      texture_idx <- idx_all[is.na(group[[property_col]][idx_all]) & !organic[idx_all]]
+      clay <- if ('claytotal_r' %in% names(group)) group$claytotal_r[texture_idx] else rep(NA_real_, length(texture_idx))
+      sand <- if ('sandtotal_r' %in% names(group)) group$sandtotal_r[texture_idx] else rep(NA_real_, length(texture_idx))
+
+      can_estimate <- !is.na(clay) | !is.na(sand)
+      base_bd <- rep(1.4, length(texture_idx))
+      base_bd <- base_bd - ifelse(is.na(clay), 0, (clay - 20) * 0.01)
+      base_bd <- base_bd + ifelse(is.na(sand), 0, (sand - 50) * 0.005)
+      estimated_bd <- pmax(0.8, pmin(2.2, base_bd))
+
+      update_idx <- texture_idx[can_estimate]
+      group[[property_col]][update_idx] <- estimated_bd[can_estimate]
+      group <- mark_estimated_vec(group, update_idx, "related_texture")
+    }
   }
 
   return(group)
@@ -3089,9 +3465,11 @@ process_property_group <- function(group, property_name,
 
   property_col <- paste0(property_name, "_r")
 
-  # Ensure unsuitable horizon detection for this group
+  # Ensure unsuitable horizon detection for this group. In the normal pipeline this column
+  # already exists (set upstream by infill_soil_property() with exclude_organic = TRUE) - this
+  # fallback only fires for a standalone/direct call to this function.
   if (!"unsuitable_horizon" %in% names(group)) {
-    group$unsuitable_horizon <- is_unsuitable(group, hzname_col = "hzname")
+    group$unsuitable_horizon <- is_unsuitable(group, hzname_col = "hzname", exclude_organic = TRUE)
   }
 
   # Apply depth constraints for this group
@@ -3137,7 +3515,7 @@ process_property_group_fallback <- function(group, property_name, property_confi
   property_col <- paste0(property_name, "_r")
 
   if (!"unsuitable_horizon" %in% names(group)) {
-    group$unsuitable_horizon <- is_unsuitable(group, hzname_col = "hzname")
+    group$unsuitable_horizon <- is_unsuitable(group, hzname_col = "hzname", exclude_organic = TRUE)
   }
 
   if ("hzdepb_r" %in% names(group)) {

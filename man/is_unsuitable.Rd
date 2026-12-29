@@ -9,35 +9,75 @@ is_unsuitable(
   hzname_col = "hzname",
   strict_mode = TRUE,
   custom_exclusions = NULL,
+  exclude_organic = FALSE,
   verbose = getOption("ssurgo.verbose", FALSE)
 )
 }
 \arguments{
-\item{data}{Soil horizon data with horizon designation information}
+\item{data}{Soil horizon data frame (one row per horizon).}
 
-\item{hzname_col}{Column name containing horizon designations (default = "hzname")}
+\item{hzname_col}{Column name containing horizon designations (default \code{"hzname"}).}
 
-\item{strict_mode}{Whether to use strict unsuitable criteria (default = TRUE)}
+\item{strict_mode}{Whether to also apply the strict depth and transitional-horizon rules
+(default \code{TRUE}).}
 
-\item{custom_exclusions}{Additional horizon patterns to exclude}
+\item{custom_exclusions}{Optional character vector of additional regular expressions; a
+horizon whose name matches any of them is flagged.}
 
-\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level progress messages print for the duration of this call (default \code{FALSE} - quiet). See \code{set_verbose_logging()}.}
+\item{exclude_organic}{When \code{FALSE} (default), organic (O) horizons are flagged unsuitable
+by the same rule as restrictive layers. When \code{TRUE}, organic horizons are NOT flagged
+(restrictive layers still are): organic material is real soil material, and the SSURGO
+infill pipeline passes \code{TRUE} so it can estimate organic-appropriate properties for these
+horizons instead of excluding them. See \code{\link[=classify_horizon_material]{classify_horizon_material()}}.}
+
+\item{verbose}{Logical; if \code{TRUE}, temporarily raises the package's log level so \code{INFO}-level
+messages print for the duration of this call (default \code{getOption("ssurgo.verbose", FALSE)},
+i.e. quiet). See \code{set_verbose_logging()}.}
 }
 \value{
-Logical vector indicating unsuitable horizons
+Logical vector, \code{length == nrow(data)}; \code{TRUE} marks an unsuitable horizon.
 }
 \description{
-Identifies horizons that should be excluded from soil property modeling
-based on horizon designation and characteristics. This is the centralized
-function used by all modules.
+Flags horizons that should be excluded from soil property modeling, based on the horizon
+designation and, when present, restriction columns. This is the single centralized flag used
+by every SSURGO stage (acquisition, processing, infilling) and by the GP/Monte Carlo engines.
 }
+\details{
+Rules, OR-combined (a horizon is unsuitable if any applies):
+\enumerate{
+\item Restrictive layers: \code{desgnmaster == "R"}, bedrock names (\code{R}, \verb{2R}), and the
+descriptor words \code{fragipan}, \code{duripan}, \code{petrocalcic}, \code{petrogypsic}, \code{cemented},
+\code{indurated}. See the known limitation below.
+\item Organic (O) horizons: \code{desgnmaster == "O"} or a name starting with \code{O} (optionally
+after a numeric prefix, e.g. \code{Oi}, \verb{2Oe}), unless \code{exclude_organic = TRUE}.
+\item If the columns \code{is_potentially_restrictive}, \code{missing_required_properties},
+\code{hzdept_r} and \code{restriction_top} all exist: horizons at or below \code{restriction_top} that are
+both potentially restrictive and missing required properties.
+\item If an \code{organic_horizon} column exists (and \code{exclude_organic = FALSE}): its \code{TRUE}
+rows.
+\item \code{strict_mode = TRUE}: horizons with \code{hzdept_r > 250} and horizon names matching
+\verb{^C$}, \verb{^C[0-9]}, \code{BC}, \code{CB}, \verb{2C}, \verb{3C}, \verb{4C} (case-sensitive, on the name as given).
+\item \code{custom_exclusions}: each regular expression, matched case-sensitively against the
+name as given.
+}
+If \code{hzname_col} is not a column of \code{data}, a warning is logged and all \code{FALSE} is returned.
+}
+\section{Known limitations}{
+
+The \code{Cr|Cd|Cx} and trailing-\code{m} (cemented) name patterns are applied to the upper-cased name
+but are case-sensitive, so they never match; \code{Cr}/\code{Cd}/\code{Cx} horizons are caught only if they
+also satisfy another rule (for example a strict-mode pattern).
+}
+
 \seealso{
 Other utilities: 
 \code{\link{available_properties}()},
+\code{\link{classify_horizon_material}()},
 \code{\link{default_config}()},
 \code{\link{default_diagnostics_config}()},
 \code{\link{default_property_synonyms}()},
 \code{\link{predefined_properties}()},
+\code{\link{remove_organic_layer}()},
 \code{\link{validate_data_quality}()}
 }
 \concept{utilities}
