@@ -397,11 +397,11 @@ test_that("fetch_ssurgo_percentiles() returns organic-appropriate bulk density f
   # old mineral-only apply_basic_range_limits()/related_property_estimation() bounds.
   res_wr <- fetch_ssurgo_percentiles(aoi, "wthirdbar", top_depth = 0, bottom_depth = 5)
   wr_p50 <- mean(terra::values(res_wr$values$P50), na.rm = TRUE)
-  expect_true(wr_p50 > 60)
+  expect_true(wr_p50 > 0.45)  # a volume fraction; SSURGO reports 0.50-0.53 for this O horizon
 
   res_cec <- fetch_ssurgo_percentiles(aoi, "cec7", top_depth = 0, bottom_depth = 5)
   cec_p50 <- mean(terra::values(res_cec$values$P50), na.rm = TRUE)
-  expect_true(cec_p50 > 100)
+  expect_true(cec_p50 > 100 && cec_p50 < 250)
 })
 
 ## Narrow, control-flow-only mocking (not a fixture-maintained SDA response) - see

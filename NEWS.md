@@ -13,6 +13,7 @@
 * Measured values on O horizons without `om_r` are no longer removed by mineral range limits.
 * Organic horizons with no organic donor get organic-width default `_l`/`_h` ranges for water
   retention, CEC, bulk density and organic matter instead of the narrow mineral spreads.
+* The organic CEC estimate is now `om_r * 2` cmol(+)/kg (was `om_r * 8`), held to 80-350.
 * Cache keys now carry a schema version, so fusion results cached by earlier code are recomputed.
 
 ## Restrictive-layer detection now matches Cr, Cd, Cx and cemented horizons (BREAKING)

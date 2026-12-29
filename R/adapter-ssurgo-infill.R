@@ -3177,7 +3177,7 @@ cross_component_property_interpolation <- function(group, property_col) {
 #' material, whose texture stays missing); water retention via Saxton-Rawls for mineral rows
 #' (a crude clay-linear model only as last resort) and a bulk-density-driven organic estimate
 #' (`estimate_organic_water_retention()`) for organic rows; CEC from clay and organic matter
-#' (organic rows: an organic-matter-driven estimate of 80-350 cmol(+)/kg); pH from horizon letter
+#' (organic rows: `om_r * 2` cmol(+)/kg, held to 80-350); pH from horizon letter
 #' and organic matter (organic rows: 5.5 with an explicit 3.5-7.5 `_l`/`_h` band); depth/horizon/clay
 #' adjusted organic matter; and bulk density (organic rows: `estimate_organic_bulk_density()` with a
 #' +/-20 percent `_l`/`_h` band; other rows a texture-linear estimate). Organic rows are
@@ -3344,8 +3344,8 @@ related_property_estimation <- function(group, property_name, property_config) {
   }
 
   # CEC - use clay and organic matter relationships. Organic-material rows get an om-driven-only
-  # estimate with a real organic-soil ceiling (documented approximation, ~80-350 cmol(+)/kg -
-  # Histosol CEC commonly runs well above the mineral-calibrated 100 cap below) instead of the
+  # estimate with a real organic-soil ceiling: om (percent) * 2, i.e. about 200 cmol(+)/kg for pure
+  # organic matter at pH 7 (a rule of thumb, not fitted), held to 80-350 - instead of the
   # clay+om mineral formula, which understates organic CEC substantially.
   else if (property_config$type == 'cec') {
     clay <- if ('claytotal_r' %in% names(group)) group$claytotal_r[idx_all] else rep(NA_real_, length(idx_all))
@@ -3353,7 +3353,7 @@ related_property_estimation <- function(group, property_name, property_config) {
     is_org <- .material_organic(group)[idx_all]
 
     mineral_cec <- pmax(0, pmin(100, pmax(2, ifelse(is.na(clay), 0, clay * 0.5) + ifelse(is.na(om), 0, om * 20))))
-    organic_cec <- pmin(350, pmax(80, ifelse(is.na(om), 150, om * 8)))
+    organic_cec <- pmin(350, pmax(80, ifelse(is.na(om), 150, om * 2)))
     estimated_cec <- ifelse(is_org, organic_cec, mineral_cec)
 
     can_estimate <- is_org | !is.na(clay) | !is.na(om)

@@ -22,7 +22,7 @@ property-type-specific relationships: texture sum-to-100 constraint (never appli
 material, whose texture stays missing); water retention via Saxton-Rawls for mineral rows
 (a crude clay-linear model only as last resort) and a bulk-density-driven organic estimate
 (\code{estimate_organic_water_retention()}) for organic rows; CEC from clay and organic matter
-(organic rows: an organic-matter-driven estimate of 80-350 cmol(+)/kg); pH from horizon letter
+(organic rows: \code{om_r * 2} cmol(+)/kg, held to 80-350); pH from horizon letter
 and organic matter (organic rows: 5.5 with an explicit 3.5-7.5 \verb{_l}/\verb{_h} band); depth/horizon/clay
 adjusted organic matter; and bulk density (organic rows: \code{estimate_organic_bulk_density()} with a
 +/-20 percent \verb{_l}/\verb{_h} band; other rows a texture-linear estimate). Organic rows are

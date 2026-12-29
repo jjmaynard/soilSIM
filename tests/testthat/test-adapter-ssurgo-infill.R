@@ -267,7 +267,7 @@ test_that("related_property_estimation() falls back to the Adams bulk-density es
 test_that("related_property_estimation() estimates organic CEC above the mineral-calibrated cap", {
   group <- make_horizon_row(hzname = "Oa", genhz = "O", claytotal_r = 5)
   group$cec7_r <- NA_real_
-  group$om_r <- 50
+  group$om_r <- 60
   group$unsuitable_horizon <- FALSE
   config <- default_property_config("cec7")
   res <- related_property_estimation(group, "cec7", config)
@@ -744,4 +744,14 @@ test_that("range infill keeps reported organic low/high values", {
     out <- infill_soil_property(d, property)
     expect_equal(unname(unlist(out[paste0(property, c("_l", "_r", "_h"))])), cases[[property]])
   }
+})
+
+test_that("organic CEC is estimated as om_r * 2, with an 80 floor", {
+  d <- data.frame(
+    cokey = c("a", "b"), hzname = c("Oa", "Oa"), hzdept_r = c(0, 0), hzdepb_r = c(20, 20),
+    om_r = c(65, 25), cec7_r = c(NA_real_, NA_real_), unsuitable_horizon = FALSE,
+    stringsAsFactors = FALSE
+  )
+  res <- related_property_estimation(d, "cec7", default_property_config("cec7"))
+  expect_equal(res$cec7_r, c(130, 80))
 })
