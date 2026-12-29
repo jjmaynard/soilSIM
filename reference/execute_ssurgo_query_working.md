@@ -3,9 +3,10 @@
 Builds and submits the SDA SQL query: `mapunit` INNER JOIN `component`
 INNER JOIN `chorizon`, LEFT JOIN `chfrags` (only when `rfv` is
 requested: `chf.chfragskey` and the `fragvol_*` values) and, when
-`include_restrictions = TRUE`, LEFT JOIN `corestrictions` and
-`chtexture`. Components without any `chorizon` row are dropped by the
-INNER JOIN (see
+`include_restrictions = TRUE`, LEFT JOIN `corestrictions` and, through
+the representative `chtexturegrp` record, `chtexture`. The
+`texcl`/`lieutex` values of a layered horizon are joined with `"; "`.
+Components without any `chorizon` row are dropped by the INNER JOIN (see
 [`fetch_ssurgo_all_components_working()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_all_components_working.md)).
 `properties` are matched exactly against `ssurgo_lookup$Property`.
 
@@ -45,6 +46,5 @@ execute_ssurgo_query_working(
 
 ## Value
 
-Data frame of raw query rows (one per horizon x fragment class x
-restriction x texture row), or an empty data frame when nothing is
-returned.
+Data frame of raw query rows (one per horizon x fragment record x
+restriction), or an empty data frame when nothing is returned.

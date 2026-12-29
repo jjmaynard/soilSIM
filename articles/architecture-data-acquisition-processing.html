@@ -314,11 +314,14 @@ requested + the requested <code>_l/_r/_h</code> property expressions +
 optional restriction columns), and joins <code>mapunit</code> →
 <code>component</code> → <code>chorizon</code> (INNER JOINs) →
 <code>chfrags</code> (LEFT JOIN, only when <code>"rfv"</code> is
-requested) and, if restrictions requested, <code>corestrictions</code> +
+requested) and, if restrictions requested, <code>corestrictions</code>
+and the representative <code>chtexturegrp</code> →
 <code>chtexture</code> (LEFT JOINs), ordered by
-<code>cokey, hzdept_r</code>. Because of the INNER JOIN on
-<code>chorizon</code>, a component with no horizon rows is absent from
-the result (see component recovery below). Executes via
+<code>cokey, hzdept_r</code>. A layered horizon has several texture
+rows; their <code>texcl</code>/<code>lieutex</code> values are joined
+with <code>"; "</code> so they do not repeat the horizon. Because of the
+INNER JOIN on <code>chorizon</code>, a component with no horizon rows is
+absent from the result (see component recovery below). Executes via
 <code><a href="http://ncss-tech.github.io/soilDB/reference/SDA_query.html" class="external-link">soilDB::SDA_query()</a></code>; on error, logs the failing query and
 re-raises via <code><a href="https://rdrr.io/r/base/stop.html" class="external-link">stop()</a></code>.</p>
 </div>

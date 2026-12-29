@@ -229,10 +229,13 @@ formats the mukey list as a quoted SQL `IN (...)` clause, builds the
 when `"rfv"` is requested + the requested `_l/_r/_h` property
 expressions + optional restriction columns), and joins `mapunit` →
 `component` → `chorizon` (INNER JOINs) → `chfrags` (LEFT JOIN, only when
-`"rfv"` is requested) and, if restrictions requested, `corestrictions` +
-`chtexture` (LEFT JOINs), ordered by `cokey, hzdept_r`. Because of the
-INNER JOIN on `chorizon`, a component with no horizon rows is absent
-from the result (see component recovery below). Executes via
+`"rfv"` is requested) and, if restrictions requested, `corestrictions`
+and the representative `chtexturegrp` → `chtexture` (LEFT JOINs),
+ordered by `cokey, hzdept_r`. A layered horizon has several texture
+rows; their `texcl`/`lieutex` values are joined with `"; "` so they do
+not repeat the horizon. Because of the INNER JOIN on `chorizon`, a
+component with no horizon rows is absent from the result (see component
+recovery below). Executes via
 [`soilDB::SDA_query()`](http://ncss-tech.github.io/soilDB/reference/SDA_query.md);
 on error, logs the failing query and re-raises via
 [`stop()`](https://rdrr.io/r/base/stop.html).

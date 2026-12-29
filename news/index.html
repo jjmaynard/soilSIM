@@ -66,6 +66,11 @@
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="soilsim-development-version">soilSIM (development version)<a class="anchor" aria-label="anchor" href="#soilsim-development-version"></a></h2>
 <div class="section level3">
+<h3 id="texture-fields-are-now-read-from-ssurgo-development-version">Texture fields are now read from SSURGO<a class="anchor" aria-label="anchor" href="#texture-fields-are-now-read-from-ssurgo-development-version"></a></h3>
+<ul><li>
+<code>chtexture</code> was joined on the wrong key, so <code>texcl</code> and <code>lieutex</code> were always empty. They are now read through the representative <code>chtexturegrp</code> record. In-lieu textures such as bedrock, cemented and indurated can now mark a horizon as potentially restrictive.</li>
+</ul></div>
+<div class="section level3">
 <h3 id="rock-fragment-volume-now-totals-every-chfrags-record-breaking-development-version">Rock-fragment volume now totals every <code>chfrags</code> record (BREAKING)<a class="anchor" aria-label="anchor" href="#rock-fragment-volume-now-totals-every-chfrags-record-breaking-development-version"></a></h3>
 <ul><li>Records without a fragment size were ignored, as were all but the first record of each size, so rocky horizons were undercounted or reported as 0%. <strong>This changes simulated output for rocky soils.</strong> Totals are capped at 95, and an unreported low or high total stays <code>NA</code> instead of 0.</li>
 <li>Rock-fragment records no longer duplicate horizon rows in the tabular download, which no longer returns a <code>fragsize_r</code> column.</li>
