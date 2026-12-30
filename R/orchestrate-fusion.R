@@ -143,13 +143,9 @@ fusion_inputs <- function(aoi_vect, source, configs, depth_windows, uncached = c
 
 #' Run Stage 1 Fusion for One Property/Depth over an AOI
 #'
-#' Gets the SSURGO prior and SOLUS likelihood percentile lists for one property and depth window,
-#' aligns them onto one grid (`align_prior_likelihood()`), then fuses via
-#' `fuse_property_adaptive()`. Each side is disk-cached (`R/cache.R`; kinds `"ssurgo"` and
-#' `"solus"`). The SSURGO prior is built from `fetch_ssurgo_mukey_raster()` +
-#' `simulate_ssurgo_mapunit_draws()` + `percentiles_from_draws()` (all in
-#' `R/adapter-ssurgo-simulate.R`); the SOLUS likelihood from `fetch_solus_percentiles()`
-#' (`R/adapter-solus.R`).
+#' Fuses one property over one depth window through `execute_fusion_run()`, with
+#' `ssurgo_prior_source()` as the prior and `solus_likelihood_source()` as the likelihood. Each
+#' source's percentiles are disk-cached (`R/cache.R`); the fused result is not.
 #'
 #' Compositional properties (`property_config$composition_group` set) are detected up front and
 #' delegated to `run_fusion_group()` instead, since they must be fetched/fit jointly.
@@ -217,10 +213,8 @@ fusion_inputs <- function(aoi_vect, source, configs, depth_windows, uncached = c
 #'
 #' The real draws are held in memory only for the duration of this one call, never disk-cached
 #' (see `simulate_ssurgo_mapunit_draws()`'s docs for why) - so raw_draws fusion (whether defaulted
-#' or explicit) forces a fresh simulation even when this AOI/property/depth-window's `"ssurgo"`
-#' percentile cache is already warm (the draws that produced that cached percentile summary weren't
-#' kept). That simulation still runs at most once per call regardless of cache state - it is shared
-#' with the percentile-cache-population step when both are needed in the same call.
+#' or explicit) forces a fresh simulation even when the SSURGO percentile cache is warm, and takes
+#' its percentiles from that same simulation.
 #' @keywords internal
 run_fusion <- function(aoi_vect, property_config, top_depth, bottom_depth,
                                composition_groups = NULL, property_configs = NULL,
@@ -253,12 +247,8 @@ run_fusion <- function(aoi_vect, property_config, top_depth, bottom_depth,
 #' Fuses a compositional group's members (currently only `"texture"`: clay/sand/silt) jointly via
 #' `fuse_texture_group()`, instead of one independent `run_fusion()` call per member -
 #' independent fusion measurably breaks sum-to-100. Each member's SSURGO/SOLUS percentiles are
-#' still fetched/cached per-property (so a later request for just one member's raw percentiles
-#' still hits cache), but the fusion itself runs once for the whole group, under a `"texture_group"`
-#' cache kind (`"texture_group_raw_draws"` when `prior_fusion_method = "raw_draws"` was requested -
-#' see the section below for why these must be distinct kinds), with each member's resulting
-#' posterior also seeded into a per-property `"posterior"`/`"posterior_raw_draws"` cache kind - so
-#' three sequential `run_fusion()` calls for clay, then sand, then silt trigger the joint
+#' disk-cached per property; the joint fusion runs again on every call, so three sequential
+#' `run_fusion()` calls for clay, then sand, then silt each fuse the whole group.
 #' fetch+fusion exactly once, not three times.
 #'
 #' @param aoi_vect A `terra::SpatVector` AOI.
@@ -295,9 +285,9 @@ run_fusion <- function(aoi_vect, property_config, top_depth, bottom_depth,
 #' whole group against the real joint (clay, sand, silt) Monte Carlo draws instead of independent
 #' percentile-reconstructed marginals - see `fuse_texture_group()`'s docs. It is checked across
 #' all members (not just one), since the group is always fused jointly regardless of which
-#' member's config carries the setting. This forces the shared simulation to run even when every
-#' member's own `"ssurgo"` percentile cache is already warm (the draws that produced those cached
-#' percentiles are not kept - see `simulate_ssurgo_mapunit_draws()`'s docs). Unset on every
+#' member's config carries the setting. This forces the shared simulation to run even when the
+#' members' SSURGO percentiles are cached (the draws that produced them are not kept - see
+#' `simulate_ssurgo_mapunit_draws()`'s docs). Unset on every
 #' member (default) uses the percentile-reconstruction path; unlike `run_fusion()`, the
 #' joint texture-group route does not default to raw draws.
 #' @keywords internal
@@ -323,9 +313,8 @@ run_fusion_group <- function(aoi_vect, group, composition_groups, property_confi
 #' The multi-property / multi-depth-window counterpart of [run_fusion()]: runs the
 #' expensive SSURGO Monte Carlo simulation **once** - covering every requested property and every
 #' depth window via [simulate_ssurgo_mapunit_draws()]'s `depth_windows` argument - then fuses each
-#' property/window against SOLUS, seeding the same per-property `"ssurgo"`/`"solus"`/`"posterior"`
-#' disk caches [run_fusion()] reads. A later single-property `run_fusion()` call for
-#' the same AOI/property/window therefore hits cache instead of re-simulating.
+#' property/window against SOLUS. Source percentiles are disk-cached as for [run_fusion()], so a
+#' later single-property call for the same AOI/property/window reuses them.
 #'
 #' Calling `run_fusion()` in a loop over N properties x M windows runs the (dominant-cost)
 #' per-cokey simulation N*M times, each discarding all but one of the ~9 jointly-simulated

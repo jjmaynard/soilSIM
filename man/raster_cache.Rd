@@ -26,6 +26,5 @@ Helpers layered on top (all internal): \code{mukey_grid_cache_key()} and
 \code{ssurgo_tabular_cache_key()} (depth-independent keys),
 \code{wrap_percentile_list()}/\code{unwrap_percentile_list()}/\code{is_valid_percentile_list()}/
 \code{cache_get_valid_percentiles()} (percentile-list values), and
-\code{wrap_nested_rasters()}/\code{unwrap_nested_rasters()}/\code{is_valid_group_result()}/
-\code{cache_get_valid_group_result()} (whole fusion results).
+\code{wrap_nested_rasters()}/\code{unwrap_nested_rasters()} (saving whole fusion results to a file).
 }
