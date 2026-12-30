@@ -6,7 +6,7 @@
 \description{
 Disk cache shared by the raster fusion pipeline: \code{build_cache_key()}/\code{cache_get()}/
 \code{cache_set()}/\code{CACHE_TTL_SECONDS} are called by \code{run_fusion()}/\code{run_fusion_group()}/
-\code{run_fusion_multiproperty()} (\code{R/core-fusion.R}), \code{fetch_ssurgo_mukey_raster()}/
+\code{run_fusion_multiproperty()} (\code{R/orchestrate-fusion.R}), \code{fetch_ssurgo_mukey_raster()}/
 \code{simulate_ssurgo_mapunit_draws()} (\code{R/adapter-ssurgo-simulate.R}), and (for OSD series
 horizons) \code{fetch_osd_horizons_cached()} (\code{R/core-simulation.R}).
 

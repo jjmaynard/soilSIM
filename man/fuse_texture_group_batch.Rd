@@ -53,8 +53,8 @@ cell-major) so results are unaffected.}
 
 \item{mukey_prior_texture_samples}{Optional - opts into \code{prior_fusion_method = "raw_draws"}.
 A named list, keyed by mukey (as
-character), each element an \verb{n_mc x 3} matrix (columns \code{clay_total}/\code{sand_total}/
-\code{silt_total}) of real joint texture draws for that mukey - see
+character), each element an \verb{n_mc x 3} matrix, read by position with one column per
+group member in member order, of real joint texture draws for that mukey - see
 \code{lookup_mukey_texture_draws()}. When supplied, \code{row_mat}'s last column must be the per-cell
 mukey code. \code{NULL} (default) uses the percentile-reconstruction path.}
 }

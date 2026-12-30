@@ -603,7 +603,7 @@ how far the posterior moves, including pixels where the likelihood dominates ins
 salinas_wkt <- "POLYGON((-121.66 36.60, -121.64 36.60, -121.64 36.62, -121.66 36.62, -121.66 36.60))"
 aoi <- terra::project(terra::vect(salinas_wkt, crs = "epsg:4326"), "epsg:5070")
 
-key <- build_cache_key(aoi, id = "clay", top_depth = 0, bottom_depth = 5, kind = "ssurgo")
+key <- build_cache_key(aoi, id = "clay", top_depth = 0, bottom_depth = 5, kind = "solus")
 key
 CACHE_TTL_SECONDS / 86400  # cache max-age, in days
 ```
@@ -611,7 +611,7 @@ CACHE_TTL_SECONDS / 86400  # cache max-age, in days
 `cache_get(key, ttl_seconds)`/`cache_set(key, kind, value)` are the generic get/set pair every
 fetch step above uses - a miss (absent, or older than `ttl_seconds`) returns `NULL` rather than
 erroring. The cache lives on disk, so the demo below uses a throw-away id/kind (not the real
-`clay`/`ssurgo` key above, which would overwrite a genuine cached prior) and removes its file
+`clay`/`solus` key above, which would overwrite a genuine cached entry) and removes its file
 afterwards:
 
 ```{r}
@@ -660,15 +660,15 @@ identical(terra::values(r), terra::values(r_restored))  # values round-tripped e
 
 Since `cache_get()`/`cache_set()` themselves don't wrap/unwrap automatically (not every cached value
 is a raster), every caller that caches raster values has to do this manually. Two internal
-helpers (`soilSIM:::`; only `unwrap_nested_rasters()` is exported) cover the two result shapes this
-pipeline actually caches:
+helpers (`soilSIM:::`; only `unwrap_nested_rasters()` is exported) cover the two shapes this
+pipeline saves:
 
 - `wrap_percentile_list()`/`unwrap_percentile_list()` - for the fixed `list(values = <SpatRasters>,
   probs = )` percentile shape `fetch_ssurgo_percentiles()`/`fetch_solus_percentiles()` return.
 - `wrap_nested_rasters()`/`unwrap_nested_rasters()` - a fully generic version for result structures
   whose shape isn't that fixed form, e.g. a `run_fusion()`/`run_fusion_group()` result, which nests
   `SpatRaster`s at `prior$values`, `likelihood$values`, and inside `posterior` (whose shape varies
-  by `dist`); `run_fusion_group()` caches its group result this way. It recurses into every list element, replacing each `SpatRaster` it finds with its
+  by `dist`). It recurses into every list element, replacing each `SpatRaster` it finds with its
   wrapped/unwrapped equivalent and leaving everything else untouched - which is exactly how this
   vignette's own `fusion_clay` object was loaded, back in Section "Reusing real data instead of
   fetching":

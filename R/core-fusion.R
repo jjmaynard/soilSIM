@@ -1672,8 +1672,8 @@ group_members <- function(group, composition_groups) {
 #'   cell-major) so results are unaffected.
 #' @param mukey_prior_texture_samples Optional - opts into `prior_fusion_method = "raw_draws"`.
 #'   A named list, keyed by mukey (as
-#'   character), each element an `n_mc x 3` matrix (columns `clay_total`/`sand_total`/
-#'   `silt_total`) of real joint texture draws for that mukey - see
+#'   character), each element an `n_mc x 3` matrix, read by position with one column per
+#'   group member in member order, of real joint texture draws for that mukey - see
 #'   `lookup_mukey_texture_draws()`. When supplied, `row_mat`'s last column must be the per-cell
 #'   mukey code. `NULL` (default) uses the percentile-reconstruction path.
 #' @return A `nrow(row_mat) x 5` matrix, columns `mu1, mu2, S11, S12, S22`.

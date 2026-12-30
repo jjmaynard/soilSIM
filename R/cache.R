@@ -2,7 +2,7 @@
 #'
 #' @description Disk cache shared by the raster fusion pipeline: `build_cache_key()`/`cache_get()`/
 #'   `cache_set()`/`CACHE_TTL_SECONDS` are called by `run_fusion()`/`run_fusion_group()`/
-#'   `run_fusion_multiproperty()` (`R/core-fusion.R`), `fetch_ssurgo_mukey_raster()`/
+#'   `run_fusion_multiproperty()` (`R/orchestrate-fusion.R`), `fetch_ssurgo_mukey_raster()`/
 #'   `simulate_ssurgo_mapunit_draws()` (`R/adapter-ssurgo-simulate.R`), and (for OSD series
 #'   horizons) `fetch_osd_horizons_cached()` (`R/core-simulation.R`).
 #'
