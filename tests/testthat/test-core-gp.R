@@ -1114,6 +1114,67 @@ test_that("apply_local_gp_adjustments() keeps texture summing to 100 while addin
   }
 })
 
+# texture draws whose sand/clay correlation is negative at the surface and positive below, plus a
+# property that is missing at the surface
+make_texture_data <- function(n = 400, depths = c(0, 20, 50, 100)) {
+  set.seed(7)
+  do.call(rbind, lapply(seq_along(depths), function(i) {
+    clay <- stats::rnorm(n, c(18, 22, 32, 28)[i], 3)
+    sand <- stats::rnorm(n, c(45, 40, 32, 36)[i], 4) + (if (i == 1) -0.8 else 0.8) * (clay - mean(clay))
+    data.frame(cokey = "1", hzdept_r = depths[i], simulation_number = seq_len(n),
+               sand_total = sand, silt_total = 100 - sand - clay, clay_total = clay,
+               soc = if (i == 1) NA_real_ else stats::rnorm(n, 2 - i / 4, 0.2))
+  }))
+}
+texture_cols <- c("sand_total", "silt_total", "clay_total")
+
+test_that("apply_local_gp_adjustments() keeps each depth's texture spread and correlation", {
+  input <- make_texture_data()
+  result <- apply_local_gp_adjustments(input, c(texture_cols, "soc"))
+
+  expect_equal(rowSums(result[texture_cols]), rep(100, nrow(result)), ignore_attr = TRUE)
+  for (d in unique(input$hzdept_r)) {
+    before <- input[input$hzdept_r == d, texture_cols]
+    after <- result[result$hzdept_r == d, texture_cols]
+    expect_lt(max(abs(vapply(after, stats::sd, 0) / vapply(before, stats::sd, 0) - 1)), 0.15)
+    expect_lt(max(abs(stats::cor(after) - stats::cor(before))), 0.1)
+  }
+})
+
+test_that("apply_local_gp_adjustments() leaves texture alone without preserve_correlations", {
+  input <- make_texture_data()
+  result <- apply_local_gp_adjustments(input, texture_cols, preserve_correlations = FALSE)
+  expect_identical(result[texture_cols], input[texture_cols])
+})
+
+test_that("apply_local_gp_adjustments() closes texture when only two fractions are requested", {
+  input <- make_texture_data()
+  result <- apply_local_gp_adjustments(input, c("sand_total", "clay_total"))
+  expect_equal(rowSums(result[texture_cols]), rep(100, nrow(result)), ignore_attr = TRUE)
+  expect_false(isTRUE(all.equal(result$clay_total, input$clay_total)))
+})
+
+test_that("apply_local_gp_adjustments() returns its input when no texture model can be fitted", {
+  depths <- c(0, 20, 50)
+  input <- data.frame(cokey = "1", hzdept_r = rep(depths, each = 5), simulation_number = 1:5,
+                      sand_total = 0.4, silt_total = 0.4, clay_total = 0.2)
+  expect_identical(apply_local_gp_adjustments(input, texture_cols), input)
+})
+
+test_that("apply_local_gp_adjustments() tolerates a missing fraction", {
+  input <- make_texture_data()
+  input[3, "clay_total"] <- NA
+  result <- apply_local_gp_adjustments(input, texture_cols)
+  expect_equal(rowSums(result[-3, texture_cols]), rep(100, nrow(result) - 1), ignore_attr = TRUE)
+})
+
+test_that("restore_depth_spread() keeps the adjusted ordering and carries the depth trend", {
+  start <- cbind(c(1, 2, 3, 4), c(10, 20, 30, 40))
+  # the same pairs reordered across draws, moved by (5, -1)
+  adjusted <- sweep(start[c(3, 1, 4, 2), ], 2, c(5, -1), "+")
+  expect_equal(restore_depth_spread(adjusted, start, rep(0, 4)), adjusted)
+})
+
 test_that("apply_local_gp_adjustments() runs end-to-end on adequately-varied synthetic data without error", {
   sim_data <- make_sim_data(cokeys = "1", depths = c(0, 20, 50, 100), n_sims = 10)
   cokey_data <- sim_data[sim_data$cokey == "1", ]

@@ -44,9 +44,11 @@ Fits per-component Gaussian-process depth models for the requested properties an
 applies their predicted trends to the component's simulation data.
 }
 \details{
-When all three texture fractions are requested (\code{sand_total}/\code{silt_total}/\code{clay_total} or
-\code{sandtotal}/\code{silttotal}/\code{claytotal}), they are adjusted as two isometric log-ratio coordinates and
-converted back, so every row still sums to 100.
+When the data hold all three texture fractions in percent (\code{sand_total}/\code{silt_total}/\code{clay_total}
+or \code{sandtotal}/\code{silttotal}/\code{claytotal}) and any of them is requested, all three are adjusted
+together as isometric log-ratio coordinates: each depth keeps its own compositions, reordered
+across simulations, so adjusted rows sum to 100. With \code{preserve_correlations = FALSE} texture is
+left as it came in.
 }
 \seealso{
 Other gp-modeling: 

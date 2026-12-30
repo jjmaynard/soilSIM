@@ -3,8 +3,9 @@
 ## Simulated texture did not sum to 100 after the depth adjustment
 
 * `apply_local_gp_adjustments()` remapped sand, silt and clay one at a time, so components with
-  three or more horizons could be several percent off 100. The three are now adjusted as two
-  isometric log-ratio coordinates. Simulated texture, and results derived from it, change.
+  three or more horizons could be several percent off 100. The three are now adjusted together,
+  and each depth keeps its own compositions. Simulated texture, and results derived from it,
+  change. Applying regional GP models (`"nrcs_gp"`) is not covered.
 
 ## AWC from water-retention posteriors was 100 times too small
 

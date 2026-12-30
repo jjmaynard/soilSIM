@@ -3532,14 +3532,50 @@ extract_nrcs_depth_trends <- function(gp_models, properties, depths = seq(0, 200
 # 3. LOCAL GP INTEGRATION FUNCTIONS
 # ============================================================================
 
+#' Give each depth back its compositions after the depth-trend adjustment
+#'
+#' The adjustment redraws each column on its own and pairs them by the surface depth's correlation.
+#' This keeps only the ordering it produced: each depth's starting pairs are reused whole, matched to
+#' the adjusted pairs by repeatedly splitting both sets at their medians, alternating coordinates.
+#' The change in the adjusted medians (the depth trend) is then added.
+#' @param adjusted,start Two-column matrices of adjusted and starting coordinates.
+#' @param depth Depth of each row.
+#' @return `adjusted`, with each depth's values taken from `start`.
+#' @keywords internal
+#' @noRd
+restore_depth_spread <- function(adjusted, start, depth) {
+  match_pairs <- function(want, have, k) {
+    if (length(want) < 2) return(cbind(want, have))
+    want <- want[order(adjusted[want, k])]
+    have <- have[order(start[have, k])]
+    low <- seq_len(length(want) %/% 2)
+    rbind(match_pairs(want[low], have[low], 3 - k), match_pairs(want[-low], have[-low], 3 - k))
+  }
+  result <- adjusted
+  for (d in unique(depth[!is.na(depth)])) {
+    rows <- which(depth == d & is.finite(rowSums(adjusted)) & is.finite(rowSums(start)))
+    if (!length(rows) || isTRUE(all(adjusted[rows, ] == start[rows, ]))) {
+      result[rows, ] <- start[rows, ]
+      next
+    }
+    trend <- apply(adjusted[rows, , drop = FALSE], 2, stats::median) -
+      apply(start[rows, , drop = FALSE], 2, stats::median)
+    m <- match_pairs(rows, rows, 1)
+    result[m[, 1], ] <- sweep(start[m[, 2], , drop = FALSE], 2, trend, "+")
+  }
+  result
+}
+
 #' Apply Local GP Adjustments
 #'
 #' Fits per-component Gaussian-process depth models for the requested properties and
 #' applies their predicted trends to the component's simulation data.
 #'
-#' When all three texture fractions are requested (`sand_total`/`silt_total`/`clay_total` or
-#' `sandtotal`/`silttotal`/`claytotal`), they are adjusted as two isometric log-ratio coordinates and
-#' converted back, so every row still sums to 100.
+#' When the data hold all three texture fractions in percent (`sand_total`/`silt_total`/`clay_total`
+#' or `sandtotal`/`silttotal`/`claytotal`) and any of them is requested, all three are adjusted
+#' together as isometric log-ratio coordinates: each depth keeps its own compositions, reordered
+#' across simulations, so adjusted rows sum to 100. With `preserve_correlations = FALSE` texture is
+#' left as it came in.
 #'
 #' @param cokey_data Simulation data for a single cokey
 #' @param properties Properties to adjust
@@ -3583,24 +3619,25 @@ apply_local_gp_adjustments <- function(cokey_data,
 
   # Sand, silt and clay are one composition: remapping each one on its own breaks the sum to 100.
   # So fit and adjust them as two ILR coordinates, then transform back.
-  texture <- Find(function(members) all(members %in% intersect(properties, names(cokey_data))),
-                  list(c("clay_total", "sand_total", "silt_total"),
-                       c("claytotal", "sandtotal", "silttotal")))
+  # any one requested fraction brings the other two with it, since they can only move together
+  texture <- Find(function(members) any(members %in% properties) && all(members %in% names(cokey_data)),
+                  texture_fraction_columns)
   if (!is.null(texture)) {
     parts <- lapply(cokey_data[texture], pmax, 1e-6)  # a zero fraction has no logarithm
-    z <- ilr_forward(parts[[1]], parts[[2]], parts[[3]])
-    cokey_data$texture_ilr1 <- z[, 1]
-    cokey_data$texture_ilr2 <- z[, 2]
-
+    z <- unname(ilr_forward(parts[[1]], parts[[2]], parts[[3]]))
+    cokey_data$texture_ilr1 <- cokey_data$texture_start1 <- z[, 1]
+    cokey_data$texture_ilr2 <- cokey_data$texture_start2 <- z[, 2]
     result <- apply_local_gp_adjustments(
       cokey_data, c(setdiff(properties, texture), "texture_ilr1", "texture_ilr2"),
       preserve_correlations = preserve_correlations, min_depths = min_depths, config = config,
       gp_control = gp_control, verbose = verbose
     )
-
-    ok <- is.finite(result$texture_ilr1) & is.finite(result$texture_ilr2)
-    result[ok, texture] <- as.data.frame(ilr_inverse(result$texture_ilr1[ok], result$texture_ilr2[ok]))
-    result$texture_ilr1 <- result$texture_ilr2 <- NULL
+    start <- cbind(result$texture_start1, result$texture_start2)
+    moved <- restore_depth_spread(cbind(result$texture_ilr1, result$texture_ilr2), start, result$hzdept_r)
+    # rows the adjustment did not move keep their fractions exactly as they came in
+    write <- which(is.finite(rowSums(moved)) & rowSums(moved != start | is.na(start)) > 0)
+    result[write, texture] <- as.data.frame(ilr_inverse(moved[write, 1], moved[write, 2]))
+    result$texture_ilr1 <- result$texture_ilr2 <- result$texture_start1 <- result$texture_start2 <- NULL
     return(result)
   }
 
@@ -4795,7 +4832,7 @@ get_property_constraints <- function(property) {
   )
 
   # Property-specific constraints
-  if (property %in% c("sand_total", "sandtotal", "clay_total", "claytotal", "silt_total", "silttotal")) {
+  if (property %in% unlist(texture_fraction_columns)) {
     constraints$range <- c(0, 100)
     constraints$preserve_distribution <- TRUE
     constraints$cross_property_rules <- "texture_sum"
@@ -4871,7 +4908,7 @@ correct_property_distribution <- function(adjusted_values, original_values, cons
 #' @keywords internal
 apply_cross_property_constraints <- function(data, properties) {
   # texture sum constraint
-  texture_props <- intersect(c("sand_total", "sandtotal", "clay_total", "claytotal", "silt_total", "silttotal"),
+  texture_props <- intersect(unlist(texture_fraction_columns),
                              properties)
 
   if (length(texture_props) >= 2) {
@@ -4938,7 +4975,8 @@ apply_individual_adjustments <- function(property_matrices, gp_predictions, dept
     current_matrix <- property_matrices[[prop]]
     gp_means <- gp_predictions[[prop]]
 
-    if (is.null(gp_means)) {
+    # texture coordinates are signed, so a ratio of their means is not a trend to scale by
+    if (is.null(gp_means) || startsWith(prop, "texture_ilr")) {
       adjusted_matrices[[prop]] <- current_matrix
       next
     }
