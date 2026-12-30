@@ -13,8 +13,8 @@ A fusion source.
 The likelihood adapter for \code{execute_fusion_run()}. A fusion source is a list with \code{name},
 \code{cache_kind} (must encode every source setting that changes what \code{fetch()} returns),
 \code{variable(config)} (the source variable \code{fetch()} reads for a config, which is part of its cache
-key), \code{has_draws} and \code{fetch(aoi_vect, configs, depth_windows, draws_for, joint)}. \code{fetch()} returns \code{NULL} when the
-source cannot serve the request, otherwise \code{list(percentiles=, draws=)}:
+key), \code{has_draws} and \code{fetch(aoi_vect, configs, depth_windows, draws_for, joint)}. \code{fetch()}
+returns \code{NULL} when the source cannot serve the request, otherwise \code{list(percentiles=, draws=)}:
 \code{percentiles[[id]][["top-bottom"]]} is \code{list(values=, probs=)} or \code{NULL}, in the units of the
 config's \code{bounds}; \code{draws[["top-bottom"]]}, for sources with \code{has_draws}, is
 \code{list(unit_raster=, property=, joint=)}, where \code{property[[id]]} and \code{joint[[group]]} are lists

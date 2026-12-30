@@ -392,8 +392,8 @@ fetch_solus_restriction_depth <- function(aoi_vect, variable = "anylithicdpt") {
 #' The likelihood adapter for `execute_fusion_run()`. A fusion source is a list with `name`,
 #' `cache_kind` (must encode every source setting that changes what `fetch()` returns),
 #' `variable(config)` (the source variable `fetch()` reads for a config, which is part of its cache
-#' key), `has_draws` and `fetch(aoi_vect, configs, depth_windows, draws_for, joint)`. `fetch()` returns `NULL` when the
-#' source cannot serve the request, otherwise `list(percentiles=, draws=)`:
+#' key), `has_draws` and `fetch(aoi_vect, configs, depth_windows, draws_for, joint)`. `fetch()`
+#' returns `NULL` when the source cannot serve the request, otherwise `list(percentiles=, draws=)`:
 #' `percentiles[[id]][["top-bottom"]]` is `list(values=, probs=)` or `NULL`, in the units of the
 #' config's `bounds`; `draws[["top-bottom"]]`, for sources with `has_draws`, is
 #' `list(unit_raster=, property=, joint=)`, where `property[[id]]` and `joint[[group]]` are lists

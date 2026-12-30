@@ -47,11 +47,11 @@ execute_fusion_run <- function(aoi_vect, configs, depth_windows, prior_source, l
   }
 
   prior <- resolve_fusion_inputs(aoi_vect, prior_source, configs, depth_windows,
-                         uncached = c(draws_for, unlist(joint, use.names = FALSE)),
-                         draws_for = draws_for, joint = joint, whole = !is.null(seed))
+                                 uncached = c(draws_for, unlist(joint, use.names = FALSE)),
+                                 draws_for = draws_for, joint = joint, whole = !is.null(seed))
   if (is.null(prior)) return(NULL)
   likelihood <- resolve_fusion_inputs(aoi_vect, likelihood_source, configs, depth_windows,
-                              whole = !is.null(seed))
+                                      whole = !is.null(seed))
   if (is.null(likelihood)) return(NULL)
 
   result <- lapply(configs, function(cfg) {
@@ -112,7 +112,7 @@ execute_fusion_run <- function(aoi_vect, configs, depth_windows, prior_source, l
 #' @return `list(percentiles=, draws=)`, or `NULL` if a needed `fetch()` returned `NULL`.
 #' @keywords internal
 resolve_fusion_inputs <- function(aoi_vect, source, configs, depth_windows, uncached = character(),
-                          draws_for = character(), joint = list(), whole = FALSE) {
+                                  draws_for = character(), joint = list(), whole = FALSE) {
   window_names <- vapply(depth_windows, build_depth_window_name, character(1))
   key <- function(id, i) {
     build_cache_key(aoi_vect, paste(configs[[id]]$id, source$variable(configs[[id]]), sep = "_"),
@@ -404,7 +404,7 @@ run_fusion_multiproperty <- function(aoi_vect, property_configs, depth_windows,
   result <- execute_fusion_run(
     aoi_vect, property_configs[setdiff(names(property_configs), stray)], depth_windows,
     prior_source = build_ssurgo_prior_source(n_mc = n_mc, seed = seed, parallel = parallel,
-                                       n_cores = n_cores),
+                                             n_cores = n_cores),
     likelihood_source = build_solus_likelihood_source(),
     groups = groups, seed = seed, resampling = resampling, verbose = verbose, simplify = simplify
   )
