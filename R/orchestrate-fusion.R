@@ -1,6 +1,6 @@
 # Fusion run orchestration: run_fusion(), run_fusion_group(), run_fusion_multiproperty(), and the
 # execute_fusion_run() they share. The fusion math lives in core-fusion.R; data sources are passed
-# in (see solus_likelihood_source() for what a fusion source is), so nothing here names one beyond
+# in (see build_solus_likelihood_source() for what a fusion source is), so nothing here names one beyond
 # choosing the two defaults.
 
 #' Turn a Fusion Run's Request into Posteriors
@@ -16,7 +16,7 @@
 #' @param aoi_vect A `terra::SpatVector` AOI.
 #' @param configs Named list of property configs; each name equals its `$id`.
 #' @param depth_windows List of `c(top, bottom)` pairs in cm.
-#' @param prior_source,likelihood_source Fusion sources, see `solus_likelihood_source()`.
+#' @param prior_source,likelihood_source Fusion sources, see `build_solus_likelihood_source()`.
 #' @param groups Named list: composition group to its member ids, which must all be in `configs`.
 #'   A group uses the prior's draws only when a member sets `prior_fusion_method = "raw_draws"`, and
 #'   gets no result unless every member has both inputs.
@@ -30,7 +30,7 @@ execute_fusion_run <- function(aoi_vect, configs, depth_windows, prior_source, l
   resampling <- match.arg(resampling)
   if (!is.null(seed)) set.seed(seed)
 
-  window_names <- vapply(depth_windows, depth_window_name, character(1))
+  window_names <- vapply(depth_windows, build_depth_window_name, character(1))
   singles <- setdiff(names(configs), unlist(groups, use.names = FALSE))
 
   # which properties are fused against the prior's draws
@@ -46,11 +46,11 @@ execute_fusion_run <- function(aoi_vect, configs, depth_windows, prior_source, l
     }, groups)
   }
 
-  prior <- fusion_inputs(aoi_vect, prior_source, configs, depth_windows,
+  prior <- resolve_fusion_inputs(aoi_vect, prior_source, configs, depth_windows,
                          uncached = c(draws_for, unlist(joint, use.names = FALSE)),
                          draws_for = draws_for, joint = joint, whole = !is.null(seed))
   if (is.null(prior)) return(NULL)
-  likelihood <- fusion_inputs(aoi_vect, likelihood_source, configs, depth_windows,
+  likelihood <- resolve_fusion_inputs(aoi_vect, likelihood_source, configs, depth_windows,
                               whole = !is.null(seed))
   if (is.null(likelihood)) return(NULL)
 
@@ -111,9 +111,9 @@ execute_fusion_run <- function(aoi_vect, configs, depth_windows, prior_source, l
 #' @param whole Whether any fetch covers every config and depth window, not only what is missing.
 #' @return `list(percentiles=, draws=)`, or `NULL` if a needed `fetch()` returned `NULL`.
 #' @keywords internal
-fusion_inputs <- function(aoi_vect, source, configs, depth_windows, uncached = character(),
+resolve_fusion_inputs <- function(aoi_vect, source, configs, depth_windows, uncached = character(),
                           draws_for = character(), joint = list(), whole = FALSE) {
-  window_names <- vapply(depth_windows, depth_window_name, character(1))
+  window_names <- vapply(depth_windows, build_depth_window_name, character(1))
   key <- function(id, i) {
     build_cache_key(aoi_vect, configs[[id]]$id, depth_windows[[i]][[1]], depth_windows[[i]][[2]],
                     source$cache_kind)
@@ -153,7 +153,7 @@ fusion_inputs <- function(aoi_vect, source, configs, depth_windows, uncached = c
 #' Run Stage 1 Fusion for One Property/Depth over an AOI
 #'
 #' Fuses one property over one depth window through `execute_fusion_run()`, with
-#' `ssurgo_prior_source()` as the prior and `solus_likelihood_source()` as the likelihood. Each
+#' `build_ssurgo_prior_source()` as the prior and `build_solus_likelihood_source()` as the likelihood. Each
 #' source's percentiles are disk-cached (`R/cache.R`); the fused result is not.
 #'
 #' Compositional properties (`property_config$composition_group` set) are detected up front and
@@ -243,8 +243,8 @@ run_fusion <- function(aoi_vect, property_config, top_depth, bottom_depth,
   result <- execute_fusion_run(
     aoi_vect, stats::setNames(list(property_config), property_config$id),
     list(c(top_depth, bottom_depth)),
-    prior_source = ssurgo_prior_source(seed = seed, parallel = parallel, n_cores = n_cores),
-    likelihood_source = solus_likelihood_source(),
+    prior_source = build_ssurgo_prior_source(seed = seed, parallel = parallel, n_cores = n_cores),
+    likelihood_source = build_solus_likelihood_source(),
     seed = seed, resampling = resampling, verbose = TRUE
   )
   leaf <- result[[property_config$id]][[1]]
@@ -308,8 +308,8 @@ run_fusion_group <- function(aoi_vect, group, composition_groups, property_confi
 
   result <- execute_fusion_run(
     aoi_vect, property_configs[member_ids], list(c(top_depth, bottom_depth)),
-    prior_source = ssurgo_prior_source(seed = seed, parallel = parallel, n_cores = n_cores),
-    likelihood_source = solus_likelihood_source(),
+    prior_source = build_ssurgo_prior_source(seed = seed, parallel = parallel, n_cores = n_cores),
+    likelihood_source = build_solus_likelihood_source(),
     groups = stats::setNames(list(member_ids), group), seed = seed, resampling = resampling
   )
   leaves <- lapply(result, `[[`, 1)
@@ -383,7 +383,7 @@ run_fusion_multiproperty <- function(aoi_vect, property_configs, depth_windows,
       !all(vapply(depth_windows, ok_pair, logical(1)))) {
     stop("run_fusion_multiproperty(): `depth_windows` must be a non-empty list of c(top, bottom) pairs with bottom > top.")
   }
-  window_names <- vapply(depth_windows, depth_window_name, character(1))
+  window_names <- vapply(depth_windows, build_depth_window_name, character(1))
 
   ## --- partition standalone vs compositional-group configs -------------------
   is_group <- vapply(property_configs, function(cfg) !is.null(cfg$composition_group), logical(1))
@@ -403,9 +403,9 @@ run_fusion_multiproperty <- function(aoi_vect, property_configs, depth_windows,
 
   result <- execute_fusion_run(
     aoi_vect, property_configs[setdiff(names(property_configs), stray)], depth_windows,
-    prior_source = ssurgo_prior_source(n_mc = n_mc, seed = seed, parallel = parallel,
+    prior_source = build_ssurgo_prior_source(n_mc = n_mc, seed = seed, parallel = parallel,
                                        n_cores = n_cores),
-    likelihood_source = solus_likelihood_source(),
+    likelihood_source = build_solus_likelihood_source(),
     groups = groups, seed = seed, resampling = resampling, verbose = verbose, simplify = simplify
   )
   if (is.null(result)) return(NULL)

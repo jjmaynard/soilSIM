@@ -32,7 +32,7 @@ Rscript data-raw/generate_architecture_articles.R   # after editing docs/NN_*.md
 3. **Core** (meant to be data-source agnostic): `core-*.R`, `statistics.R`, `diagnostics*.R`.
 4. **Support**: `utils.R`, `config.R`, `logging.R`, `io.R`, `cache.R`, `parallel.R`, `classes.R`, etc.
 
-The core works on any low/representative/high triplet or prior/likelihood pair. Raster fusion takes a prior source and a likelihood source (by default SSURGO and SOLUS100); a new data source is another constructor of the same shape as `solus_likelihood_source()`. The tabular core (`core-gp.R`, `core-simulation.R`, `core-montecarlo.R`) still uses SSURGO identifiers.
+The core works on any low/representative/high triplet or prior/likelihood pair. Raster fusion takes a prior source and a likelihood source (by default SSURGO and SOLUS100); a new data source is another constructor of the same shape as `build_solus_likelihood_source()`. The tabular core (`core-gp.R`, `core-simulation.R`, `core-montecarlo.R`) still uses SSURGO identifiers.
 
 Two pipelines share the core: a **tabular** one (SSURGO acquire -> process/infill -> distribution fit -> correlated Monte Carlo -> GP depth trends) and a **raster fusion** one (SSURGO mukey draws + SOLUS percentiles -> posterior `SpatRaster`).
 

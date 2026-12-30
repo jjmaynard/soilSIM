@@ -401,7 +401,7 @@ fetch_solus_restriction_depth <- function(aoi_vect, variable = "anylithicdpt") {
 #' SOLUS100 reads each config's `solus_variable` and has no draws.
 #' @return A fusion source.
 #' @keywords internal
-solus_likelihood_source <- function() {
+build_solus_likelihood_source <- function() {
   fetch <- function(aoi_vect, configs, depth_windows, draws_for = character(), joint = list()) {
     variables <- lapply(configs, function(cfg) cfg$solus_variable)
     wanted <- unique(unlist(variables, use.names = FALSE))
@@ -418,7 +418,7 @@ solus_likelihood_source <- function() {
       }), wanted)
     }
     by_window <- stats::setNames(lapply(depth_windows, fetch_window),
-                                 vapply(depth_windows, depth_window_name, character(1)))
+                                 vapply(depth_windows, build_depth_window_name, character(1)))
 
     list(percentiles = lapply(variables, function(v) {
       lapply(by_window, function(window) if (!is.null(v)) window[[v]])

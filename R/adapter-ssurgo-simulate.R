@@ -549,7 +549,7 @@ simulate_ssurgo_mapunit_draws <- function(aoi_vect, top_depth, bottom_depth, n_m
         replicate_cols = c("mukey", "cokey", "simulation_number")
       )
     }),
-    vapply(depth_windows, depth_window_name, character(1))
+    vapply(depth_windows, build_depth_window_name, character(1))
   )
 }
 
@@ -764,7 +764,7 @@ extract_mukey_joint_ensemble <- function(aoi_vect, depth_windows, n_mc = 1000,
   }
   if (is.null(draws_by_window)) return(NULL)
   if (is.null(names(draws_by_window))) {
-    names(draws_by_window) <- vapply(depth_windows, depth_window_name, character(1))
+    names(draws_by_window) <- vapply(depth_windows, build_depth_window_name, character(1))
   }
 
   window_names <- names(draws_by_window)
@@ -860,7 +860,7 @@ fetch_ssurgo_percentiles <- function(aoi_vect, property_id, top_depth, bottom_de
 
 #' SSURGO as a Fusion Source
 #'
-#' The prior adapter for `execute_fusion_run()`; see `solus_likelihood_source()` for what a fusion
+#' The prior adapter for `execute_fusion_run()`; see `build_solus_likelihood_source()` for what a fusion
 #' source is. One `fetch()` fetches the mukey raster and runs one Monte Carlo simulation covering
 #' every config and depth window. The simulated property is the config's `solus_variable`, or its
 #' `id` when that is absent.
@@ -868,7 +868,7 @@ fetch_ssurgo_percentiles <- function(aoi_vect, property_id, top_depth, bottom_de
 #'   are part of the source's `cache_kind`.
 #' @return A fusion source.
 #' @keywords internal
-ssurgo_prior_source <- function(n_mc = 1000, seed = NULL, parallel = FALSE, n_cores = NULL) {
+build_ssurgo_prior_source <- function(n_mc = 1000, seed = NULL, parallel = FALSE, n_cores = NULL) {
   property_of <- function(cfg) if (!is.null(cfg$solus_variable)) cfg$solus_variable else cfg$id
 
   fetch <- function(aoi_vect, configs, depth_windows, draws_for = character(), joint = list()) {
@@ -883,7 +883,7 @@ ssurgo_prior_source <- function(n_mc = 1000, seed = NULL, parallel = FALSE, n_co
       seed = seed
     )
     if (is.null(draws)) return(NULL)
-    window_names <- vapply(depth_windows, depth_window_name, character(1))
+    window_names <- vapply(depth_windows, build_depth_window_name, character(1))
 
     percentiles <- lapply(configs, function(cfg) {
       stats::setNames(lapply(window_names, function(w) {

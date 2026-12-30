@@ -24,7 +24,7 @@ execute_fusion_run(
 
 \item{depth_windows}{List of \code{c(top, bottom)} pairs in cm.}
 
-\item{prior_source, likelihood_source}{Fusion sources, see \code{solus_likelihood_source()}.}
+\item{prior_source, likelihood_source}{Fusion sources, see \code{build_solus_likelihood_source()}.}
 
 \item{groups}{Named list: composition group to its member ids, which must all be in \code{configs}.
 A group uses the prior's draws only when a member sets \code{prior_fusion_method = "raw_draws"}, and

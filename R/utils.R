@@ -1833,4 +1833,4 @@ validate_configuration <- function(config) {
 #' @param window A `c(top, bottom)` pair in cm.
 #' @return `"<top>-<bottom>"`.
 #' @keywords internal
-depth_window_name <- function(window) paste0(window[[1]], "-", window[[2]])
+build_depth_window_name <- function(window) paste0(window[[1]], "-", window[[2]])

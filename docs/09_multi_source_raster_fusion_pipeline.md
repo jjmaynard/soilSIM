@@ -508,7 +508,7 @@ side failed. `prior`/`likelihood` are `list(values=, probs=)` percentile lists o
 
 **Behavior**: If `property_config$composition_group` is set, delegates entirely to
 `run_fusion_group()` and slices out this property's own result. Otherwise it calls
-`execute_fusion_run()` (15b) with `ssurgo_prior_source()` as the prior and `solus_likelihood_source()` as
+`execute_fusion_run()` (15b) with `build_ssurgo_prior_source()` as the prior and `build_solus_likelihood_source()` as
 the likelihood, and wraps the one leaf in `soilSIM_fusion`.
 The SSURGO simulation is restricted to *just this call's own property* (plus the full
 sand/silt/clay draw for a texture member) via `simulate_ssurgo_mapunit_draws()`'s
@@ -569,10 +569,10 @@ The adapter returns values in the units of the config's `bounds`, weights its ow
 window, reads its own variable names from the config, and does its own batching and simulation. A new
 data source is a new constructor of this shape.
 
-- **`ssurgo_prior_source(n_mc = 1000, seed, parallel, n_cores)`** (`adapter-ssurgo-simulate.R`): one mukey
+- **`build_ssurgo_prior_source(n_mc = 1000, seed, parallel, n_cores)`** (`adapter-ssurgo-simulate.R`): one mukey
   raster and one simulation per `fetch()`. The simulated property is `solus_variable`, else `id`.
   `cache_kind` is `"ssurgo_n<n_mc>_s<seed|none>"`.
-- **`solus_likelihood_source()`** (`adapter-solus.R`): reads `solus_variable`; one batched request per
+- **`build_solus_likelihood_source()`** (`adapter-solus.R`): reads `solus_variable`; one batched request per
   window for several variables, the scalar fetch for one, or for any the batch errors on or lacks. No draws.
   `cache_kind` is `"solus"`.
 

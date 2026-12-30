@@ -66,7 +66,7 @@ Vectorized structural tests on `hzname` (upper-cased and trimmed, `NA` treated a
 
 ### Validation & QC
 
-#### `depth_window_name(window)` (internal)
+#### `build_depth_window_name(window)` (internal)
 
 Names a `c(top, bottom)` depth window `"<top>-<bottom>"`, as fusion results are keyed. Used by the fusion sources and `execute_fusion_run()`.
 

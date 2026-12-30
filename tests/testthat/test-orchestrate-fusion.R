@@ -725,8 +725,8 @@ test_that("execute_fusion_run() pulls a composition group towards the prior's dr
 test_that("run_fusion() and run_fusion_group() return NULL when an input is missing", {
   .run_cache()
   testthat::local_mocked_bindings(
-    ssurgo_prior_source = function(...) .run_source("p", list(a = 20, clay = 20, sand = 40, silt = 40)),
-    solus_likelihood_source = function() {
+    build_ssurgo_prior_source = function(...) .run_source("p", list(a = 20, clay = 20, sand = 40, silt = 40)),
+    build_solus_likelihood_source = function() {
       .run_source("l", list(a = 30, clay = 20, sand = 40, silt = 40), missing = c("a", "silt"))
     },
     .package = "soilSIM"
@@ -739,8 +739,8 @@ test_that("run_fusion() and run_fusion_group() return NULL when an input is miss
 test_that("run_fusion_multiproperty() gives NULL leaves to a config its group does not list", {
   .run_cache()
   testthat::local_mocked_bindings(
-    ssurgo_prior_source = function(...) .run_source("p", list(a = 20, clay = 20, sand = 40, silt = 40)),
-    solus_likelihood_source = function() .run_source("l", list(a = 30, clay = 20, sand = 40, silt = 40)),
+    build_ssurgo_prior_source = function(...) .run_source("p", list(a = 20, clay = 20, sand = 40, silt = 40)),
+    build_solus_likelihood_source = function() .run_source("l", list(a = 30, clay = 20, sand = 40, silt = 40)),
     .package = "soilSIM"
   )
   configs <- lapply(stats::setNames(nm = c("a", .run_members)),
@@ -782,10 +782,10 @@ test_that("run_fusion_multiproperty() does not fetch or fuse a config its group 
   .run_cache()
   log <- new.env()
   testthat::local_mocked_bindings(
-    ssurgo_prior_source = function(...) {
+    build_ssurgo_prior_source = function(...) {
       .run_source("p", list(x = 20, clay = 20, sand = 40, silt = 40), log = log)
     },
-    solus_likelihood_source = function() .run_source("l", list(x = 30, clay = 20, sand = 40, silt = 40)),
+    build_solus_likelihood_source = function() .run_source("l", list(x = 30, clay = 20, sand = 40, silt = 40)),
     .package = "soilSIM"
   )
   configs <- lapply(stats::setNames(nm = c(.run_members, "x")),
@@ -800,7 +800,7 @@ test_that("run_fusion_multiproperty() does not fetch or fuse a config its group 
 
 test_that("run_fusion_group() stops before fetching when a member has no config", {
   testthat::local_mocked_bindings(
-    ssurgo_prior_source = function(...) stop("should not be reached"),
+    build_ssurgo_prior_source = function(...) stop("should not be reached"),
     .package = "soilSIM"
   )
   configs <- list(clay = .run_cfg("clay"), sand = .run_cfg("sand"))

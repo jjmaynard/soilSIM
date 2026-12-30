@@ -66,7 +66,7 @@ returned object is that member's slice of \code{run_fusion_group()}'s result (se
 }
 \description{
 Fuses one property over one depth window through \code{execute_fusion_run()}, with
-\code{ssurgo_prior_source()} as the prior and \code{solus_likelihood_source()} as the likelihood. Each
+\code{build_ssurgo_prior_source()} as the prior and \code{build_solus_likelihood_source()} as the likelihood. Each
 source's percentiles are disk-cached (\code{R/cache.R}); the fused result is not.
 }
 \details{

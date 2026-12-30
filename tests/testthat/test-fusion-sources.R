@@ -7,7 +7,7 @@
 }
 .src_aoi <- function() terra::vect(terra::ext(0, 1, 0, 1), crs = "EPSG:5070")
 
-test_that("solus_likelihood_source() returns percentiles by config id and depth window", {
+test_that("build_solus_likelihood_source() returns percentiles by config id and depth window", {
   batches <- list()
   testthat::local_mocked_bindings(
     fetch_solus_percentiles_multiproperty = function(aoi_vect, solus_variables, top_depth, bottom_depth) {
@@ -16,7 +16,7 @@ test_that("solus_likelihood_source() returns percentiles by config id and depth 
     },
     fetch_solus_percentiles = function(...) NULL
   )
-  src <- solus_likelihood_source()
+  src <- build_solus_likelihood_source()
   res <- src$fetch(.src_aoi(), list(clay = list(id = "clay", solus_variable = "claytotal"),
                                     ph = list(id = "ph", solus_variable = "ph1to1h2o")),
                    list(c(0, 5), c(5, 15)))
@@ -32,7 +32,7 @@ test_that("solus_likelihood_source() returns percentiles by config id and depth 
   expect_identical(batches, list(c("claytotal", "ph1to1h2o"), c("claytotal", "ph1to1h2o")))
 })
 
-test_that("solus_likelihood_source() uses the scalar fetch for one variable or a failed batch", {
+test_that("build_solus_likelihood_source() uses the scalar fetch for one variable or a failed batch", {
   scalar <- character()
   batched <- 0L
   testthat::local_mocked_bindings(
@@ -42,7 +42,7 @@ test_that("solus_likelihood_source() uses the scalar fetch for one variable or a
       .src_pct()
     }
   )
-  src <- solus_likelihood_source()
+  src <- build_solus_likelihood_source()
   one <- src$fetch(.src_aoi(), list(clay = list(id = "clay", solus_variable = "claytotal")), list(c(0, 5)))
   expect_identical(batched, 0L)
   two <- src$fetch(.src_aoi(), list(clay = list(id = "clay", solus_variable = "claytotal"),
@@ -71,13 +71,13 @@ test_that("solus_likelihood_source() uses the scalar fetch for one variable or a
   ph = list(id = "ph")
 )
 
-test_that("ssurgo_prior_source()'s cache kind changes with n_mc and seed", {
-  expect_identical(ssurgo_prior_source()$cache_kind, "ssurgo_n1000_snone")
-  expect_identical(ssurgo_prior_source(n_mc = 100000, seed = 7)$cache_kind, "ssurgo_n100000_s7")
-  expect_true(ssurgo_prior_source()$has_draws)
+test_that("build_ssurgo_prior_source()'s cache kind changes with n_mc and seed", {
+  expect_identical(build_ssurgo_prior_source()$cache_kind, "ssurgo_n1000_snone")
+  expect_identical(build_ssurgo_prior_source(n_mc = 100000, seed = 7)$cache_kind, "ssurgo_n100000_s7")
+  expect_true(build_ssurgo_prior_source()$has_draws)
 })
 
-test_that("ssurgo_prior_source() simulates once and returns percentiles and requested draws", {
+test_that("build_ssurgo_prior_source() simulates once and returns percentiles and requested draws", {
   sim_args <- list()
   testthat::local_mocked_bindings(
     fetch_ssurgo_mukey_raster = function(...) .src_mukey_raster(),
@@ -88,7 +88,7 @@ test_that("ssurgo_prior_source() simulates once and returns percentiles and requ
       .src_draws(depth_windows)
     }
   )
-  res <- ssurgo_prior_source()$fetch(.src_aoi(), .src_configs, list(c(5, 15), c(0, 5)),
+  res <- build_ssurgo_prior_source()$fetch(.src_aoi(), .src_configs, list(c(5, 15), c(0, 5)),
                                      draws_for = "ph", joint = list(texture = c("sand", "clay")))
 
   expect_length(sim_args, 1)
@@ -101,21 +101,21 @@ test_that("ssurgo_prior_source() simulates once and returns percentiles and requ
   expect_identical(unname(d$joint$texture[["1"]]), matrix(c(50, 40, 20, 30), ncol = 2))
 })
 
-test_that("ssurgo_prior_source() returns NULL without a mukey raster or a simulation", {
+test_that("build_ssurgo_prior_source() returns NULL without a mukey raster or a simulation", {
   testthat::local_mocked_bindings(
     fetch_ssurgo_mukey_raster = function(...) NULL,
     simulate_ssurgo_mapunit_draws = function(...) stop("not expected")
   )
-  expect_null(ssurgo_prior_source()$fetch(.src_aoi(), .src_configs, list(c(0, 5))))
+  expect_null(build_ssurgo_prior_source()$fetch(.src_aoi(), .src_configs, list(c(0, 5))))
 
   testthat::local_mocked_bindings(
     fetch_ssurgo_mukey_raster = function(...) .src_mukey_raster(),
     simulate_ssurgo_mapunit_draws = function(...) NULL
   )
-  expect_null(ssurgo_prior_source()$fetch(.src_aoi(), .src_configs, list(c(0, 5))))
+  expect_null(build_ssurgo_prior_source()$fetch(.src_aoi(), .src_configs, list(c(0, 5))))
 })
 
-test_that("solus_likelihood_source() refetches alone a variable the batch could not supply", {
+test_that("build_solus_likelihood_source() refetches alone a variable the batch could not supply", {
   testthat::local_mocked_bindings(
     fetch_solus_percentiles_multiproperty = function(aoi_vect, solus_variables, ...) {
       stats::setNames(list(.src_pct(), NULL), solus_variables)
@@ -124,7 +124,7 @@ test_that("solus_likelihood_source() refetches alone a variable the batch could 
       if (identical(solus_variable, "ph1to1h2o")) .src_pct(7)
     }
   )
-  res <- solus_likelihood_source()$fetch(
+  res <- build_solus_likelihood_source()$fetch(
     .src_aoi(), list(clay = list(id = "clay", solus_variable = "claytotal"),
                      ph = list(id = "ph", solus_variable = "ph1to1h2o")), list(c(0, 5))
   )
