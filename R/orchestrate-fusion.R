@@ -304,11 +304,7 @@ run_fusion_group <- function(aoi_vect, group, composition_groups, property_confi
                                      seed = NULL, resampling = c("down", "up")) {
   resampling <- match.arg(resampling)
   member_ids <- group_members(group, composition_groups)
-  miss <- setdiff(member_ids, names(property_configs))
-  if (length(miss)) {
-    stop(sprintf("run_fusion_group(): composition group '%s' member(s) missing from property_configs: %s",
-                 group, paste(miss, collapse = ", ")))
-  }
+  validate_group_members("run_fusion_group", group, member_ids, property_configs)
 
   result <- execute_fusion_run(
     aoi_vect, property_configs[member_ids], list(c(top_depth, bottom_depth)),
@@ -387,7 +383,7 @@ run_fusion_multiproperty <- function(aoi_vect, property_configs, depth_windows,
       !all(vapply(depth_windows, ok_pair, logical(1)))) {
     stop("run_fusion_multiproperty(): `depth_windows` must be a non-empty list of c(top, bottom) pairs with bottom > top.")
   }
-  window_names <- vapply(depth_windows, function(w) paste0(w[[1]], "-", w[[2]]), character(1))
+  window_names <- vapply(depth_windows, depth_window_name, character(1))
 
   ## --- partition standalone vs compositional-group configs -------------------
   is_group <- vapply(property_configs, function(cfg) !is.null(cfg$composition_group), logical(1))
@@ -397,11 +393,8 @@ run_fusion_multiproperty <- function(aoi_vect, property_configs, depth_windows,
     stop("run_fusion_multiproperty(): a config sets `composition_group` but `composition_groups` is NULL.")
   }
   for (g in group_names) {
-    miss <- setdiff(group_members(g, composition_groups), names(property_configs))
-    if (length(miss)) {
-      stop(sprintf("run_fusion_multiproperty(): composition group '%s' member(s) missing from property_configs: %s",
-                   g, paste(miss, collapse = ", ")))
-    }
+    validate_group_members("run_fusion_multiproperty", g, group_members(g, composition_groups),
+                           property_configs)
   }
   groups <- lapply(stats::setNames(nm = group_names), group_members,
                    composition_groups = composition_groups)
@@ -420,4 +413,21 @@ run_fusion_multiproperty <- function(aoi_vect, property_configs, depth_windows,
     result[[id]] <- stats::setNames(vector("list", length(window_names)), window_names)
   }
   result[names(property_configs)]
+}
+
+#' Stop When a Composition Group Member Has No Property Config
+#'
+#' @param caller Function name used in the error message.
+#' @param group Composition group name.
+#' @param member_ids The group's member ids.
+#' @param property_configs Named list of property configs.
+#' @return `NULL`, invisibly; errors when a member id is not a name of `property_configs`.
+#' @keywords internal
+validate_group_members <- function(caller, group, member_ids, property_configs) {
+  miss <- setdiff(member_ids, names(property_configs))
+  if (length(miss)) {
+    stop(sprintf("%s(): composition group '%s' member(s) missing from property_configs: %s",
+                 caller, group, paste(miss, collapse = ", ")))
+  }
+  invisible(NULL)
 }

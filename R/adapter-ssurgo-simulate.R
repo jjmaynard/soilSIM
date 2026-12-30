@@ -549,7 +549,7 @@ simulate_ssurgo_mapunit_draws <- function(aoi_vect, top_depth, bottom_depth, n_m
         replicate_cols = c("mukey", "cokey", "simulation_number")
       )
     }),
-    vapply(depth_windows, function(w) paste0(w[[1]], "-", w[[2]]), character(1))
+    vapply(depth_windows, depth_window_name, character(1))
   )
 }
 
@@ -764,7 +764,7 @@ extract_mukey_joint_ensemble <- function(aoi_vect, depth_windows, n_mc = 1000,
   }
   if (is.null(draws_by_window)) return(NULL)
   if (is.null(names(draws_by_window))) {
-    names(draws_by_window) <- vapply(depth_windows, function(w) paste0(w[[1]], "-", w[[2]]), character(1))
+    names(draws_by_window) <- vapply(depth_windows, depth_window_name, character(1))
   }
 
   window_names <- names(draws_by_window)
