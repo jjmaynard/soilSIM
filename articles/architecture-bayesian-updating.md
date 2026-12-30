@@ -815,7 +815,8 @@ Internal (`soilSIM:::`): the orchestrators
 [`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md),
 [`run_fusion_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_multiproperty.md)
 (with
-[`stage1_fuse_from_prior_solus()`](https://jjmaynard.github.io/soilSIM/reference/stage1_fuse_from_prior_solus.md),
+[`execute_fusion_run()`](https://jjmaynard.github.io/soilSIM/reference/execute_fusion_run.md),
+[`stage1_fuse_prior_likelihood()`](https://jjmaynard.github.io/soilSIM/reference/stage1_fuse_prior_likelihood.md),
 [`stage1_fuse_texture_group_from_fetched()`](https://jjmaynard.github.io/soilSIM/reference/stage1_fuse_texture_group_from_fetched.md),
 [`align_prior_likelihood()`](https://jjmaynard.github.io/soilSIM/reference/align_prior_likelihood.md),
 [`resolve_want_raw_draws()`](https://jjmaynard.github.io/soilSIM/reference/resolve_want_raw_draws.md));

@@ -6,7 +6,7 @@ Disk cache shared by the raster fusion pipeline:
 are called by
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)/[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)/
 [`run_fusion_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_multiproperty.md)
-(`R/core-fusion.R`),
+(`R/orchestrate-fusion.R`),
 [`fetch_ssurgo_mukey_raster()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_mukey_raster.md)/
 [`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)
 (`R/adapter-ssurgo-simulate.R`), and (for OSD series horizons)
@@ -38,6 +38,5 @@ and
 [`wrap_percentile_list()`](https://jjmaynard.github.io/soilSIM/reference/wrap_percentile_list.md)/[`unwrap_percentile_list()`](https://jjmaynard.github.io/soilSIM/reference/wrap_percentile_list.md)/[`is_valid_percentile_list()`](https://jjmaynard.github.io/soilSIM/reference/is_valid_percentile_list.md)/
 [`cache_get_valid_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/cache_get_valid_percentiles.md)
 (percentile-list values), and
-[`wrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)/[`unwrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)/[`is_valid_group_result()`](https://jjmaynard.github.io/soilSIM/reference/is_valid_group_result.md)/
-[`cache_get_valid_group_result()`](https://jjmaynard.github.io/soilSIM/reference/cache_get_valid_group_result.md)
-(whole fusion results).
+[`wrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)/[`unwrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)
+(saving whole fusion results to a file).

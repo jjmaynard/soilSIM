@@ -832,20 +832,21 @@ pixels where the likelihood dominates instead.</p>
 <h2 id="caching-internals">10. Caching internals<a class="anchor" aria-label="anchor" href="#caching-internals"></a>
 </h2>
 <p><code><a href="../reference/run_fusion.html">run_fusion()</a></code>/<code><a href="../reference/run_fusion_group.html">run_fusion_group()</a></code> disk-cache
-every fetch step under
-<code>tools::R_user_dir("soilSIM", "cache")</code>, keyed by AOI +
-property/group id + depth window + kind.</p>
+their source inputs under
+<code>tools::R_user_dir("soilSIM", "cache")</code>, keyed by AOI + an id
+(for percentiles, the property and source variable) + depth window +
+kind.</p>
 <p><code><a href="../reference/build_cache_key.html">build_cache_key()</a></code> builds a deterministic, filename-safe
 key from an AOI’s WKT geometry (hashed via
-<code><a href="https://eddelbuettel.github.io/digest/man/digest.html" class="external-link">digest::digest()</a></code>), a property/group id, a depth window, and
-a <code>kind</code> string:</p>
+<code><a href="https://eddelbuettel.github.io/digest/man/digest.html" class="external-link">digest::digest()</a></code>), an id, a depth window, and a
+<code>kind</code> string:</p>
 <div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">salinas_wkt</span> <span class="op">&lt;-</span> <span class="st">"POLYGON((-121.66 36.60, -121.64 36.60, -121.64 36.62, -121.66 36.62, -121.66 36.60))"</span></span>
 <span><span class="va">aoi</span> <span class="op">&lt;-</span> <span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/project.html" class="external-link">project</a></span><span class="op">(</span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/vect.html" class="external-link">vect</a></span><span class="op">(</span><span class="va">salinas_wkt</span>, crs <span class="op">=</span> <span class="st">"epsg:4326"</span><span class="op">)</span>, <span class="st">"epsg:5070"</span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">key</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/build_cache_key.html">build_cache_key</a></span><span class="op">(</span><span class="va">aoi</span>, id <span class="op">=</span> <span class="st">"clay"</span>, top_depth <span class="op">=</span> <span class="fl">0</span>, bottom_depth <span class="op">=</span> <span class="fl">5</span>, kind <span class="op">=</span> <span class="st">"ssurgo"</span><span class="op">)</span></span>
+<span><span class="va">key</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/build_cache_key.html">build_cache_key</a></span><span class="op">(</span><span class="va">aoi</span>, id <span class="op">=</span> <span class="st">"clay"</span>, top_depth <span class="op">=</span> <span class="fl">0</span>, bottom_depth <span class="op">=</span> <span class="fl">5</span>, kind <span class="op">=</span> <span class="st">"solus"</span><span class="op">)</span></span>
 <span><span class="va">key</span></span>
-<span><span class="co">#&gt; [1] "raster_v7_299225a7a402_clay_0_5_ssurgo"</span></span>
+<span><span class="co">#&gt; [1] "raster_v7_299225a7a402_clay_0_5_solus"</span></span>
 <span><span class="va">CACHE_TTL_SECONDS</span> <span class="op">/</span> <span class="fl">86400</span>  <span class="co"># cache max-age, in days</span></span>
 <span><span class="co">#&gt; [1] 30</span></span></code></pre></div>
 <p><code>cache_get(key, ttl_seconds)</code>/<code>cache_set(key, kind, value)</code>
@@ -853,8 +854,8 @@ are the generic get/set pair every fetch step above uses - a miss
 (absent, or older than <code>ttl_seconds</code>) returns
 <code>NULL</code> rather than erroring. The cache lives on disk, so the
 demo below uses a throw-away id/kind (not the real
-<code>clay</code>/<code>ssurgo</code> key above, which would overwrite a
-genuine cached prior) and removes its file afterwards:</p>
+<code>clay</code>/<code>solus</code> key above, which would overwrite a
+genuine cached entry) and removes its file afterwards:</p>
 <div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">demo_key</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/build_cache_key.html">build_cache_key</a></span><span class="op">(</span><span class="va">aoi</span>, id <span class="op">=</span> <span class="st">"vignette_demo"</span>, top_depth <span class="op">=</span> <span class="fl">0</span>, bottom_depth <span class="op">=</span> <span class="fl">5</span>, kind <span class="op">=</span> <span class="st">"demo"</span><span class="op">)</span></span>
 <span><span class="va">demo_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu">tools</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/tools/userdir.html" class="external-link">R_user_dir</a></span><span class="op">(</span><span class="st">"soilSIM"</span>, <span class="st">"cache"</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="va">demo_key</span>, <span class="st">".rds"</span><span class="op">)</span><span class="op">)</span></span>
@@ -1515,8 +1516,8 @@ holding the actual cell values - which <em>does</em> survive
 don’t wrap/unwrap automatically (not every cached value is a raster),
 every caller that caches raster values has to do this manually. Two
 internal helpers (<code>soilSIM:::</code>; only
-<code><a href="../reference/wrap_nested_rasters.html">unwrap_nested_rasters()</a></code> is exported) cover the two result
-shapes this pipeline actually caches:</p>
+<code><a href="../reference/wrap_nested_rasters.html">unwrap_nested_rasters()</a></code> is exported) cover the two shapes
+this pipeline saves:</p>
 <ul>
 <li>
 <code><a href="../reference/wrap_percentile_list.html">wrap_percentile_list()</a></code>/<code><a href="../reference/wrap_percentile_list.html">unwrap_percentile_list()</a></code>
@@ -1532,8 +1533,7 @@ fixed form, e.g. a
 <code><a href="../reference/run_fusion.html">run_fusion()</a></code>/<code><a href="../reference/run_fusion_group.html">run_fusion_group()</a></code> result, which
 nests <code>SpatRaster</code>s at <code>prior$values</code>,
 <code>likelihood$values</code>, and inside <code>posterior</code> (whose
-shape varies by <code>dist</code>); <code><a href="../reference/run_fusion_group.html">run_fusion_group()</a></code>
-caches its group result this way. It recurses into every list element,
+shape varies by <code>dist</code>). It recurses into every list element,
 replacing each <code>SpatRaster</code> it finds with its
 wrapped/unwrapped equivalent and leaving everything else untouched -
 which is exactly how this vignette’s own <code>fusion_clay</code> object

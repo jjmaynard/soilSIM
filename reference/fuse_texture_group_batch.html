@@ -142,8 +142,8 @@ cell-major) so results are unaffected.</p></dd>
 <dt id="arg-mukey-prior-texture-samples">mukey_prior_texture_samples<a class="anchor" aria-label="anchor" href="#arg-mukey-prior-texture-samples"></a></dt>
 <dd><p>Optional - opts into <code>prior_fusion_method = "raw_draws"</code>.
 A named list, keyed by mukey (as
-character), each element an <code>n_mc x 3</code> matrix (columns <code>clay_total</code>/<code>sand_total</code>/
-<code>silt_total</code>) of real joint texture draws for that mukey - see
+character), each element an <code>n_mc x 3</code> matrix, read by position with one column per
+group member in member order, of real joint texture draws for that mukey - see
 <code><a href="lookup_mukey_texture_draws.html">lookup_mukey_texture_draws()</a></code>. When supplied, <code>row_mat</code>'s last column must be the per-cell
 mukey code. <code>NULL</code> (default) uses the percentile-reconstruction path.</p></dd>
 

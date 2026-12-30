@@ -1,18 +1,13 @@
 # Run Stage 1 Fusion for One Property/Depth over an AOI
 
-Gets the SSURGO prior and SOLUS likelihood percentile lists for one
-property and depth window, aligns them onto one grid
-([`align_prior_likelihood()`](https://jjmaynard.github.io/soilSIM/reference/align_prior_likelihood.md)),
-then fuses via
-[`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md).
-Each side is disk-cached (`R/cache.R`; kinds `"ssurgo"` and `"solus"`).
-The SSURGO prior is built from
-[`fetch_ssurgo_mukey_raster()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_mukey_raster.md) +
-[`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md) +
-[`percentiles_from_draws()`](https://jjmaynard.github.io/soilSIM/reference/percentiles_from_draws.md)
-(all in `R/adapter-ssurgo-simulate.R`); the SOLUS likelihood from
-[`fetch_solus_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_percentiles.md)
-(`R/adapter-solus.R`).
+Fuses one property over one depth window through
+[`execute_fusion_run()`](https://jjmaynard.github.io/soilSIM/reference/execute_fusion_run.md),
+with
+[`build_ssurgo_prior_source()`](https://jjmaynard.github.io/soilSIM/reference/build_ssurgo_prior_source.md)
+as the prior and
+[`build_solus_likelihood_source()`](https://jjmaynard.github.io/soilSIM/reference/build_solus_likelihood_source.md)
+as the likelihood. Each source's percentiles are disk-cached
+(`R/cache.R`); the fused result is not.
 
 ## Usage
 
@@ -164,8 +159,5 @@ The real draws are held in memory only for the duration of this one
 call, never disk-cached (see
 [`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)'s
 docs for why) - so raw_draws fusion (whether defaulted or explicit)
-forces a fresh simulation even when this AOI/property/depth-window's
-`"ssurgo"` percentile cache is already warm (the draws that produced
-that cached percentile summary weren't kept). That simulation still runs
-at most once per call regardless of cache state - it is shared with the
-percentile-cache-population step when both are needed in the same call.
+forces a fresh simulation even when the SSURGO percentile cache is warm,
+and takes its percentiles from that same simulation.

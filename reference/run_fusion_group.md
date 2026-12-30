@@ -6,17 +6,10 @@ clay/sand/silt) jointly via
 instead of one independent
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
 call per member - independent fusion measurably breaks sum-to-100. Each
-member's SSURGO/SOLUS percentiles are still fetched/cached per-property
-(so a later request for just one member's raw percentiles still hits
-cache), but the fusion itself runs once for the whole group, under a
-`"texture_group"` cache kind (`"texture_group_raw_draws"` when
-`prior_fusion_method = "raw_draws"` was requested - see the section
-below for why these must be distinct kinds), with each member's
-resulting posterior also seeded into a per-property
-`"posterior"`/`"posterior_raw_draws"` cache kind - so three sequential
+member's SSURGO/SOLUS percentiles are disk-cached per property; the
+joint fusion runs again on every call, so three sequential
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
-calls for clay, then sand, then silt trigger the joint fetch+fusion
-exactly once, not three times.
+calls for clay, then sand, then silt each fuse the whole group.
 
 ## Usage
 
@@ -119,9 +112,9 @@ percentile-reconstructed marginals - see
 [`fuse_texture_group()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group.md)'s
 docs. It is checked across all members (not just one), since the group
 is always fused jointly regardless of which member's config carries the
-setting. This forces the shared simulation to run even when every
-member's own `"ssurgo"` percentile cache is already warm (the draws that
-produced those cached percentiles are not kept - see
+setting. This forces the shared simulation to run even when the members'
+SSURGO percentiles are cached (the draws that produced them are not
+kept - see
 [`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)'s
 docs). Unset on every member (default) uses the
 percentile-reconstruction path; unlike

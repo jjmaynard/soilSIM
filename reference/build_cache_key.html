@@ -97,8 +97,8 @@ character outside <code>[A-Za-z0-9_-]</code> replaced by <code>"_"</code>.</p>
 
 <dt id="arg-kind">kind<a class="anchor" aria-label="anchor" href="#arg-kind"></a></dt>
 <dd><p>A short string distinguishing what's cached for this key. Kinds used by the
-package: <code>"ssurgo"</code>, <code>"solus"</code>, <code>"texture_group"</code>, <code>"texture_group_raw_draws"</code>,
-<code>"posterior"</code>, <code>"posterior_raw_draws"</code>, <code>"mukey_grid"</code>, <code>"ssurgo_tabular"</code>.</p></dd>
+package: each fusion source's <code>cache_kind</code> (<code>"ssurgo_n&lt;n_mc&gt;_s&lt;seed&gt;"</code>, <code>"solus"</code>),
+<code>"mukey_grid"</code>, <code>"ssurgo_tabular"</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -109,8 +109,8 @@ package: <code>"ssurgo"</code>, <code>"solus"</code>, <code>"texture_group"</cod
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Only the WKT of the AOI's FIRST geometry (<code>terra::geom(aoi_vect, wkt = TRUE)[1]</code>) is hashed,
 so a multi-feature <code>SpatVector</code> shares keys with its first feature alone; and neither the CRS
-nor options such as <code>resampling</code>/<code>prior_fusion_method</code> are part of the key (the orchestrators
-encode the latter via <code>kind</code>, e.g. <code>"texture_group"</code> vs <code>"texture_group_raw_draws"</code>).</p>
+nor options such as <code>resampling</code>/<code>prior_fusion_method</code> are part of the key (fused results,
+which depend on them, are not cached).</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

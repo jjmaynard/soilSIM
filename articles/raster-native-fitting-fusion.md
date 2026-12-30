@@ -821,24 +821,24 @@ including pixels where the likelihood dominates instead.
 ## 10. Caching internals
 
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)/[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
-disk-cache every fetch step under
-`tools::R_user_dir("soilSIM", "cache")`, keyed by AOI + property/group
-id + depth window + kind.
+disk-cache their source inputs under
+`tools::R_user_dir("soilSIM", "cache")`, keyed by AOI + an id (for
+percentiles, the property and source variable) + depth window + kind.
 
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md)
 builds a deterministic, filename-safe key from an AOI’s WKT geometry
 (hashed via
 [`digest::digest()`](https://eddelbuettel.github.io/digest/man/digest.html)),
-a property/group id, a depth window, and a `kind` string:
+an id, a depth window, and a `kind` string:
 
 ``` r
 
 salinas_wkt <- "POLYGON((-121.66 36.60, -121.64 36.60, -121.64 36.62, -121.66 36.62, -121.66 36.60))"
 aoi <- terra::project(terra::vect(salinas_wkt, crs = "epsg:4326"), "epsg:5070")
 
-key <- build_cache_key(aoi, id = "clay", top_depth = 0, bottom_depth = 5, kind = "ssurgo")
+key <- build_cache_key(aoi, id = "clay", top_depth = 0, bottom_depth = 5, kind = "solus")
 key
-#> [1] "raster_v7_299225a7a402_clay_0_5_ssurgo"
+#> [1] "raster_v7_299225a7a402_clay_0_5_solus"
 CACHE_TTL_SECONDS / 86400  # cache max-age, in days
 #> [1] 30
 ```
@@ -847,7 +847,7 @@ CACHE_TTL_SECONDS / 86400  # cache max-age, in days
 generic get/set pair every fetch step above uses - a miss (absent, or
 older than `ttl_seconds`) returns `NULL` rather than erroring. The cache
 lives on disk, so the demo below uses a throw-away id/kind (not the real
-`clay`/`ssurgo` key above, which would overwrite a genuine cached prior)
+`clay`/`solus` key above, which would overwrite a genuine cached entry)
 and removes its file afterwards:
 
 ``` r
@@ -1524,7 +1524,7 @@ themselves don’t wrap/unwrap automatically (not every cached value is a
 raster), every caller that caches raster values has to do this manually.
 Two internal helpers (`soilSIM:::`; only
 [`unwrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)
-is exported) cover the two result shapes this pipeline actually caches:
+is exported) cover the two shapes this pipeline saves:
 
 - [`wrap_percentile_list()`](https://jjmaynard.github.io/soilSIM/reference/wrap_percentile_list.md)/[`unwrap_percentile_list()`](https://jjmaynard.github.io/soilSIM/reference/wrap_percentile_list.md) -
   for the fixed `list(values = <SpatRasters>, probs = )` percentile
@@ -1537,13 +1537,11 @@ is exported) cover the two result shapes this pipeline actually caches:
   [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)/[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
   result, which nests `SpatRaster`s at `prior$values`,
   `likelihood$values`, and inside `posterior` (whose shape varies by
-  `dist`);
-  [`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
-  caches its group result this way. It recurses into every list element,
-  replacing each `SpatRaster` it finds with its wrapped/unwrapped
-  equivalent and leaving everything else untouched - which is exactly
-  how this vignette’s own `fusion_clay` object was loaded, back in
-  Section “Reusing real data instead of fetching”:
+  `dist`). It recurses into every list element, replacing each
+  `SpatRaster` it finds with its wrapped/unwrapped equivalent and
+  leaving everything else untouched - which is exactly how this
+  vignette’s own `fusion_clay` object was loaded, back in Section
+  “Reusing real data instead of fetching”:
 
 ``` r
 

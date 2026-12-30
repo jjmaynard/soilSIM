@@ -803,33 +803,15 @@ each route’s own defaults apply.
 **Behavior**: If `property_config$composition_group` is set, delegates
 entirely to
 [`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
-and slices out this property’s own result. Otherwise: sets
-`ssurgo_property_id <- solus_variable` (falling back to `id`) and
-`want_raw_draws <- resolve_want_raw_draws(prior_fusion_method, dist)`;
-builds `build_cache_key(..., "ssurgo")` and reads it with
-[`cache_get_valid_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/cache_get_valid_percentiles.md).
-When the SSURGO percentiles are not cached, or raw-draws fusion is
-wanted, it fetches the mukey raster
-([`fetch_ssurgo_mukey_raster()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_mukey_raster.md))
-and runs
-`simulate_ssurgo_mapunit_draws(requested_properties = ssurgo_property_id, ...)`
-exactly once, in memory. A cache miss then turns those draws into a
-percentile list with
-[`percentiles_from_draws()`](https://jjmaynard.github.io/soilSIM/reference/percentiles_from_draws.md)
-and caches it
-([`wrap_percentile_list()`](https://jjmaynard.github.io/soilSIM/reference/wrap_percentile_list.md)
-first) under kind `"ssurgo"`. The SOLUS likelihood is read from /
-written to the `"solus"` cache kind, fetching with
-[`fetch_solus_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_percentiles.md)
-on a miss. The shared tail
-[`stage1_fuse_from_prior_solus()`](https://jjmaynard.github.io/soilSIM/reference/stage1_fuse_from_prior_solus.md)
-then aligns the grids, attaches the per-mukey draws for raw-draws
-fusion, calls
-[`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md),
-and assembles the return list.
-
-The SSURGO simulation is restricted to *just this call’s own property*
-(plus the full sand/silt/clay draw for a texture member) via
+and slices out this property’s own result. Otherwise it calls
+[`execute_fusion_run()`](https://jjmaynard.github.io/soilSIM/reference/execute_fusion_run.md)
+(15b) with
+[`build_ssurgo_prior_source()`](https://jjmaynard.github.io/soilSIM/reference/build_ssurgo_prior_source.md)
+as the prior and
+[`build_solus_likelihood_source()`](https://jjmaynard.github.io/soilSIM/reference/build_solus_likelihood_source.md)
+as the likelihood, and wraps the one leaf in `soilSIM_fusion`. The
+SSURGO simulation is restricted to *just this call’s own property* (plus
+the full sand/silt/clay draw for a texture member) via
 [`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)‘s
 `requested_properties` argument — the per-cokey depth-trend GP fit is
 the pipeline’s dominant cost and scales with the property count. Two
@@ -855,8 +837,9 @@ percentile reconstruction for `"metalog"`. Raw-draws fusion fuses
 against each mukey’s real simulated distribution instead of a
 reconstruction from five percentiles. Because the draws are only held in
 memory for the duration of one call (never disk-cached), raw-draws
-fusion forces a fresh simulation even when the `"ssurgo"` percentile
-cache is warm; the simulation still runs at most once per call.
+fusion forces a fresh simulation even when the SSURGO percentile cache
+is warm, and then uses that simulation’s percentiles, not the cached
+ones.
 
 **Grid alignment — `resampling`**: `"down"` (default) bilinear-resamples
 the SSURGO prior (native ~30 m) onto SOLUS100’s 100 m grid; the fused
@@ -866,7 +849,60 @@ output sits at 100 m and SSURGO’s map-unit boundaries are averaged.
 SSURGO’s boundary detail at roughly `(100 / native_res)^2` more cells,
 with no gain in SOLUS100’s own information content.
 
-#### 15b. Shared fusion helpers (internal)
+#### 15b. The fusion run and its data sources (internal)
+
+`execute_fusion_run(aoi_vect, configs, depth_windows, prior_source, likelihood_source, groups = list(), seed = NULL, resampling = c("down", "up"), verbose = FALSE, simplify = FALSE)`
+(`R/orchestrate-fusion.R`) is the one implementation behind all three
+orchestrators. It names no data source. `groups` maps a composition
+group to its member ids. It returns `result[[id]][["top-bottom"]]` (a
+leaf, or `NULL` when an input is missing), or `NULL` when a source
+cannot serve the request.
+
+- **Cache**: only source inputs are cached, under each source’s
+  `cache_kind`, keyed by config `id` and source variable. Posteriors are
+  re-fused on every call.
+- **Fetching**: each source’s `fetch()` is called at most once, for the
+  properties and depth windows the cache lacks; with a `seed`, a fetch
+  covers the whole request. A property fused against draws never reads a
+  cached prior.
+- **Raw draws**: only when the prior source `has_draws`. A single
+  property follows
+  [`resolve_want_raw_draws()`](https://jjmaynard.github.io/soilSIM/reference/resolve_want_raw_draws.md);
+  a composition group only when a member sets
+  `prior_fusion_method = "raw_draws"`.
+
+**A fusion source** is a list
+`list(name=, cache_kind=, variable=, has_draws=, fetch=)`. Prior and
+likelihood sources have the same shape; the argument they are passed as
+decides the role. `cache_kind` must encode every source setting that
+changes what `fetch()` returns, and `variable(config)` names the source
+variable read for a config.
+`fetch(aoi_vect, configs, depth_windows, draws_for = character(), joint = list())`
+returns `NULL` when the source cannot serve the request, otherwise
+`list(percentiles=, draws=)`:
+
+- `percentiles[[id]][["top-bottom"]]`: `list(values=, probs=)` or
+  `NULL`.
+- `draws[["top-bottom"]]`: `list(unit_raster=, property=, joint=)`,
+  where `property[[id]]` (for ids in `draws_for`) is a list of numeric
+  vectors keyed by map unit and `joint[[group]]` (for groups in `joint`)
+  is a list of matrices keyed by map unit, columns in member order.
+
+The adapter returns values in the units of the config’s `bounds`,
+weights its own layers to the depth window, reads its own variable names
+from the config, and does its own batching and simulation. A new data
+source is a new constructor of this shape.
+
+- **`build_ssurgo_prior_source(n_mc = 1000, seed, parallel, n_cores)`**
+  (`adapter-ssurgo-simulate.R`): one mukey raster and one simulation per
+  `fetch()`. The simulated property is `solus_variable`, else `id`.
+  `cache_kind` is `"ssurgo_n<n_mc>_s<seed|none>"`.
+- **[`build_solus_likelihood_source()`](https://jjmaynard.github.io/soilSIM/reference/build_solus_likelihood_source.md)**
+  (`adapter-solus.R`): reads `solus_variable`; one batched request per
+  window for several variables, the scalar fetch for one, or for any the
+  batch errors on or lacks. No draws. `cache_kind` is `"solus"`.
+
+Fusion helpers:
 
 - **`resolve_want_raw_draws(prior_fusion_method, dist)`**: the rule
   above; `TRUE`/`FALSE`.
@@ -874,38 +910,24 @@ with no gain in SOLUS100’s own information content.
   the one source-agnostic decision point for grid alignment. `"down"`:
   `terra::resample(prior, lik[[1]], "bilinear")`; `"up"`:
   `terra::resample(lik, prior[[1]], "near")`. Returns
-  `list(prior_values=, lik_values=, reference_grid=)`; the mukey raster
+  `list(prior_values=, lik_values=, reference_grid=)`; the unit raster
   is later aligned onto `reference_grid` by nearest-neighbour (never
-  bilinear, which would fabricate mukey codes).
-- **`stage1_fuse_from_prior_solus(property_config, prior, solus, draws = NULL, mukey_raster_native = NULL, verbose = TRUE, resampling = c("down", "up"))`**:
-  the non-compositional fusion tail shared by
-  [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
-  and
-  [`run_fusion_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_multiproperty.md):
-  align, optionally attach
-  `lookup_mukey_draws(draws, ssurgo_property_id)` and the aligned mukey
-  raster (only if raw draws are wanted and both are available),
-  [`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md),
-  assemble the
-  [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
-  return list.
-- **`stage1_fuse_texture_group_from_fetched(fetched, want_raw_draws = FALSE, shared_draws = NULL, shared_mukey_raster = NULL, reference_grid = fetched[[1]]$lik[[1]])`**:
-  the group counterpart used by
-  [`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
-  and
-  [`run_fusion_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_multiproperty.md):
-  optionally builds
-  [`lookup_mukey_texture_draws()`](https://jjmaynard.github.io/soilSIM/reference/lookup_mukey_texture_draws.md)
-  and aligns the mukey raster onto `reference_grid`, then calls
+  bilinear, which would fabricate unit codes).
+- **`stage1_fuse_prior_likelihood(property_config, prior, likelihood, unit_raster = NULL, unit_draws = NULL, verbose = TRUE, resampling = c("down", "up"))`**:
+  one non-compositional leaf: align, attach the draws and aligned unit
+  raster when both are given,
+  [`fuse_property_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_property_adaptive.md).
+- **`stage1_fuse_texture_group_from_fetched(fetched, unit_raster = NULL, joint_draws = NULL, reference_grid = fetched[[1]]$lik[[1]])`**:
+  the group counterpart, calling
   [`fuse_texture_group()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group.md).
-
-#### 16. `run_fusion_group()` — top-level AOI orchestrator (compositional; internal)
-
-**Purpose**: Run the same fetch → align → fuse pipeline as
-[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md),
-but for a whole compositional group (currently only `"texture"`:
-clay/sand/silt) jointly, since independent fusion per member measurably
-breaks sum-to-100.
+  \#### 16.
+  [`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
+  — top-level AOI orchestrator (compositional; internal) **Purpose**:
+  Run the same fetch → align → fuse pipeline as
+  [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md),
+  but for a whole compositional group (currently only `"texture"`:
+  clay/sand/silt) jointly, since independent fusion per member
+  measurably breaks sum-to-100.
 
 **Parameters**:
 
@@ -932,37 +954,17 @@ properties get — or `NULL` if any member’s SSURGO/SOLUS fetch failed.
 not generally sum to 100 across members.
 
 **Behavior**: Resolves member ids via
-[`group_members()`](https://jjmaynard.github.io/soilSIM/reference/group_members.md).
-`want_raw_draws` is `TRUE` when ANY member’s `prior_fusion_method` is
-`"raw_draws"` (unlike
+[`group_members()`](https://jjmaynard.github.io/soilSIM/reference/group_members.md)
+and calls
+[`execute_fusion_run()`](https://jjmaynard.github.io/soilSIM/reference/execute_fusion_run.md)
+with that one group. Raw draws are used when ANY member’s
+`prior_fusion_method` is `"raw_draws"` (unlike
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md),
-the texture group does not default to raw draws). The cache kinds encode
-that choice — `"texture_group"`/`"posterior"` versus
-`"texture_group_raw_draws"`/`"posterior_raw_draws"` — so a cached fused
-result from one method is never served to a caller asking for the other.
-It reads the group-level cache with
-[`cache_get_valid_group_result()`](https://jjmaynard.github.io/soilSIM/reference/cache_get_valid_group_result.md);
-on a miss it checks every member’s own `"ssurgo"` percentile cache and,
-if any is missing (or raw draws are wanted), fetches the mukey raster
-and runs ONE shared
-[`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)
-restricted to the group’s members (for `"texture"` that normalizes to
-“just the sand/silt/clay draw”), instead of one simulation per member.
-Each member’s percentile list is built from the shared draws with
-[`percentiles_from_draws()`](https://jjmaynard.github.io/soilSIM/reference/percentiles_from_draws.md)
-(and cached), its SOLUS percentiles are cached or fetched, and
-[`align_prior_likelihood()`](https://jjmaynard.github.io/soilSIM/reference/align_prior_likelihood.md)
-puts both onto one grid. If every member succeeded,
-[`stage1_fuse_texture_group_from_fetched()`](https://jjmaynard.github.io/soilSIM/reference/stage1_fuse_texture_group_from_fetched.md)
-fuses the group once. The joint result is cached under the group key
-([`wrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)),
-and each member’s own posterior is *also* seeded into a per-property
-`"posterior"`/`"posterior_raw_draws"` cache kind, so three sequential
-[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
-calls for clay, then sand, then silt trigger the joint fetch+fusion
-exactly once.
-
-#### 16b. `run_fusion_multiproperty()` — many properties, one simulation (internal)
+the texture group does not default to raw draws). The whole group
+returns `NULL` unless every member has both a prior and a likelihood.
+\#### 16b.
+[`run_fusion_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_multiproperty.md)
+— many properties, one simulation (internal)
 
 **Purpose**: Fuse many properties (and many depth windows) over an AOI
 from a **single** SSURGO Monte Carlo simulation, instead of one
@@ -999,39 +1001,24 @@ shape for group members), `NULL` on that leaf’s own failure; the whole
 call returns `NULL` only if the mukey raster or the shared simulation
 fails.
 
-**Behavior**: Validates the configs, partitions them into standalone vs
-compositional-group, and always fetches the mukey raster once. It runs
-`simulate_ssurgo_mapunit_draws(span, depth_windows =, requested_properties = <union of every config's property>)`
-**once** — skipped entirely when no config wants raw draws and every
-needed `"ssurgo"` percentile cache is already warm. SOLUS is fetched via
-one batched
-[`fetch_solus_percentiles_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_percentiles_multiproperty.md)
-call **per window** (covering every variable any standalone config or
-group member needs at once), falling back to the per-variable scalar
-[`fetch_solus_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_percentiles.md)
-only if the batched result lacks a variable; results are memoized. Per
-window then per property it calls the same fusion tail
+**Behavior**: Validates the configs, builds the group-to-members list
+from `composition_groups`, and calls
+[`execute_fusion_run()`](https://jjmaynard.github.io/soilSIM/reference/execute_fusion_run.md)
+once, so one SSURGO simulation covers every property and depth window
+that needs it (none when the percentile caches are warm and no config
+wants raw draws). A config naming a group that does not list it gets
+`NULL` leaves. A later
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
-uses
-([`stage1_fuse_from_prior_solus()`](https://jjmaynard.github.io/soilSIM/reference/stage1_fuse_from_prior_solus.md)),
-and for texture groups the same one
-[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
-uses
-([`stage1_fuse_texture_group_from_fetched()`](https://jjmaynard.github.io/soilSIM/reference/stage1_fuse_texture_group_from_fetched.md)),
-**seeding the same per-property `"ssurgo"`/`"solus"`/`"posterior"` disk
-caches** — so a later single-property
+for the same AOI, property and window reuses the cached inputs (the
+SSURGO ones only with the default `n_mc` and the same `seed`). Every
+leaf shares one draw set, so (unlike independent
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
-for the same AOI/property/window is a cache hit. Every leaf therefore
-shares one draw set, so (unlike independent
-[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
-calls) the properties’ `NA` masks are mutually consistent. The
-per-window draws are released as each window finishes.
-
-#### 17. `build_cache_key()` / `CACHE_TTL_SECONDS` (exported)
-
-**Purpose**: Build a deterministic, filename-safe cache key for one
-AOI/property/depth-window/kind combination, and the default cache
-max-age (30 days) used throughout the pipeline.
+calls) the properties’ `NA` masks are mutually consistent. \#### 17.
+[`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md)
+/ `CACHE_TTL_SECONDS` (exported) **Purpose**: Build a deterministic,
+filename-safe cache key for one AOI/property/depth-window/kind
+combination, and the default cache max-age (30 days) used throughout the
+pipeline.
 
 **Parameters**:
 
@@ -1042,8 +1029,8 @@ build_cache_key(aoi_vect, id, top_depth, bottom_depth, kind)
 # id                     - a property id or composition-group name (e.g. "ph", "texture")
 # top_depth, bottom_depth - numeric depth bounds in cm
 # kind                   - a short string distinguishing what's cached for this key:
-#                          "ssurgo", "solus", "texture_group", "texture_group_raw_draws",
-#                          "posterior", "posterior_raw_draws", "mukey_grid", "ssurgo_tabular"
+#                          a source's cache_kind ("ssurgo_n1000_snone", "solus"),
+#                          "mukey_grid", "ssurgo_tabular"
 
 CACHE_TTL_SECONDS  # = 30 * 24 * 3600 (30 days)
 ```
@@ -1130,11 +1117,7 @@ surface far away as an obscure error inside
 [`unwrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)
 (the latter exported): recursively wrap/unwrap every `SpatRaster` in an
 arbitrarily nested list — used for whole fusion results (group results,
-posteriors). -
-[`is_valid_group_result()`](https://jjmaynard.github.io/soilSIM/reference/is_valid_group_result.md)
-/ `cache_get_valid_group_result(key, member_ids, ttl_seconds)`: the
-group counterpart (a list containing every member id, each with
-non-`NULL` `posterior` and `dist`).
+posteriors).
 
 ### SSURGO adapter (adapter-ssurgo-simulate.R)
 
@@ -1549,8 +1532,9 @@ for this AOI.
 for the replicate-level Monte Carlo draws — restricted to
 `requested_properties` (defaulting to just `property_id`) — then
 [`percentiles_from_draws()`](https://jjmaynard.github.io/soilSIM/reference/percentiles_from_draws.md).
-It has no cache of its own; `run_fusion*()` cache its result (kind
-`"ssurgo"`).
+It has no cache of its own;
+[`execute_fusion_run()`](https://jjmaynard.github.io/soilSIM/reference/execute_fusion_run.md)
+caches a source’s percentiles under its `cache_kind`.
 
 #### 27b. `percentiles_from_draws()`, `lookup_mukey_draws()`, `lookup_mukey_texture_draws()` (internal)
 
@@ -2071,7 +2055,7 @@ re-estimated joint posterior and not pedotransfer-model error.
          -> attach_osd_boundary_distinctness()                                 probs=c(.025,.5,.975))
          -> simulate_component_composition() [R/core-simulation.R]    (fetch_solus_percentiles_multiproperty():
          -> simulate_cokey_generalized() [R/core-simulation.R]         one fetchSOLUS() call per window,
-         -> maybe_adjust_soil_data_depth_trend()                       used by run_fusion_multiproperty())
+         -> maybe_adjust_soil_data_depth_trend()                       for several variables)
          -> aggregate_depth_window_by_replicate()
        fetch_ssurgo_percentiles() / percentiles_from_draws()
          -> rasterize_mukey_percentiles()
@@ -2109,26 +2093,24 @@ re-estimated joint posterior and not pedotransfer-model error.
                                       fused posterior SpatRaster(s) + posterior$percentiles
                                 (mu/sigma, alpha/beta, or shape/rate, per resolved `dist`)
 
-      Orchestrators (all internal; R/core-fusion.R):
-        run_fusion()                 -> stage1_fuse_from_prior_solus()          (one property, one window)
-        run_fusion_group()           -> stage1_fuse_texture_group_from_fetched() -> fuse_texture_group()
-                                        (clay/sand/silt jointly via ILR: fuse_bivariate_normal()/ilr_inverse();
-                                         one shared simulation for the three members)
-        run_fusion_multiproperty()   -> both tails above, ONE simulation for every property x window
+      Orchestrators (all internal; R/orchestrate-fusion.R):
+        run_fusion() / run_fusion_group() / run_fusion_multiproperty()
+          -> execute_fusion_run(prior_source, likelihood_source)
+               -> stage1_fuse_prior_likelihood()                                 (one property, one window)
+               -> stage1_fuse_texture_group_from_fetched() -> fuse_texture_group()
+                  (clay/sand/silt jointly via ILR: fuse_bivariate_normal()/ilr_inverse())
 
       cache.R (build_cache_key() / cache_get() / cache_set() / cache_get_valid_percentiles() /
-      cache_get_valid_group_result() / wrap_* / unwrap_*) sits ALONGSIDE both adapters and the
-      orchestrators, disk-caching the SSURGO mukey grid, SSURGO tabular data, SSURGO/SOLUS percentile
-      rasters, and texture-group/per-property posterior results under
-      tools::R_user_dir("soilSIM", "cache"), keyed by AOI + id + depth window + kind.
-
+      wrap_* / unwrap_*) disk-caches the SSURGO mukey grid, SSURGO tabular data and each source's
+      percentile rasters under tools::R_user_dir("soilSIM", "cache"), keyed by AOI + id + depth
+      window + kind. Fused results are not cached.
 
       PER-PIXEL ENSEMBLE BRIDGE (core-fusion.R) - optional, purely additive layer on top:
 
       extract_mukey_joint_ensemble(aoi, depth_windows)          run_fusion_multiproperty(aoi, configs,
         -> simulate_ssurgo_mapunit_draws(depth_windows=)          depth_windows)  -- ONE simulation for
-             (ONE joint Monte Carlo; KSSL + joint-copula           every property x window, seeding the
-              vertical correlation; row-aligned across windows)     same per-property caches
+             (ONE joint Monte Carlo; KSSL + joint-copula           every property x window, caching the
+              vertical correlation; row-aligned across windows)     same per-property inputs
         -> per mukey: list(windows = [n_replicate x n_property]                     |
                            matrices, replicate_key)                                v
                                                                   posterior$percentiles rasters
@@ -2233,8 +2215,8 @@ in that file also uses
 is called by
 [`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)
 for the underlying tabular SSURGO fetch (cached separately from the
-raster-fusion cache’s own `"ssurgo"`/`"solus"` kinds, under a
-`"ssurgo_tabular"` kind, keyed by AOI alone - see
+raster-fusion cache’s own `"ssurgo_n<n_mc>_s<seed|none>"`/`"solus"`
+kinds, under a `"ssurgo_tabular"` kind, keyed by AOI alone - see
 [`ssurgo_tabular_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/ssurgo_tabular_cache_key.md),
 `R/cache.R`); it accepts the mukey raster from
 [`fetch_ssurgo_mukey_raster()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_mukey_raster.md)
@@ -2277,11 +2259,11 @@ return value
 included).
 
 [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)/[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)/[`run_fusion_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_multiproperty.md)
-(`R/core-fusion.R`) are the top-level AOI orchestrators tying all of the
-above together, hiding the fetch/cache/align/fuse sequence behind one
-call per property (or per compositional group, or per property x window
-batch). They are **internal**: reach them with `soilSIM:::`, or use the
-exported building blocks
+(`R/orchestrate-fusion.R`) are the top-level AOI orchestrators tying all
+of the above together, hiding the fetch/cache/align/fuse sequence behind
+one call per property (or per compositional group, or per property x
+window batch). They are **internal**: reach them with `soilSIM:::`, or
+use the exported building blocks
 ([`fetch_ssurgo_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_ssurgo_percentiles.md),
 [`fetch_solus_percentiles()`](https://jjmaynard.github.io/soilSIM/reference/fetch_solus_percentiles.md),
 [`fuse_adaptive()`](https://jjmaynard.github.io/soilSIM/reference/fuse_adaptive.md),
@@ -2322,12 +2304,13 @@ For the per-pixel bridge: per-pixel percentile (or realization-stack)
 rasters per property x window, and per-pixel AWC percentile rasters
 (`awc_cm`). - Intermediate cached artifacts on disk (under
 `tools::R_user_dir("soilSIM", "cache")`): the SSURGO mukey grid, raw
-SSURGO tabular data, SSURGO/SOLUS percentile rasters
+SSURGO tabular data, and SSURGO/SOLUS percentile rasters
 ([`terra::wrap()`](https://rspatial.github.io/terra/reference/wrap.html)ped),
-texture-group fusion results, and per-property posterior results, each
-keyed by AOI + id + depth window + kind via
+keyed via
 [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md).
-Simulated draws are never cached.
+Percentile entries are keyed by AOI, config id, source variable, depth
+window and the source’s `cache_kind`. Simulated draws and fused results
+are never cached.
 
 ## Known Limitations
 
@@ -2362,9 +2345,7 @@ Simulated draws are never cached.
     do for the `list(values=<SpatRasters>, probs=)` percentile shape and
     [`wrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)/
     [`unwrap_nested_rasters()`](https://jjmaynard.github.io/soilSIM/reference/wrap_nested_rasters.md)
-    do for whole results, as used by
-    [`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)/[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)/
-    [`run_fusion_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_multiproperty.md).
+    do for whole results, as used to save a fusion result to a file.
     Cache expiry is TTL-only (30 days);
     [`build_cache_key()`](https://jjmaynard.github.io/soilSIM/reference/build_cache_key.md)
     hashes only the first geometry of the AOI and does not encode the

@@ -184,8 +184,8 @@ SSURGO’s real polygon boundaries instead:
 
 ``` r
 
-# The real call this section's cached "up" data came from - reuses the same live SSURGO/SOLUS
-# fetch as fusion_clay above (only the alignment step differs), via run_fusion()'s disk cache:
+# The real call this section's cached "up" data came from - the same inputs as fusion_clay above
+# (only the alignment step differs): SOLUS comes from the disk cache, SSURGO is re-simulated:
 fusion_clay_up <- soilSIM:::run_fusion(aoi, property_config, top_depth = 0, bottom_depth = 5,
                                         resampling = "up")
 ```

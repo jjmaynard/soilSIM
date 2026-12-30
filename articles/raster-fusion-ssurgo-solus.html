@@ -251,8 +251,8 @@ onto SSURGO’s finer native grid (nearest-neighbor, not interpolation),
 so the fused output preserves SSURGO’s real polygon boundaries
 instead:</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># The real call this section's cached "up" data came from - reuses the same live SSURGO/SOLUS</span></span>
-<span><span class="co"># fetch as fusion_clay above (only the alignment step differs), via run_fusion()'s disk cache:</span></span>
+<code class="sourceCode R"><span><span class="co"># The real call this section's cached "up" data came from - the same inputs as fusion_clay above</span></span>
+<span><span class="co"># (only the alignment step differs): SOLUS comes from the disk cache, SSURGO is re-simulated:</span></span>
 <span><span class="va">fusion_clay_up</span> <span class="op">&lt;-</span> <span class="fu">soilSIM</span><span class="fu">:::</span><span class="fu"><a href="../reference/run_fusion.html">run_fusion</a></span><span class="op">(</span><span class="va">aoi</span>, <span class="va">property_config</span>, top_depth <span class="op">=</span> <span class="fl">0</span>, bottom_depth <span class="op">=</span> <span class="fl">5</span>,</span>
 <span>                                        resampling <span class="op">=</span> <span class="st">"up"</span><span class="op">)</span></span></code></pre></div>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">

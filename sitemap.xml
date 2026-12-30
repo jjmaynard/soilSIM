@@ -1,6 +1,7 @@
 <urlset xmlns = 'http://www.sitemaps.org/schemas/sitemap/0.9'>
 <url><loc>https://jjmaynard.github.io/soilSIM/404.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/CONTRIBUTING.html</loc></url>
+<url><loc>https://jjmaynard.github.io/soilSIM/GLOSSARY.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/LICENSE-text.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/LICENSE.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/articles/architecture-aws-van-genuchten-modeling.html</loc></url>
@@ -98,10 +99,12 @@
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/bayesian_updating.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/build_cache_key.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/build_depth_correlation_kernel.html</loc></url>
+<url><loc>https://jjmaynard.github.io/soilSIM/reference/build_depth_window_name.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/build_kssl_fallback_matrix.html</loc></url>
+<url><loc>https://jjmaynard.github.io/soilSIM/reference/build_solus_likelihood_source.html</loc></url>
+<url><loc>https://jjmaynard.github.io/soilSIM/reference/build_ssurgo_prior_source.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/build_ssurgo_property_lookup.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/cache_get.html</loc></url>
-<url><loc>https://jjmaynard.github.io/soilSIM/reference/cache_get_valid_group_result.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/cache_get_valid_percentiles.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/cache_set.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/cache_ssurgo_data.html</loc></url>
@@ -225,6 +228,7 @@
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/estimate_organic_water_retention.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/estimate_property_correlations.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/evaluate_simulated_depths.html</loc></url>
+<url><loc>https://jjmaynard.github.io/soilSIM/reference/execute_fusion_run.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/execute_ssurgo_query_working.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/execute_validation_pipeline.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/export_gp_models.html</loc></url>
@@ -339,7 +343,6 @@
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/invert_posterior_cdf_raster.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/is_organic_material.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/is_unsuitable.html</loc></url>
-<url><loc>https://jjmaynard.github.io/soilSIM/reference/is_valid_group_result.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/is_valid_percentile_list.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/k_fold_gp_cv.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/kssl_reference_correlations.html</loc></url>
@@ -433,6 +436,7 @@
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/render_report_as_markdown_lines.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/render_value_as_lines.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/resolve_composition_groups.html</loc></url>
+<url><loc>https://jjmaynard.github.io/soilSIM/reference/resolve_fusion_inputs.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/resolve_property_dist.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/resolve_property_family.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/resolve_real_properties.html</loc></url>
@@ -488,7 +492,7 @@
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/ssurgo_processing.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/ssurgo_simulation.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/ssurgo_tabular_cache_key.html</loc></url>
-<url><loc>https://jjmaynard.github.io/soilSIM/reference/stage1_fuse_from_prior_solus.html</loc></url>
+<url><loc>https://jjmaynard.github.io/soilSIM/reference/stage1_fuse_prior_likelihood.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/stage1_fuse_texture_group_from_fetched.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/standardize_horizon_name.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/standardize_property_names.html</loc></url>
@@ -521,6 +525,7 @@
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/validate_geometry_complexity.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/validate_geometry_validity.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/validate_gp_models.html</loc></url>
+<url><loc>https://jjmaynard.github.io/soilSIM/reference/validate_group_members.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/validate_horizon_characteristics.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/validate_integration_results.html</loc></url>
 <url><loc>https://jjmaynard.github.io/soilSIM/reference/validate_joint_correlation_structure.html</loc></url>

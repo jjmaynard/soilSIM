@@ -1,25 +1,17 @@
 # Fuse an Already-Fetched Texture Group (Stage 1 group-fusion tail)
 
-The portion of
-[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
-that runs once every member's aligned SSURGO prior and SOLUS likelihood
-are assembled into `fetched`: optionally prepare the real joint
-per-mukey texture draws for raw-draws fusion, then fuse the group via
+Fuses a composition group whose members' aligned prior and likelihood
+are assembled into `fetched`, against the prior's joint draws when
+supplied, via
 [`fuse_texture_group()`](https://jjmaynard.github.io/soilSIM/reference/fuse_texture_group.md).
-Factored out so
-[`run_fusion_group()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_group.md)
-and
-[`run_fusion_multiproperty()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion_multiproperty.md)
-share one group-fusion code path.
 
 ## Usage
 
 ``` r
 stage1_fuse_texture_group_from_fetched(
   fetched,
-  want_raw_draws = FALSE,
-  shared_draws = NULL,
-  shared_mukey_raster = NULL,
+  unit_raster = NULL,
+  joint_draws = NULL,
   reference_grid = fetched[[1]]$lik[[1]]
 )
 ```
@@ -33,28 +25,16 @@ stage1_fuse_texture_group_from_fetched(
   order) of
   `list(id=, prior=<aligned percentile-value rasters>, prior_probs=, lik=<value rasters>, lik_probs=)`.
 
-- want_raw_draws:
+- unit_raster, joint_draws:
 
-  Whether any member requested `prior_fusion_method = "raw_draws"` - the
-  raw-draws texture path only runs when this is `TRUE` (a cold
-  percentile cache alone can leave `shared_draws` non-`NULL` without
-  raw-draws fusion being requested).
-
-- shared_draws, shared_mukey_raster:
-
-  The one-per-group in-memory draws data frame and its native-grid mukey
-  raster (already computed by the caller); both required for the
-  raw-draws path.
+  The prior's categorical map-unit raster and a list of draw matrices
+  keyed by map unit (columns in member order); both are needed for
+  raw-draws fusion.
 
 - reference_grid:
 
-  The grid every `fetched` member's prior/likelihood was already aligned
-  onto (i.e.
-  [`align_prior_likelihood()`](https://jjmaynard.github.io/soilSIM/reference/align_prior_likelihood.md)'s
-  `reference_grid` from aligning the first member) - the mukey raster is
-  aligned onto this same grid, regardless of which side (prior or
-  likelihood) it came from. Defaults to `fetched[[1]]$lik[[1]]`, i.e.
-  the SOLUS grid of the default `resampling = "down"` alignment.
+  The grid every `fetched` member was aligned onto; the unit raster is
+  moved onto it. Defaults to `fetched[[1]]$lik[[1]]`.
 
 ## Value
 

@@ -134,6 +134,12 @@ wherever a logical organic mask is needed.
 
 ### Validation & QC
 
+#### `build_depth_window_name(window)` (internal)
+
+Names a `c(top, bottom)` depth window `"<top>-<bottom>"`, as fusion
+results are keyed. Used by the fusion sources and
+[`execute_fusion_run()`](https://jjmaynard.github.io/soilSIM/reference/execute_fusion_run.md).
+
 #### `validate_data_quality(data, required_columns = character(0), numeric_columns = character(0), quality_thresholds = NULL, verbose = getOption("ssurgo.verbose", FALSE))` (exported)
 
 **Purpose**: Composite data-quality assessment, rolled into a score and

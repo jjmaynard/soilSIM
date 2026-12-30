@@ -66,6 +66,20 @@
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="soilsim-development-version">soilSIM (development version)<a class="anchor" aria-label="anchor" href="#soilsim-development-version"></a></h2>
 <div class="section level3">
+<h3 id="raster-fusion-takes-its-data-sources-as-adapters-development-version">Raster fusion takes its data sources as adapters<a class="anchor" aria-label="anchor" href="#raster-fusion-takes-its-data-sources-as-adapters-development-version"></a></h3>
+<ul><li>The three fusion orchestrators share one internal <code><a href="../reference/execute_fusion_run.html">execute_fusion_run()</a></code>, which combines any prior source with any likelihood source. SSURGO and SOLUS100 are the first two. Arguments and return shapes are unchanged.</li>
+<li>Only source inputs are cached; posteriors are fused again on every call. This fixes composition group results that stayed stale after changing <code>resampling</code>, property configs, <code>n_mc</code> or <code>seed</code>.</li>
+<li>SSURGO cache entries now depend on <code>n_mc</code> and <code>seed</code>, so existing ones are recomputed once.</li>
+<li>A property fused against simulated draws no longer reuses a cached SSURGO prior: its percentiles and draws come from one simulation.</li>
+<li>
+<code><a href="../reference/run_fusion_multiproperty.html">run_fusion_multiproperty()</a></code> now reads cached SOLUS100 inputs.</li>
+<li>Cached source inputs are also keyed by the source variable, so changing <code>solus_variable</code> under the same property <code>id</code> no longer reuses the old variable’s data. Existing entries are recomputed once.</li>
+<li>A composition group that asks for raw draws now returns <code>NULL</code> when the simulation fails.</li>
+<li>Raw-draws group fusion now matches the draws to members by position. Groups not listed as clay, sand, silt had their draws misassigned, so their results change.</li>
+<li>A SOLUS100 variable missing from a batched request is now fetched on its own.</li>
+<li>With a <code>seed</code>, the random stream is reset before fusing, so repeating a call gives the same result. Seeded results differ from earlier versions.</li>
+</ul></div>
+<div class="section level3">
 <h3 id="one-row-per-horizon-when-a-component-has-several-restrictions-development-version">One row per horizon when a component has several restrictions<a class="anchor" aria-label="anchor" href="#one-row-per-horizon-when-a-component-has-several-restrictions-development-version"></a></h3>
 <ul><li>The tabular download repeated each horizon once per <code>corestrictions</code> record. Each horizon now keeps one record, a restrictive kind first and then the shallowest, so repeated layers no longer weigh twice in infilling.</li>
 </ul></div>

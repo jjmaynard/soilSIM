@@ -31,9 +31,9 @@ build_cache_key(aoi_vect, id, top_depth, bottom_depth, kind)
 - kind:
 
   A short string distinguishing what's cached for this key. Kinds used
-  by the package: `"ssurgo"`, `"solus"`, `"texture_group"`,
-  `"texture_group_raw_draws"`, `"posterior"`, `"posterior_raw_draws"`,
-  `"mukey_grid"`, `"ssurgo_tabular"`.
+  by the package: each fusion source's `cache_kind`
+  (`"ssurgo_n<n_mc>_s<seed>"`, `"solus"`), `"mukey_grid"`,
+  `"ssurgo_tabular"`.
 
 ## Value
 
@@ -45,8 +45,7 @@ Only the WKT of the AOI's FIRST geometry
 (`terra::geom(aoi_vect, wkt = TRUE)[1]`) is hashed, so a multi-feature
 `SpatVector` shares keys with its first feature alone; and neither the
 CRS nor options such as `resampling`/`prior_fusion_method` are part of
-the key (the orchestrators encode the latter via `kind`, e.g.
-`"texture_group"` vs `"texture_group_raw_draws"`).
+the key (fused results, which depend on them, are not cached).
 
 ## See also
 

@@ -6,13 +6,10 @@ runs the expensive SSURGO Monte Carlo simulation **once** - covering
 every requested property and every depth window via
 [`simulate_ssurgo_mapunit_draws()`](https://jjmaynard.github.io/soilSIM/reference/simulate_ssurgo_mapunit_draws.md)'s
 `depth_windows` argument - then fuses each property/window against
-SOLUS, seeding the same per-property `"ssurgo"`/`"solus"`/`"posterior"`
-disk caches
-[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
-reads. A later single-property
-[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md)
-call for the same AOI/property/window therefore hits cache instead of
-re-simulating.
+SOLUS. Source percentiles are disk-cached as for
+[`run_fusion()`](https://jjmaynard.github.io/soilSIM/reference/run_fusion.md),
+so a later single-property call for the same AOI/property/window reuses
+them.
 
 ## Usage
 

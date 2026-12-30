@@ -808,28 +808,14 @@ own defaults apply.</p>
 <p><strong>Behavior</strong>: If
 <code>property_config$composition_group</code> is set, delegates
 entirely to <code><a href="../reference/run_fusion_group.html">run_fusion_group()</a></code> and slices out this
-property’s own result. Otherwise: sets
-<code>ssurgo_property_id &lt;- solus_variable</code> (falling back to
-<code>id</code>) and
-<code>want_raw_draws &lt;- resolve_want_raw_draws(prior_fusion_method, dist)</code>;
-builds <code>build_cache_key(..., "ssurgo")</code> and reads it with
-<code><a href="../reference/cache_get_valid_percentiles.html">cache_get_valid_percentiles()</a></code>. When the SSURGO percentiles
-are not cached, or raw-draws fusion is wanted, it fetches the mukey
-raster (<code><a href="../reference/fetch_ssurgo_mukey_raster.html">fetch_ssurgo_mukey_raster()</a></code>) and runs
-<code>simulate_ssurgo_mapunit_draws(requested_properties = ssurgo_property_id, ...)</code>
-exactly once, in memory. A cache miss then turns those draws into a
-percentile list with <code><a href="../reference/percentiles_from_draws.html">percentiles_from_draws()</a></code> and caches it
-(<code><a href="../reference/wrap_percentile_list.html">wrap_percentile_list()</a></code> first) under kind
-<code>"ssurgo"</code>. The SOLUS likelihood is read from / written to
-the <code>"solus"</code> cache kind, fetching with
-<code><a href="../reference/fetch_solus_percentiles.html">fetch_solus_percentiles()</a></code> on a miss. The shared tail
-<code><a href="../reference/stage1_fuse_from_prior_solus.html">stage1_fuse_from_prior_solus()</a></code> then aligns the grids,
-attaches the per-mukey draws for raw-draws fusion, calls
-<code><a href="../reference/fuse_property_adaptive.html">fuse_property_adaptive()</a></code>, and assembles the return
-list.</p>
-<p>The SSURGO simulation is restricted to <em>just this call’s own
-property</em> (plus the full sand/silt/clay draw for a texture member)
-via <code><a href="../reference/simulate_ssurgo_mapunit_draws.html">simulate_ssurgo_mapunit_draws()</a></code>‘s
+property’s own result. Otherwise it calls
+<code><a href="../reference/execute_fusion_run.html">execute_fusion_run()</a></code> (15b) with
+<code><a href="../reference/build_ssurgo_prior_source.html">build_ssurgo_prior_source()</a></code> as the prior and
+<code><a href="../reference/build_solus_likelihood_source.html">build_solus_likelihood_source()</a></code> as the likelihood, and
+wraps the one leaf in <code>soilSIM_fusion</code>. The SSURGO simulation
+is restricted to <em>just this call’s own property</em> (plus the full
+sand/silt/clay draw for a texture member) via
+<code><a href="../reference/simulate_ssurgo_mapunit_draws.html">simulate_ssurgo_mapunit_draws()</a></code>‘s
 <code>requested_properties</code> argument — the per-cokey depth-trend
 GP fit is the pipeline’s dominant cost and scales with the property
 count. Two consequences: the prior is <em>statistically equivalent</em>
@@ -856,9 +842,9 @@ reconstruction for <code>"metalog"</code>. Raw-draws fusion fuses
 against each mukey’s real simulated distribution instead of a
 reconstruction from five percentiles. Because the draws are only held in
 memory for the duration of one call (never disk-cached), raw-draws
-fusion forces a fresh simulation even when the <code>"ssurgo"</code>
-percentile cache is warm; the simulation still runs at most once per
-call.</p>
+fusion forces a fresh simulation even when the SSURGO percentile cache
+is warm, and then uses that simulation’s percentiles, not the cached
+ones.</p>
 <p><strong>Grid alignment — <code>resampling</code></strong>:
 <code>"down"</code> (default) bilinear-resamples the SSURGO prior
 (native ~30 m) onto SOLUS100’s 100 m grid; the fused output sits at 100
@@ -869,8 +855,73 @@ boundary detail at roughly <code>(100 / native_res)^2</code> more cells,
 with no gain in SOLUS100’s own information content.</p>
 </div>
 <div class="section level4">
-<h4 id="b--shared-fusion-helpers-internal">15b. Shared fusion helpers (internal)<a class="anchor" aria-label="anchor" href="#b--shared-fusion-helpers-internal"></a>
+<h4 id="b--the-fusion-run-and-its-data-sources-internal">15b. The fusion run and its data sources (internal)<a class="anchor" aria-label="anchor" href="#b--the-fusion-run-and-its-data-sources-internal"></a>
 </h4>
+<p><code>execute_fusion_run(aoi_vect, configs, depth_windows, prior_source, likelihood_source, groups = list(), seed = NULL, resampling = c("down", "up"), verbose = FALSE, simplify = FALSE)</code>
+(<code>R/orchestrate-fusion.R</code>) is the one implementation behind
+all three orchestrators. It names no data source. <code>groups</code>
+maps a composition group to its member ids. It returns
+<code>result[[id]][["top-bottom"]]</code> (a leaf, or <code>NULL</code>
+when an input is missing), or <code>NULL</code> when a source cannot
+serve the request.</p>
+<ul>
+<li>
+<strong>Cache</strong>: only source inputs are cached, under each
+source’s <code>cache_kind</code>, keyed by config <code>id</code> and
+source variable. Posteriors are re-fused on every call.</li>
+<li>
+<strong>Fetching</strong>: each source’s <code>fetch()</code> is
+called at most once, for the properties and depth windows the cache
+lacks; with a <code>seed</code>, a fetch covers the whole request. A
+property fused against draws never reads a cached prior.</li>
+<li>
+<strong>Raw draws</strong>: only when the prior source
+<code>has_draws</code>. A single property follows
+<code><a href="../reference/resolve_want_raw_draws.html">resolve_want_raw_draws()</a></code>; a composition group only when a
+member sets <code>prior_fusion_method = "raw_draws"</code>.</li>
+</ul>
+<p><strong>A fusion source</strong> is a list
+<code>list(name=, cache_kind=, variable=, has_draws=, fetch=)</code>.
+Prior and likelihood sources have the same shape; the argument they are
+passed as decides the role. <code>cache_kind</code> must encode every
+source setting that changes what <code>fetch()</code> returns, and
+<code>variable(config)</code> names the source variable read for a
+config.
+<code>fetch(aoi_vect, configs, depth_windows, draws_for = character(), joint = list())</code>
+returns <code>NULL</code> when the source cannot serve the request,
+otherwise <code>list(percentiles=, draws=)</code>:</p>
+<ul>
+<li>
+<code>percentiles[[id]][["top-bottom"]]</code>:
+<code>list(values=, probs=)</code> or <code>NULL</code>.</li>
+<li>
+<code>draws[["top-bottom"]]</code>:
+<code>list(unit_raster=, property=, joint=)</code>, where
+<code>property[[id]]</code> (for ids in <code>draws_for</code>) is a
+list of numeric vectors keyed by map unit and
+<code>joint[[group]]</code> (for groups in <code>joint</code>) is a list
+of matrices keyed by map unit, columns in member order.</li>
+</ul>
+<p>The adapter returns values in the units of the config’s
+<code>bounds</code>, weights its own layers to the depth window, reads
+its own variable names from the config, and does its own batching and
+simulation. A new data source is a new constructor of this shape.</p>
+<ul>
+<li>
+<strong><code>build_ssurgo_prior_source(n_mc = 1000, seed, parallel, n_cores)</code></strong>
+(<code>adapter-ssurgo-simulate.R</code>): one mukey raster and one
+simulation per <code>fetch()</code>. The simulated property is
+<code>solus_variable</code>, else <code>id</code>.
+<code>cache_kind</code> is
+<code>"ssurgo_n&lt;n_mc&gt;_s&lt;seed|none&gt;"</code>.</li>
+<li>
+<strong><code><a href="../reference/build_solus_likelihood_source.html">build_solus_likelihood_source()</a></code></strong>
+(<code>adapter-solus.R</code>): reads <code>solus_variable</code>; one
+batched request per window for several variables, the scalar fetch for
+one, or for any the batch errors on or lacks. No draws.
+<code>cache_kind</code> is <code>"solus"</code>.</li>
+</ul>
+<p>Fusion helpers:</p>
 <ul>
 <li>
 <strong><code>resolve_want_raw_draws(prior_fusion_method, dist)</code></strong>:
@@ -882,35 +933,24 @@ the one source-agnostic decision point for grid alignment.
 <code>terra::resample(prior, lik[[1]], "bilinear")</code>;
 <code>"up"</code>:
 <code>terra::resample(lik, prior[[1]], "near")</code>. Returns
-<code>list(prior_values=, lik_values=, reference_grid=)</code>; the
-mukey raster is later aligned onto <code>reference_grid</code> by
-nearest-neighbour (never bilinear, which would fabricate mukey
+<code>list(prior_values=, lik_values=, reference_grid=)</code>; the unit
+raster is later aligned onto <code>reference_grid</code> by
+nearest-neighbour (never bilinear, which would fabricate unit
 codes).</li>
 <li>
-<strong><code>stage1_fuse_from_prior_solus(property_config, prior, solus, draws = NULL, mukey_raster_native = NULL, verbose = TRUE, resampling = c("down", "up"))</code></strong>:
-the non-compositional fusion tail shared by <code><a href="../reference/run_fusion.html">run_fusion()</a></code>
-and <code><a href="../reference/run_fusion_multiproperty.html">run_fusion_multiproperty()</a></code>: align, optionally attach
-<code>lookup_mukey_draws(draws, ssurgo_property_id)</code> and the
-aligned mukey raster (only if raw draws are wanted and both are
-available), <code><a href="../reference/fuse_property_adaptive.html">fuse_property_adaptive()</a></code>, assemble the
-<code><a href="../reference/run_fusion.html">run_fusion()</a></code> return list.</li>
+<strong><code>stage1_fuse_prior_likelihood(property_config, prior, likelihood, unit_raster = NULL, unit_draws = NULL, verbose = TRUE, resampling = c("down", "up"))</code></strong>:
+one non-compositional leaf: align, attach the draws and aligned unit
+raster when both are given, <code><a href="../reference/fuse_property_adaptive.html">fuse_property_adaptive()</a></code>.</li>
 <li>
-<strong><code>stage1_fuse_texture_group_from_fetched(fetched, want_raw_draws = FALSE, shared_draws = NULL, shared_mukey_raster = NULL, reference_grid = fetched[[1]]$lik[[1]])</code></strong>:
-the group counterpart used by <code><a href="../reference/run_fusion_group.html">run_fusion_group()</a></code> and
-<code><a href="../reference/run_fusion_multiproperty.html">run_fusion_multiproperty()</a></code>: optionally builds
-<code><a href="../reference/lookup_mukey_texture_draws.html">lookup_mukey_texture_draws()</a></code> and aligns the mukey raster
-onto <code>reference_grid</code>, then calls
-<code><a href="../reference/fuse_texture_group.html">fuse_texture_group()</a></code>.</li>
+<strong><code>stage1_fuse_texture_group_from_fetched(fetched, unit_raster = NULL, joint_draws = NULL, reference_grid = fetched[[1]]$lik[[1]])</code></strong>:
+the group counterpart, calling <code><a href="../reference/fuse_texture_group.html">fuse_texture_group()</a></code>. ####
+16. <code><a href="../reference/run_fusion_group.html">run_fusion_group()</a></code> — top-level AOI orchestrator
+(compositional; internal) <strong>Purpose</strong>: Run the same fetch →
+align → fuse pipeline as <code><a href="../reference/run_fusion.html">run_fusion()</a></code>, but for a whole
+compositional group (currently only <code>"texture"</code>:
+clay/sand/silt) jointly, since independent fusion per member measurably
+breaks sum-to-100.</li>
 </ul>
-</div>
-<div class="section level4">
-<h4 id="run_fusion_group-top-level-aoi-orchestrator-compositional-internal">16. <code>run_fusion_group()</code> — top-level AOI orchestrator
-(compositional; internal)<a class="anchor" aria-label="anchor" href="#run_fusion_group-top-level-aoi-orchestrator-compositional-internal"></a>
-</h4>
-<p><strong>Purpose</strong>: Run the same fetch → align → fuse pipeline
-as <code><a href="../reference/run_fusion.html">run_fusion()</a></code>, but for a whole compositional group
-(currently only <code>"texture"</code>: clay/sand/silt) jointly, since
-independent fusion per member measurably breaks sum-to-100.</p>
 <p><strong>Parameters</strong>:</p>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/run_fusion_group.html">run_fusion_group</a></span><span class="op">(</span><span class="va">aoi_vect</span>, <span class="va">group</span>, <span class="va">composition_groups</span>, <span class="va">property_configs</span>,</span>
@@ -933,36 +973,14 @@ member’s SSURGO/SOLUS fetch failed. <code>percentiles</code> holds that
 member’s own fraction’s percentiles, which do not generally sum to 100
 across members.</p>
 <p><strong>Behavior</strong>: Resolves member ids via
-<code><a href="../reference/group_members.html">group_members()</a></code>. <code>want_raw_draws</code> is
-<code>TRUE</code> when ANY member’s <code>prior_fusion_method</code> is
-<code>"raw_draws"</code> (unlike <code><a href="../reference/run_fusion.html">run_fusion()</a></code>, the texture
-group does not default to raw draws). The cache kinds encode that choice
-— <code>"texture_group"</code>/<code>"posterior"</code> versus
-<code>"texture_group_raw_draws"</code>/<code>"posterior_raw_draws"</code>
-— so a cached fused result from one method is never served to a caller
-asking for the other. It reads the group-level cache with
-<code><a href="../reference/cache_get_valid_group_result.html">cache_get_valid_group_result()</a></code>; on a miss it checks every
-member’s own <code>"ssurgo"</code> percentile cache and, if any is
-missing (or raw draws are wanted), fetches the mukey raster and runs ONE
-shared <code><a href="../reference/simulate_ssurgo_mapunit_draws.html">simulate_ssurgo_mapunit_draws()</a></code> restricted to the
-group’s members (for <code>"texture"</code> that normalizes to “just the
-sand/silt/clay draw”), instead of one simulation per member. Each
-member’s percentile list is built from the shared draws with
-<code><a href="../reference/percentiles_from_draws.html">percentiles_from_draws()</a></code> (and cached), its SOLUS
-percentiles are cached or fetched, and
-<code><a href="../reference/align_prior_likelihood.html">align_prior_likelihood()</a></code> puts both onto one grid. If every
-member succeeded, <code><a href="../reference/stage1_fuse_texture_group_from_fetched.html">stage1_fuse_texture_group_from_fetched()</a></code>
-fuses the group once. The joint result is cached under the group key
-(<code><a href="../reference/wrap_nested_rasters.html">wrap_nested_rasters()</a></code>), and each member’s own posterior is
-<em>also</em> seeded into a per-property
-<code>"posterior"</code>/<code>"posterior_raw_draws"</code> cache kind,
-so three sequential <code><a href="../reference/run_fusion.html">run_fusion()</a></code> calls for clay, then sand,
-then silt trigger the joint fetch+fusion exactly once.</p>
-</div>
-<div class="section level4">
-<h4 id="b--run_fusion_multiproperty-many-properties-one-simulation-internal">16b. <code>run_fusion_multiproperty()</code> — many properties, one
-simulation (internal)<a class="anchor" aria-label="anchor" href="#b--run_fusion_multiproperty-many-properties-one-simulation-internal"></a>
-</h4>
+<code><a href="../reference/group_members.html">group_members()</a></code> and calls <code><a href="../reference/execute_fusion_run.html">execute_fusion_run()</a></code>
+with that one group. Raw draws are used when ANY member’s
+<code>prior_fusion_method</code> is <code>"raw_draws"</code> (unlike
+<code><a href="../reference/run_fusion.html">run_fusion()</a></code>, the texture group does not default to raw
+draws). The whole group returns <code>NULL</code> unless every member
+has both a prior and a likelihood. #### 16b.
+<code><a href="../reference/run_fusion_multiproperty.html">run_fusion_multiproperty()</a></code> — many properties, one
+simulation (internal)</p>
 <p><strong>Purpose</strong>: Fuse many properties (and many depth
 windows) over an AOI from a <strong>single</strong> SSURGO Monte Carlo
 simulation, instead of one <code><a href="../reference/run_fusion.html">run_fusion()</a></code> call per
@@ -991,37 +1009,22 @@ leaf a <code><a href="../reference/run_fusion.html">run_fusion()</a></code>-shap
 <code>texture_ilr</code> shape for group members), <code>NULL</code> on
 that leaf’s own failure; the whole call returns <code>NULL</code> only
 if the mukey raster or the shared simulation fails.</p>
-<p><strong>Behavior</strong>: Validates the configs, partitions them
-into standalone vs compositional-group, and always fetches the mukey
-raster once. It runs
-<code>simulate_ssurgo_mapunit_draws(span, depth_windows =, requested_properties = &lt;union of every config's property&gt;)</code>
-<strong>once</strong> — skipped entirely when no config wants raw draws
-and every needed <code>"ssurgo"</code> percentile cache is already warm.
-SOLUS is fetched via one batched
-<code><a href="../reference/fetch_solus_percentiles_multiproperty.html">fetch_solus_percentiles_multiproperty()</a></code> call <strong>per
-window</strong> (covering every variable any standalone config or group
-member needs at once), falling back to the per-variable scalar
-<code><a href="../reference/fetch_solus_percentiles.html">fetch_solus_percentiles()</a></code> only if the batched result lacks
-a variable; results are memoized. Per window then per property it calls
-the same fusion tail <code><a href="../reference/run_fusion.html">run_fusion()</a></code> uses
-(<code><a href="../reference/stage1_fuse_from_prior_solus.html">stage1_fuse_from_prior_solus()</a></code>), and for texture groups
-the same one <code><a href="../reference/run_fusion_group.html">run_fusion_group()</a></code> uses
-(<code><a href="../reference/stage1_fuse_texture_group_from_fetched.html">stage1_fuse_texture_group_from_fetched()</a></code>), <strong>seeding
-the same per-property
-<code>"ssurgo"</code>/<code>"solus"</code>/<code>"posterior"</code> disk
-caches</strong> — so a later single-property <code><a href="../reference/run_fusion.html">run_fusion()</a></code>
-for the same AOI/property/window is a cache hit. Every leaf therefore
-shares one draw set, so (unlike independent <code><a href="../reference/run_fusion.html">run_fusion()</a></code>
-calls) the properties’ <code>NA</code> masks are mutually consistent.
-The per-window draws are released as each window finishes.</p>
-</div>
-<div class="section level4">
-<h4 id="build_cache_key-cache_ttl_seconds-exported">17. <code>build_cache_key()</code> / <code>CACHE_TTL_SECONDS</code>
-(exported)<a class="anchor" aria-label="anchor" href="#build_cache_key-cache_ttl_seconds-exported"></a>
-</h4>
-<p><strong>Purpose</strong>: Build a deterministic, filename-safe cache
-key for one AOI/property/depth-window/kind combination, and the default
-cache max-age (30 days) used throughout the pipeline.</p>
+<p><strong>Behavior</strong>: Validates the configs, builds the
+group-to-members list from <code>composition_groups</code>, and calls
+<code><a href="../reference/execute_fusion_run.html">execute_fusion_run()</a></code> once, so one SSURGO simulation covers
+every property and depth window that needs it (none when the percentile
+caches are warm and no config wants raw draws). A config naming a group
+that does not list it gets <code>NULL</code> leaves. A later
+<code><a href="../reference/run_fusion.html">run_fusion()</a></code> for the same AOI, property and window reuses
+the cached inputs (the SSURGO ones only with the default
+<code>n_mc</code> and the same <code>seed</code>). Every leaf shares one
+draw set, so (unlike independent <code><a href="../reference/run_fusion.html">run_fusion()</a></code> calls) the
+properties’ <code>NA</code> masks are mutually consistent. #### 17.
+<code><a href="../reference/build_cache_key.html">build_cache_key()</a></code> / <code>CACHE_TTL_SECONDS</code>
+(exported) <strong>Purpose</strong>: Build a deterministic,
+filename-safe cache key for one AOI/property/depth-window/kind
+combination, and the default cache max-age (30 days) used throughout the
+pipeline.</p>
 <p><strong>Parameters</strong>:</p>
 <div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/build_cache_key.html">build_cache_key</a></span><span class="op">(</span><span class="va">aoi_vect</span>, <span class="va">id</span>, <span class="va">top_depth</span>, <span class="va">bottom_depth</span>, <span class="va">kind</span><span class="op">)</span></span>
@@ -1029,8 +1032,8 @@ cache max-age (30 days) used throughout the pipeline.</p>
 <span><span class="co"># id                     - a property id or composition-group name (e.g. "ph", "texture")</span></span>
 <span><span class="co"># top_depth, bottom_depth - numeric depth bounds in cm</span></span>
 <span><span class="co"># kind                   - a short string distinguishing what's cached for this key:</span></span>
-<span><span class="co">#                          "ssurgo", "solus", "texture_group", "texture_group_raw_draws",</span></span>
-<span><span class="co">#                          "posterior", "posterior_raw_draws", "mukey_grid", "ssurgo_tabular"</span></span>
+<span><span class="co">#                          a source's cache_kind ("ssurgo_n1000_snone", "solus"),</span></span>
+<span><span class="co">#                          "mukey_grid", "ssurgo_tabular"</span></span>
 <span></span>
 <span><span class="va">CACHE_TTL_SECONDS</span>  <span class="co"># = 30 * 24 * 3600 (30 days)</span></span></code></pre></div>
 <p><strong>Returns</strong>: A character string, safe for use as a
@@ -1102,11 +1105,7 @@ surface far away as an obscure error inside
 - <code><a href="../reference/wrap_nested_rasters.html">wrap_nested_rasters()</a></code> /
 <code><a href="../reference/wrap_nested_rasters.html">unwrap_nested_rasters()</a></code> (the latter exported): recursively
 wrap/unwrap every <code>SpatRaster</code> in an arbitrarily nested list
-— used for whole fusion results (group results, posteriors). -
-<code><a href="../reference/is_valid_group_result.html">is_valid_group_result()</a></code> /
-<code>cache_get_valid_group_result(key, member_ids, ttl_seconds)</code>:
-the group counterpart (a list containing every member id, each with
-non-<code>NULL</code> <code>posterior</code> and <code>dist</code>).</p>
+— used for whole fusion results (group results, posteriors).</p>
 </div>
 </div>
 <div class="section level3">
@@ -1476,8 +1475,8 @@ early if it fails), then <code><a href="../reference/simulate_ssurgo_mapunit_dra
 for the replicate-level Monte Carlo draws — restricted to
 <code>requested_properties</code> (defaulting to just
 <code>property_id</code>) — then <code><a href="../reference/percentiles_from_draws.html">percentiles_from_draws()</a></code>.
-It has no cache of its own; <code>run_fusion*()</code> cache its result
-(kind <code>"ssurgo"</code>).</p>
+It has no cache of its own; <code><a href="../reference/execute_fusion_run.html">execute_fusion_run()</a></code> caches a
+source’s percentiles under its <code>cache_kind</code>.</p>
 </div>
 <div class="section level4">
 <h4 id="b--percentiles_from_draws-lookup_mukey_draws-lookup_mukey_texture_draws-internal">27b. <code>percentiles_from_draws()</code>,
@@ -2062,7 +2061,7 @@ pedotransfer-model error.</p>
      -&gt; attach_osd_boundary_distinctness()                                 probs=c(.025,.5,.975))
      -&gt; simulate_component_composition() [R/core-simulation.R]    (fetch_solus_percentiles_multiproperty():
      -&gt; simulate_cokey_generalized() [R/core-simulation.R]         one fetchSOLUS() call per window,
-     -&gt; maybe_adjust_soil_data_depth_trend()                       used by run_fusion_multiproperty())
+     -&gt; maybe_adjust_soil_data_depth_trend()                       for several variables)
      -&gt; aggregate_depth_window_by_replicate()
    fetch_ssurgo_percentiles() / percentiles_from_draws()
      -&gt; rasterize_mukey_percentiles()
@@ -2100,26 +2099,24 @@ pedotransfer-model error.</p>
                                   fused posterior SpatRaster(s) + posterior$percentiles
                             (mu/sigma, alpha/beta, or shape/rate, per resolved `dist`)
 
-  Orchestrators (all internal; R/core-fusion.R):
-    run_fusion()                 -&gt; stage1_fuse_from_prior_solus()          (one property, one window)
-    run_fusion_group()           -&gt; stage1_fuse_texture_group_from_fetched() -&gt; fuse_texture_group()
-                                    (clay/sand/silt jointly via ILR: fuse_bivariate_normal()/ilr_inverse();
-                                     one shared simulation for the three members)
-    run_fusion_multiproperty()   -&gt; both tails above, ONE simulation for every property x window
+  Orchestrators (all internal; R/orchestrate-fusion.R):
+    run_fusion() / run_fusion_group() / run_fusion_multiproperty()
+      -&gt; execute_fusion_run(prior_source, likelihood_source)
+           -&gt; stage1_fuse_prior_likelihood()                                 (one property, one window)
+           -&gt; stage1_fuse_texture_group_from_fetched() -&gt; fuse_texture_group()
+              (clay/sand/silt jointly via ILR: fuse_bivariate_normal()/ilr_inverse())
 
   cache.R (build_cache_key() / cache_get() / cache_set() / cache_get_valid_percentiles() /
-  cache_get_valid_group_result() / wrap_* / unwrap_*) sits ALONGSIDE both adapters and the
-  orchestrators, disk-caching the SSURGO mukey grid, SSURGO tabular data, SSURGO/SOLUS percentile
-  rasters, and texture-group/per-property posterior results under
-  tools::R_user_dir("soilSIM", "cache"), keyed by AOI + id + depth window + kind.
-
+  wrap_* / unwrap_*) disk-caches the SSURGO mukey grid, SSURGO tabular data and each source's
+  percentile rasters under tools::R_user_dir("soilSIM", "cache"), keyed by AOI + id + depth
+  window + kind. Fused results are not cached.
 
   PER-PIXEL ENSEMBLE BRIDGE (core-fusion.R) - optional, purely additive layer on top:
 
   extract_mukey_joint_ensemble(aoi, depth_windows)          run_fusion_multiproperty(aoi, configs,
     -&gt; simulate_ssurgo_mapunit_draws(depth_windows=)          depth_windows)  -- ONE simulation for
-         (ONE joint Monte Carlo; KSSL + joint-copula           every property x window, seeding the
-          vertical correlation; row-aligned across windows)     same per-property caches
+         (ONE joint Monte Carlo; KSSL + joint-copula           every property x window, caching the
+          vertical correlation; row-aligned across windows)     same per-property inputs
     -&gt; per mukey: list(windows = [n_replicate x n_property]                     |
                        matrices, replicate_key)                                v
                                                               posterior$percentiles rasters
@@ -2211,9 +2208,9 @@ Carlo step: <code><a href="../reference/simulate_component_composition.html">sim
 <code><a href="../reference/download_ssurgo_tabular.html">download_ssurgo_tabular()</a></code> is called by
 <code><a href="../reference/simulate_ssurgo_mapunit_draws.html">simulate_ssurgo_mapunit_draws()</a></code> for the underlying tabular
 SSURGO fetch (cached separately from the raster-fusion cache’s own
-<code>"ssurgo"</code>/<code>"solus"</code> kinds, under a
-<code>"ssurgo_tabular"</code> kind, keyed by AOI alone - see
-<code><a href="../reference/ssurgo_tabular_cache_key.html">ssurgo_tabular_cache_key()</a></code>, <code>R/cache.R</code>); it
+<code>"ssurgo_n&lt;n_mc&gt;_s&lt;seed|none&gt;"</code>/<code>"solus"</code>
+kinds, under a <code>"ssurgo_tabular"</code> kind, keyed by AOI alone -
+see <code><a href="../reference/ssurgo_tabular_cache_key.html">ssurgo_tabular_cache_key()</a></code>, <code>R/cache.R</code>); it
 accepts the mukey raster from <code><a href="../reference/fetch_ssurgo_mukey_raster.html">fetch_ssurgo_mukey_raster()</a></code>
 to avoid a second <code>mukey.wcs()</code> call. -
 <code>R/adapter-ssurgo-infill.R</code> —
@@ -2241,11 +2238,12 @@ do not vectorize over a raster stack). -
 <code><a href="../reference/run_fusion.html">run_fusion()</a></code>’s return value (<code><a href="https://rspatial.github.io/terra/reference/plot.html" class="external-link">plot()</a></code> method
 included).</p>
 <p><code><a href="../reference/run_fusion.html">run_fusion()</a></code>/<code><a href="../reference/run_fusion_group.html">run_fusion_group()</a></code>/<code><a href="../reference/run_fusion_multiproperty.html">run_fusion_multiproperty()</a></code>
-(<code>R/core-fusion.R</code>) are the top-level AOI orchestrators tying
-all of the above together, hiding the fetch/cache/align/fuse sequence
-behind one call per property (or per compositional group, or per
-property x window batch). They are <strong>internal</strong>: reach them
-with <code>soilSIM:::</code>, or use the exported building blocks
+(<code>R/orchestrate-fusion.R</code>) are the top-level AOI
+orchestrators tying all of the above together, hiding the
+fetch/cache/align/fuse sequence behind one call per property (or per
+compositional group, or per property x window batch). They are
+<strong>internal</strong>: reach them with <code>soilSIM:::</code>, or
+use the exported building blocks
 (<code><a href="../reference/fetch_ssurgo_percentiles.html">fetch_ssurgo_percentiles()</a></code>,
 <code><a href="../reference/fetch_solus_percentiles.html">fetch_solus_percentiles()</a></code>, <code><a href="../reference/fuse_adaptive.html">fuse_adaptive()</a></code>,
 <code>remarginalize_*()</code>) directly.</p>
@@ -2292,10 +2290,11 @@ bridge: per-pixel percentile (or realization-stack) rasters per property
 x window, and per-pixel AWC percentile rasters (<code>awc_cm</code>). -
 Intermediate cached artifacts on disk (under
 <code>tools::R_user_dir("soilSIM", "cache")</code>): the SSURGO mukey
-grid, raw SSURGO tabular data, SSURGO/SOLUS percentile rasters
-(<code><a href="https://rspatial.github.io/terra/reference/wrap.html" class="external-link">terra::wrap()</a></code>ped), texture-group fusion results, and
-per-property posterior results, each keyed by AOI + id + depth window +
-kind via <code><a href="../reference/build_cache_key.html">build_cache_key()</a></code>. Simulated draws are never
+grid, raw SSURGO tabular data, and SSURGO/SOLUS percentile rasters
+(<code><a href="https://rspatial.github.io/terra/reference/wrap.html" class="external-link">terra::wrap()</a></code>ped), keyed via
+<code><a href="../reference/build_cache_key.html">build_cache_key()</a></code>. Percentile entries are keyed by AOI,
+config id, source variable, depth window and the source’s
+<code>cache_kind</code>. Simulated draws and fused results are never
 cached.</p>
 </div>
 <div class="section level2">
@@ -2324,11 +2323,10 @@ values must call <code><a href="https://rspatial.github.io/terra/reference/wrap.
 <code><a href="../reference/wrap_percentile_list.html">wrap_percentile_list()</a></code>/<code><a href="../reference/wrap_percentile_list.html">unwrap_percentile_list()</a></code>
 do for the <code>list(values=&lt;SpatRasters&gt;, probs=)</code>
 percentile shape and <code><a href="../reference/wrap_nested_rasters.html">wrap_nested_rasters()</a></code>/
-<code><a href="../reference/wrap_nested_rasters.html">unwrap_nested_rasters()</a></code> do for whole results, as used by
-<code><a href="../reference/run_fusion.html">run_fusion()</a></code>/<code><a href="../reference/run_fusion_group.html">run_fusion_group()</a></code>/
-<code><a href="../reference/run_fusion_multiproperty.html">run_fusion_multiproperty()</a></code>. Cache expiry is TTL-only (30
-days); <code><a href="../reference/build_cache_key.html">build_cache_key()</a></code> hashes only the first geometry of
-the AOI and does not encode the CRS.</p></li>
+<code><a href="../reference/wrap_nested_rasters.html">unwrap_nested_rasters()</a></code> do for whole results, as used to
+save a fusion result to a file. Cache expiry is TTL-only (30 days);
+<code><a href="../reference/build_cache_key.html">build_cache_key()</a></code> hashes only the first geometry of the AOI
+and does not encode the CRS.</p></li>
 <li><p><strong>Per-pixel bridge — dependence structure is not
 re-estimated from SOLUS.</strong> The bridge fuses only the
 <em>marginals</em>; the cross-property and cross-depth dependence

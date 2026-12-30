@@ -134,7 +134,7 @@ documents).</p>
 </h2>
 <p>Code is organized in four layers; each layer calls only the layers
 below it in this list.</p>
-<pre><code>   ORCHESTRATORS   run_fusion(), run_fusion_group(), run_fusion_multiproperty()        (core-fusion.R)
+<pre><code>   ORCHESTRATORS   run_fusion(), run_fusion_group(), run_fusion_multiproperty()        (orchestrate-fusion.R)
    (glue a whole  simulate_ssurgo_mapunit_draws(), infill_ssurgo_data()               (adapter-ssurgo-simulate.R)
     pipeline)      fetch_ssurgo_data(), diagnose_workflow(), simulate_monte_carlo()
                                     │
@@ -486,25 +486,31 @@ Genuchten Modeling</a></td>
 </tr>
 <tr class="odd">
 <td><code>core-fusion.R</code></td>
-<td>core / orchestrator</td>
+<td>core</td>
 <td>scalar primitives: <a href="architecture-bayesian-updating.html">Bayesian Updating
-(Scalar)</a>; raster fusion, orchestrators, per-pixel bridge: <a href="architecture-multi-source-raster-fusion-pipeline.html">Multi-Source
+(Scalar)</a>; raster fusion, per-pixel bridge: <a href="architecture-multi-source-raster-fusion-pipeline.html">Multi-Source
 Raster Fusion Pipeline</a>
 </td>
 </tr>
 <tr class="even">
+<td><code>orchestrate-fusion.R</code></td>
+<td>orchestrator</td>
+<td><a href="architecture-multi-source-raster-fusion-pipeline.html">Multi-Source
+Raster Fusion Pipeline</a></td>
+</tr>
+<tr class="odd">
 <td><code>core-distributions-raster.R</code></td>
 <td>core</td>
 <td><a href="architecture-multi-source-raster-fusion-pipeline.html">Multi-Source
 Raster Fusion Pipeline</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>cache.R</code></td>
 <td>support</td>
 <td><a href="architecture-multi-source-raster-fusion-pipeline.html">Multi-Source
 Raster Fusion Pipeline</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>
 <code>utils.R</code>, <code>logging.R</code>, <code>config.R</code>,
 <code>io.R</code>, <code>parallel.R</code>, <code>constants.R</code>,
@@ -513,14 +519,14 @@ Raster Fusion Pipeline</a></td>
 <td>support</td>
 <td><a href="architecture-utilities.html">Utilities</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>
 <code>geometry.R</code>, <code>property-names.R</code>
 </td>
 <td>support</td>
 <td><a href="architecture-utilities.html">Utilities</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>
 <code>sysdata.rda</code> (bundled KSSL correlation matrices)</td>
 <td>data</td>
@@ -623,8 +629,8 @@ Raster Fusion Pipeline</a></td>
 <td>Raster-native fusion core + SSURGO/SOLUS100 adapters</td>
 <td>
 <code>core-distributions-raster.R</code>, <code>core-fusion.R</code>
-(raster fusion, orchestrators), <code>cache.R</code>,
-<code>adapter-ssurgo-simulate.R</code>,
+(raster fusion), <code>orchestrate-fusion.R</code>,
+<code>cache.R</code>, <code>adapter-ssurgo-simulate.R</code>,
 <code>adapter-solus.R</code>
 </td>
 </tr>
