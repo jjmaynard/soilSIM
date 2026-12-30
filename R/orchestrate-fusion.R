@@ -1,5 +1,145 @@
-# Fusion run orchestration: run_fusion(), run_fusion_group(), run_fusion_multiproperty().
-# The fusion math they call lives in core-fusion.R.
+# Fusion run orchestration: run_fusion(), run_fusion_group(), run_fusion_multiproperty(), and the
+# execute_fusion_run() they share. The fusion math lives in core-fusion.R; data sources are passed
+# in (see solus_likelihood_source() for what a fusion source is), so nothing here names one beyond
+# choosing the two defaults.
+
+#' Turn a Fusion Run's Request into Posteriors
+#'
+#' Combines one prior source with one likelihood source for several properties and depth windows.
+#' Only source inputs are disk-cached, under each source's `cache_kind`; posteriors are always
+#' re-fused. Each source's `fetch()` is called at most once, for what the cache lacks. A property
+#' fused against the prior's draws never reads a cached prior, so percentiles and draws come from one
+#' `fetch()`.
+#'
+#' @param aoi_vect A `terra::SpatVector` AOI.
+#' @param configs Named list of property configs; each name equals its `$id`.
+#' @param depth_windows List of `c(top, bottom)` pairs in cm.
+#' @param prior_source,likelihood_source Fusion sources, see `solus_likelihood_source()`.
+#' @param groups Named list: composition group to its member ids, which must all be in `configs`.
+#'   A group uses the prior's draws only when a member sets `prior_fusion_method = "raw_draws"`, and
+#'   gets no result unless every member has both inputs.
+#' @param seed,resampling,verbose,simplify As in [run_fusion_multiproperty()].
+#' @return `result[[id]][["top-bottom"]]`: a leaf, or `NULL` when an input is missing. The whole
+#'   result is `NULL` when a source cannot serve the request at all.
+#' @keywords internal
+execute_fusion_run <- function(aoi_vect, configs, depth_windows, prior_source, likelihood_source,
+                               groups = list(), seed = NULL, resampling = c("down", "up"),
+                               verbose = FALSE, simplify = FALSE) {
+  resampling <- match.arg(resampling)
+  if (!is.null(seed)) set.seed(seed)
+
+  window_names <- vapply(depth_windows, depth_window_name, character(1))
+  singles <- setdiff(names(configs), unlist(groups, use.names = FALSE))
+
+  # which properties are fused against the prior's draws
+  draws_for <- character()
+  joint <- list()
+  if (prior_source$has_draws) {
+    draws_for <- singles[vapply(configs[singles], function(cfg) {
+      resolve_want_raw_draws(cfg$prior_fusion_method, cfg$dist)
+    }, logical(1))]
+    joint <- Filter(function(members) {
+      any(vapply(configs[members], function(cfg) identical(cfg$prior_fusion_method, "raw_draws"),
+                 logical(1)))
+    }, groups)
+  }
+
+  prior <- fusion_inputs(aoi_vect, prior_source, configs, depth_windows,
+                         uncached = c(draws_for, unlist(joint, use.names = FALSE)),
+                         draws_for = draws_for, joint = joint)
+  if (is.null(prior)) return(NULL)
+  likelihood <- fusion_inputs(aoi_vect, likelihood_source, configs, depth_windows)
+  if (is.null(likelihood)) return(NULL)
+
+  result <- lapply(configs, function(cfg) {
+    stats::setNames(vector("list", length(window_names)), window_names)
+  })
+  as_leaf <- function(leaf) {
+    if (isTRUE(simplify)) list(percentiles = leaf$posterior$percentiles) else leaf
+  }
+
+  for (w in window_names) {
+    draws <- prior$draws[[w]]
+
+    for (id in singles) {
+      p <- prior$percentiles[[id]][[w]]
+      l <- likelihood$percentiles[[id]][[w]]
+      if (is.null(p) || is.null(l)) next
+      result[[id]][[w]] <- as_leaf(stage1_fuse_prior_likelihood(
+        configs[[id]], p, l,
+        unit_raster = draws$unit_raster, unit_draws = draws$property[[id]],
+        verbose = verbose, resampling = resampling
+      ))
+    }
+
+    for (g in names(groups)) {
+      members <- groups[[g]]
+      fetched <- lapply(members, function(id) {
+        p <- prior$percentiles[[id]][[w]]
+        l <- likelihood$percentiles[[id]][[w]]
+        if (is.null(p) || is.null(l)) return(NULL)
+        aligned <- align_prior_likelihood(p$values, l$values, resampling = resampling)
+        list(id = id, prior = aligned$prior_values, prior_probs = p$probs,
+             lik = aligned$lik_values, lik_probs = l$probs, reference_grid = aligned$reference_grid)
+      })
+      if (any(vapply(fetched, is.null, logical(1)))) next
+      group_result <- stage1_fuse_texture_group_from_fetched(
+        fetched, unit_raster = draws$unit_raster, joint_draws = draws$joint[[g]],
+        reference_grid = fetched[[1]]$reference_grid
+      )
+      for (id in members) result[[id]][[w]] <- as_leaf(group_result[[id]])
+    }
+
+    prior$draws[[w]] <- NULL  # release as we go
+  }
+
+  result
+}
+
+#' One Source's Inputs for a Fusion Run: Cached, Else Fetched and Cached
+#'
+#' @param aoi_vect,configs,depth_windows As in `execute_fusion_run()`.
+#' @param source A fusion source.
+#' @param uncached Ids whose cached percentiles are not used, because their draws are needed.
+#' @param draws_for,joint Passed to the source's `fetch()`.
+#' @return `list(percentiles=, draws=)`, or `NULL` if a needed `fetch()` returned `NULL`.
+#' @keywords internal
+fusion_inputs <- function(aoi_vect, source, configs, depth_windows, uncached = character(),
+                          draws_for = character(), joint = list()) {
+  window_names <- vapply(depth_windows, depth_window_name, character(1))
+  key <- function(id, i) {
+    build_cache_key(aoi_vect, configs[[id]]$id, depth_windows[[i]][[1]], depth_windows[[i]][[2]],
+                    source$cache_kind)
+  }
+
+  percentiles <- lapply(stats::setNames(nm = names(configs)), function(id) {
+    stats::setNames(lapply(seq_along(depth_windows), function(i) {
+      if (!id %in% uncached) cache_get_valid_percentiles(key(id, i))
+    }), window_names)
+  })
+
+  missing <- vapply(percentiles, function(by_window) vapply(by_window, is.null, logical(1)),
+                    logical(length(depth_windows)))
+  missing <- matrix(missing, nrow = length(depth_windows), dimnames = list(window_names, names(configs)))
+  ids <- names(configs)[colSums(missing) > 0]
+  if (!length(ids)) return(list(percentiles = percentiles, draws = NULL))
+  needed <- which(rowSums(missing) > 0)
+
+  fetched <- source$fetch(aoi_vect, configs[ids], depth_windows[needed],
+                          draws_for = draws_for, joint = joint)
+  if (is.null(fetched)) return(NULL)
+
+  for (id in ids) {
+    for (i in which(missing[, id])) {
+      value <- fetched$percentiles[[id]][[window_names[i]]]
+      if (is.null(value)) next
+      percentiles[[id]][[i]] <- value
+      cache_set(key(id, i), source$cache_kind, wrap_percentile_list(value))
+    }
+  }
+
+  list(percentiles = percentiles, draws = fetched$draws)
+}
 
 #' Run Stage 1 Fusion for One Property/Depth over an AOI
 #'
@@ -87,11 +227,6 @@ run_fusion <- function(aoi_vect, property_config, top_depth, bottom_depth,
                                parallel = FALSE, n_cores = NULL, seed = NULL,
                                resampling = c("down", "up")) {
   resampling <- match.arg(resampling)
-  # Opt-in determinism: seed once up front so the whole call - including a fusion-sampling step
-  # that runs even on a warm percentile cache - is reproducible. simulate_ssurgo_mapunit_draws()
-  # re-seeds to the same value for its own scope (and the parallel depth-trend path); nothing
-  # between here and there consumes the RNG.
-  if (!is.null(seed)) set.seed(seed)
 
   if (!is.null(property_config$composition_group)) {
     group_result <- run_fusion_group(
@@ -102,59 +237,15 @@ run_fusion <- function(aoi_vect, property_config, top_depth, bottom_depth,
     return(if (is.null(group_result)) NULL else new_soilSIM_fusion(group_result[[property_config$id]]))
   }
 
-  ssurgo_property_id <- if (!is.null(property_config$solus_variable)) property_config$solus_variable else property_config$id
-  want_raw_draws <- resolve_want_raw_draws(property_config$prior_fusion_method, property_config$dist)
-
-  ssurgo_key <- build_cache_key(aoi_vect, property_config$id, top_depth, bottom_depth, "ssurgo")
-  prior <- cache_get_valid_percentiles(ssurgo_key)
-
-  # The mukey grid/draws are computed AT MOST ONCE and reused in-memory for both the percentile
-  # cache (below) and the raw-draws lookup (further down) - needed whenever the percentile cache
-  # is cold (have to simulate anyway) OR raw-draws fusion was explicitly requested (needs the real
-  # draws regardless of whether percentiles are already cached). This avoids literally re-running
-  # the expensive simulation twice in one call, which an earlier version of this function did.
-  # simulate_ssurgo_mapunit_draws() itself is deliberately NOT disk-cached - see its own docs.
-  mukey_raster_native <- NULL
-  draws <- NULL
-  if (is.null(prior) || want_raw_draws) {
-    mukey_raster_native <- fetch_ssurgo_mukey_raster(aoi_vect)
-    if (is.null(mukey_raster_native)) return(NULL)
-    # Simulate only the one property this call fuses (plus texture coupling) - the per-cokey GP
-    # depth-trend fit is the pipeline's dominant cost and scales with the property count. Only
-    # ever law-equivalent (not bit-identical) to a full simulation's matching column, and only
-    # under the default joint_copula vertical method - see simulate_ssurgo_mapunit_draws()'s
-    # `requested_properties` docs. run_fusion() never forwards `config`, so it always gets
-    # joint_copula. A cokey with no data for this one property no longer rides along on the
-    # others, so a single-property prior can be NA for a mukey a full-property run would have
-    # covered - documented in this function's @return.
-    draws <- simulate_ssurgo_mapunit_draws(aoi_vect, top_depth, bottom_depth,
-                                            parallel = parallel, n_cores = n_cores,
-                                            mukey_raster = mukey_raster_native,
-                                            requested_properties = ssurgo_property_id, seed = seed)
-    if (is.null(draws)) return(NULL)
-  }
-
-  if (is.null(prior)) {
-    prior <- percentiles_from_draws(mukey_raster_native, draws, ssurgo_property_id)
-    if (is.null(prior)) return(NULL)
-    cache_set(ssurgo_key, "ssurgo", wrap_percentile_list(prior))
-  }
-
-  solus_key <- build_cache_key(aoi_vect, property_config$id, top_depth, bottom_depth, "solus")
-  solus <- cache_get_valid_percentiles(solus_key)
-  if (is.null(solus)) {
-    solus <- fetch_solus_percentiles(aoi_vect, property_config$solus_variable, top_depth, bottom_depth)
-    if (is.null(solus)) return(NULL)
-    cache_set(solus_key, "solus", wrap_percentile_list(solus))
-  }
-
-  # `draws`/`mukey_raster_native` are already in memory from above whenever want_raw_draws is TRUE
-  # (part of the is.null(prior) || want_raw_draws condition), so the shared fusion tail never
-  # triggers a further simulation.
-  new_soilSIM_fusion(stage1_fuse_from_prior_solus(
-    property_config, prior, solus,
-    draws = draws, mukey_raster_native = mukey_raster_native, resampling = resampling
-  ))
+  result <- execute_fusion_run(
+    aoi_vect, stats::setNames(list(property_config), property_config$id),
+    list(c(top_depth, bottom_depth)),
+    prior_source = ssurgo_prior_source(seed = seed, parallel = parallel, n_cores = n_cores),
+    likelihood_source = solus_likelihood_source(),
+    seed = seed, resampling = resampling, verbose = TRUE
+  )
+  leaf <- result[[property_config$id]][[1]]
+  if (is.null(leaf)) NULL else new_soilSIM_fusion(leaf)
 }
 
 #' Run Stage 1 Fusion for a Whole Compositional Group Jointly
@@ -214,107 +305,17 @@ run_fusion_group <- function(aoi_vect, group, composition_groups, property_confi
                                      top_depth, bottom_depth, parallel = FALSE, n_cores = NULL,
                                      seed = NULL, resampling = c("down", "up")) {
   resampling <- match.arg(resampling)
-  if (!is.null(seed)) set.seed(seed)
   member_ids <- group_members(group, composition_groups)
-  members <- property_configs[member_ids]
-  want_raw_draws <- any(vapply(members, function(m) identical(m$prior_fusion_method, "raw_draws"), logical(1)))
 
-  # The "kind" strings below encode want_raw_draws (e.g. "texture_group" vs
-  # "texture_group_raw_draws") so a cached FUSED result from one prior_fusion_method is never
-  # silently served back to a caller requesting the other: without
-  # this, switching prior_fusion_method for the same AOI/depth-window returned a stale,
-  # method-mismatched cached group result (the group-level cache stores the fused POSTERIOR, unlike
-  # run_fusion()'s own "ssurgo" cache, which only stores the pre-fusion PRIOR - re-fused
-  # fresh every call - so this staleness risk is specific to the group path).
-  group_kind <- if (want_raw_draws) "texture_group_raw_draws" else "texture_group"
-  member_kind <- if (want_raw_draws) "posterior_raw_draws" else "posterior"
-
-  group_key <- build_cache_key(aoi_vect, group, top_depth, bottom_depth, group_kind)
-  # cache_set()'s own docs flag that SpatRasters must be wrap()/unwrap()ed around a cache
-  # round-trip - group_result nests them inside each member's $posterior$value/ilr_mu/ilr_Sigma,
-  # not the simple list(values=, probs=) shape wrap_percentile_list() handles, so the generic
-  # wrap_nested_rasters()/unwrap_nested_rasters() pair is needed here instead. A malformed hit
-  # (see cache_get_valid_percentiles()'s docs for why this matters) is discarded rather than
-  # trusted, via cache_get_valid_group_result()'s shape check.
-  group_result <- cache_get_valid_group_result(group_key, member_ids)
-
-  if (is.null(group_result)) {
-    # Each member's own SSURGO percentile cache is still checked first (so a later single-
-    # property request, or a partially-cached group, still hits cache per member) - but if any
-    # member is missing, run the shared mukey-raster fetch + Monte Carlo simulation ONCE here
-    # rather than once per member. simulate_cokey_generalized() already simulates every
-    # recognized property (clay/sand/silt/db/ph/...) jointly per cokey in one pass, so calling
-    # fetch_ssurgo_percentiles() independently per texture member would re-run that expensive
-    # simulation (the dominant cost of the whole fusion pipeline) 3 times for a 3-member group,
-    # to extract 3 columns a single simulation pass already produces together.
-    # percentiles_from_draws() (R/adapter-ssurgo-simulate.R) is the shared quantile/
-    # rasterize step, factored out of fetch_ssurgo_percentiles() for exactly this reuse.
-    ssurgo_keys <- lapply(members, function(m) build_cache_key(aoi_vect, m$id, top_depth, bottom_depth, "ssurgo"))
-    ssurgo_cached <- lapply(ssurgo_keys, cache_get_valid_percentiles)
-
-    # Restrict the shared simulation to this group's members - for texture that normalizes to
-    # "just the sand/silt/clay draw" (both ILR axes), skipping the other ~6 properties' GP fits.
-    member_props <- unique(vapply(members, function(m) {
-      if (!is.null(m$solus_variable)) m$solus_variable else m$id
-    }, character(1)))
-
-    shared_mukey_raster <- NULL
-    shared_draws <- NULL
-    if (want_raw_draws || any(vapply(ssurgo_cached, is.null, logical(1)))) {
-      shared_mukey_raster <- fetch_ssurgo_mukey_raster(aoi_vect)
-      if (!is.null(shared_mukey_raster)) {
-        shared_draws <- simulate_ssurgo_mapunit_draws(aoi_vect, top_depth, bottom_depth,
-                                                        parallel = parallel, n_cores = n_cores,
-                                                        mukey_raster = shared_mukey_raster,
-                                                        requested_properties = member_props,
-                                                        seed = seed)
-      }
-    }
-
-    fetched <- lapply(seq_along(members), function(idx) {
-      m <- members[[idx]]
-
-      prior <- ssurgo_cached[[idx]]
-      if (is.null(prior)) {
-        prior <- if (is.null(shared_mukey_raster) || is.null(shared_draws)) {
-          NULL
-        } else {
-          ssurgo_property_id <- if (!is.null(m$solus_variable)) m$solus_variable else m$id
-          percentiles_from_draws(shared_mukey_raster, shared_draws, ssurgo_property_id)
-        }
-        if (!is.null(prior)) cache_set(ssurgo_keys[[idx]], "ssurgo", wrap_percentile_list(prior))
-      }
-
-      solus_key <- build_cache_key(aoi_vect, m$id, top_depth, bottom_depth, "solus")
-      solus <- cache_get_valid_percentiles(solus_key)
-      if (is.null(solus)) {
-        solus <- fetch_solus_percentiles(aoi_vect, m$solus_variable, top_depth, bottom_depth)
-        if (!is.null(solus)) cache_set(solus_key, "solus", wrap_percentile_list(solus))
-      }
-
-      if (is.null(prior) || is.null(solus)) return(NULL)
-      aligned <- align_prior_likelihood(prior$values, solus$values, resampling = resampling)
-      list(id = m$id, prior = aligned$prior_values, prior_probs = prior$probs,
-           lik = aligned$lik_values, lik_probs = solus$probs, reference_grid = aligned$reference_grid)
-    })
-    if (any(vapply(fetched, is.null, logical(1)))) return(NULL)
-
-    # `shared_draws`/`shared_mukey_raster` are already in memory from above whenever want_raw_draws
-    # is TRUE, so the shared texture-group fusion tail never triggers a further simulation.
-    group_result <- stage1_fuse_texture_group_from_fetched(
-      fetched, want_raw_draws = want_raw_draws,
-      shared_draws = shared_draws, shared_mukey_raster = shared_mukey_raster,
-      reference_grid = fetched[[1]]$reference_grid
-    )
-    cache_set(group_key, group_kind, wrap_nested_rasters(group_result))
-
-    for (id in member_ids) {
-      member_key <- build_cache_key(aoi_vect, id, top_depth, bottom_depth, member_kind)
-      cache_set(member_key, member_kind, wrap_nested_rasters(group_result[[id]]))
-    }
-  }
-
-  group_result
+  result <- execute_fusion_run(
+    aoi_vect, property_configs[member_ids], list(c(top_depth, bottom_depth)),
+    prior_source = ssurgo_prior_source(seed = seed, parallel = parallel, n_cores = n_cores),
+    likelihood_source = solus_likelihood_source(),
+    groups = stats::setNames(list(member_ids), group), seed = seed, resampling = resampling
+  )
+  leaves <- lapply(result, `[[`, 1)
+  if (is.null(result) || any(vapply(leaves, is.null, logical(1)))) return(NULL)
+  leaves
 }
 
 #' Run Stage 1 Fusion for Many Properties over an AOI in One Simulation Pass
@@ -367,7 +368,6 @@ run_fusion_multiproperty <- function(aoi_vect, property_configs, depth_windows,
                                      seed = NULL, verbose = FALSE, simplify = FALSE,
                                      resampling = c("down", "up")) {
   resampling <- match.arg(resampling)
-  if (!is.null(seed)) set.seed(seed)
 
   ## --- validate ---------------------------------------------------------------
   if (!is.list(property_configs) || length(property_configs) == 0 ||
@@ -401,166 +401,21 @@ run_fusion_multiproperty <- function(aoi_vect, property_configs, depth_windows,
                    g, paste(miss, collapse = ", ")))
     }
   }
-  standalone_ids <- names(property_configs)[!is_group]
+  groups <- lapply(stats::setNames(nm = group_names), group_members,
+                   composition_groups = composition_groups)
+  # a config naming a group that does not list it is fused neither with the group nor alone
+  stray <- setdiff(names(property_configs)[is_group], unlist(groups, use.names = FALSE))
 
-  ## --- decide whether the shared simulation is needed at all -----------------
-  cfg_id_prop <- function(cfg) if (!is.null(cfg$solus_variable)) cfg$solus_variable else cfg$id
-  need_sim <- any(vapply(property_configs,
-                         function(cfg) resolve_want_raw_draws(cfg$prior_fusion_method, cfg$dist),
-                         logical(1)))
-  if (!need_sim) {
-    for (w in depth_windows) {
-      for (cfg in property_configs) {
-        k <- build_cache_key(aoi_vect, cfg$id, w[[1]], w[[2]], "ssurgo")
-        if (is.null(cache_get_valid_percentiles(k))) { need_sim <- TRUE; break }
-      }
-      if (need_sim) break
-    }
+  result <- execute_fusion_run(
+    aoi_vect, property_configs, depth_windows,
+    prior_source = ssurgo_prior_source(n_mc = n_mc, seed = seed, parallel = parallel,
+                                       n_cores = n_cores),
+    likelihood_source = solus_likelihood_source(),
+    groups = groups, seed = seed, resampling = resampling, verbose = verbose, simplify = simplify
+  )
+  if (is.null(result)) return(NULL)
+  for (id in stray) {
+    result[[id]] <- stats::setNames(vector("list", length(window_names)), window_names)
   }
-
-  ## --- one simulation, every window -----------------------------------------
-  mukey_raster <- fetch_ssurgo_mukey_raster(aoi_vect)
-  if (is.null(mukey_raster)) return(NULL)
-
-  draws_by_window <- NULL
-  if (need_sim) {
-    req_props <- unique(unlist(lapply(property_configs, cfg_id_prop), use.names = FALSE))
-    span <- range(unlist(depth_windows))
-    draws_by_window <- simulate_ssurgo_mapunit_draws(
-      aoi_vect, top_depth = span[1], bottom_depth = span[2],
-      n_mc = n_mc, parallel = parallel, n_cores = n_cores,
-      mukey_raster = mukey_raster, depth_windows = depth_windows,
-      requested_properties = req_props, seed = seed
-    )
-    if (is.null(draws_by_window)) return(NULL)
-  }
-
-  ## --- SOLUS fetch memo (per solus_variable x window) -----------------------
-  # S1: one batched fetch_solus_percentiles_multiproperty() call per window covers every variable needed
-  # by any standalone config or group member, instead of one fetch_solus_percentiles() call per
-  # (variable, window). Falls back to the scalar per-variable path only if the batched request
-  # itself errors outright (get_solus()'s memo-miss path below already does that transparently).
-  vars_needed <- unique(c(
-    vapply(property_configs[standalone_ids], cfg_id_prop, character(1)),
-    unlist(lapply(group_names, function(g) {
-      vapply(property_configs[group_members(g, composition_groups)], cfg_id_prop, character(1))
-    }), use.names = FALSE)
-  ))
-
-  solus_memo <- list()
-  get_solus <- function(solus_variable, w) {
-    key <- paste0(solus_variable, "@", w[[1]], "-", w[[2]])
-    if (!is.null(solus_memo[[key]])) {
-      return(if (identical(solus_memo[[key]], "MISS")) NULL else solus_memo[[key]])
-    }
-    val <- fetch_solus_percentiles(aoi_vect, solus_variable, w[[1]], w[[2]])
-    solus_memo[[key]] <<- if (is.null(val)) "MISS" else val
-    val
-  }
-  prefetch_solus_batch <- function(w) {
-    batch <- tryCatch(
-      fetch_solus_percentiles_multiproperty(aoi_vect, vars_needed, w[[1]], w[[2]]),
-      error = function(e) NULL
-    )
-    if (is.null(batch)) return(invisible(NULL))  # defensive: get_solus() falls back per-variable
-    for (v in vars_needed) {
-      key <- paste0(v, "@", w[[1]], "-", w[[2]])
-      solus_memo[[key]] <<- if (is.null(batch[[v]])) "MISS" else batch[[v]]
-    }
-    invisible(NULL)
-  }
-  seed_solus_cache <- function(cfg_id, w, solus) {
-    k <- build_cache_key(aoi_vect, cfg_id, w[[1]], w[[2]], "solus")
-    if (is.null(cache_get_valid_percentiles(k))) cache_set(k, "solus", wrap_percentile_list(solus))
-  }
-
-  result <- stats::setNames(lapply(names(property_configs), function(id) {
-    stats::setNames(vector("list", length(window_names)), window_names)
-  }), names(property_configs))
-
-  ## --- per window: standalone leaves, then compositional groups -------------
-  for (wi in seq_along(depth_windows)) {
-    w <- depth_windows[[wi]]
-    wname <- window_names[wi]
-    prefetch_solus_batch(w)
-    dw <- if (is.null(draws_by_window)) NULL else draws_by_window[[wname]]
-
-    for (id in standalone_ids) {
-      cfg <- property_configs[[id]]
-      ssid <- cfg_id_prop(cfg)
-      cfg_raw <- resolve_want_raw_draws(cfg$prior_fusion_method, cfg$dist)
-      skey <- build_cache_key(aoi_vect, cfg$id, w[[1]], w[[2]], "ssurgo")
-
-      # raw-draws leaf: skip the percentile-cache READ so prior + draws come from one sim.
-      prior <- if (cfg_raw) NULL else cache_get_valid_percentiles(skey)
-      if (is.null(prior)) {
-        if (is.null(dw)) next
-        prior <- percentiles_from_draws(mukey_raster, dw, ssid)
-        if (is.null(prior)) next
-        cache_set(skey, "ssurgo", wrap_percentile_list(prior))
-      }
-      solus <- get_solus(cfg$solus_variable, w)
-      if (is.null(solus)) next
-      seed_solus_cache(cfg$id, w, solus)
-
-      leaf <- stage1_fuse_from_prior_solus(
-        cfg, prior, solus,
-        draws = if (cfg_raw) dw else NULL,
-        mukey_raster_native = mukey_raster, verbose = verbose, resampling = resampling
-      )
-      result[[id]][[wname]] <- if (isTRUE(simplify)) list(percentiles = leaf$posterior$percentiles) else leaf
-    }
-
-    for (g in group_names) {
-      member_ids <- group_members(g, composition_groups)
-      members <- property_configs[member_ids]
-      want_raw <- any(vapply(members, function(m) identical(m$prior_fusion_method, "raw_draws"), logical(1)))
-      group_kind  <- if (want_raw) "texture_group_raw_draws" else "texture_group"
-      member_kind <- if (want_raw) "posterior_raw_draws" else "posterior"
-
-      fetched <- lapply(members, function(m) {
-        ssid <- cfg_id_prop(m)
-        skey <- build_cache_key(aoi_vect, m$id, w[[1]], w[[2]], "ssurgo")
-        prior <- if (want_raw) NULL else cache_get_valid_percentiles(skey)
-        if (is.null(prior)) {
-          if (is.null(dw)) return(NULL)
-          prior <- percentiles_from_draws(mukey_raster, dw, ssid)
-          if (!is.null(prior)) cache_set(skey, "ssurgo", wrap_percentile_list(prior))
-        }
-        solus <- get_solus(m$solus_variable, w)
-        if (is.null(prior) || is.null(solus)) return(NULL)
-        seed_solus_cache(m$id, w, solus)
-        aligned <- align_prior_likelihood(prior$values, solus$values, resampling = resampling)
-        list(id = m$id, prior = aligned$prior_values, prior_probs = prior$probs,
-             lik = aligned$lik_values, lik_probs = solus$probs, reference_grid = aligned$reference_grid)
-      })
-      if (any(vapply(fetched, is.null, logical(1)))) next
-
-      group_result <- stage1_fuse_texture_group_from_fetched(
-        fetched, want_raw_draws = want_raw,
-        shared_draws = if (want_raw) dw else NULL,
-        shared_mukey_raster = if (want_raw) mukey_raster else NULL,
-        reference_grid = fetched[[1]]$reference_grid
-      )
-      cache_set(build_cache_key(aoi_vect, g, w[[1]], w[[2]], group_kind), group_kind,
-                wrap_nested_rasters(group_result))
-      for (mid in member_ids) {
-        cache_set(build_cache_key(aoi_vect, mid, w[[1]], w[[2]], member_kind), member_kind,
-                  wrap_nested_rasters(group_result[[mid]]))
-        if (mid %in% names(result)) {
-          result[[mid]][[wname]] <- if (isTRUE(simplify)) {
-            list(percentiles = group_result[[mid]]$posterior$percentiles)
-          } else {
-            group_result[[mid]]
-          }
-        }
-      }
-    }
-
-    if (!is.null(draws_by_window)) draws_by_window[[wname]] <- NULL  # release as we go
-  }
-
-  rm(draws_by_window)
-  gc(verbose = FALSE)
-  result
+  result[names(property_configs)]
 }

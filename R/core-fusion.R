@@ -1748,9 +1748,9 @@ fuse_texture_group_batch_core <- function(row_mat, clay_id, sand_id, silt_id, pr
         fallback_cells[j] <- TRUE
         next
       }
-      prior_clay_s[, j] <- samp[, "clay_total"]
-      prior_sand_s[, j] <- samp[, "sand_total"]
-      prior_silt_s[, j] <- samp[, "silt_total"]
+      prior_clay_s[, j] <- samp[, 1]   # columns are in member order
+      prior_sand_s[, j] <- samp[, 2]
+      prior_silt_s[, j] <- samp[, 3]
     }
     if (any(fallback_cells)) {
       prior_fb <- side_mean_sd("prior", prior_z)
@@ -2124,70 +2124,48 @@ align_prior_likelihood <- function(prior_values, lik_values, resampling = c("dow
 
 #' Fuse an Already-Fetched Prior and Likelihood (Stage 1 fusion tail)
 #'
-#' The portion of [run_fusion()] that runs once its SSURGO prior and SOLUS likelihood
-#' percentile lists are in hand: resample the prior onto the SOLUS grid, optionally attach the real
-#' per-mukey Monte Carlo draws for raw-draws fusion, fuse via [fuse_property_adaptive()], and
-#' assemble the standard `run_fusion()` return list. Factored out so `run_fusion()`
-#' and `run_fusion_multiproperty()` share exactly one non-compositional fusion code path.
+#' Aligns one property's prior and likelihood percentiles onto one grid, attaches the prior's
+#' per-unit draws when supplied, fuses via [fuse_property_adaptive()] and assembles one leaf of a
+#' fusion run.
 #'
 #' @param property_config As in [run_fusion()].
-#' @param prior,solus The pre-alignment `list(values=, probs=)` percentile lists for the SSURGO
-#'   prior and SOLUS likelihood.
-#' @param draws Optional in-memory draws data frame (already simulated by the caller) for the
-#'   raw-draws fusion path; `NULL` skips it.
-#' @param mukey_raster_native Optional native-grid mukey raster matching `draws` - required for the
-#'   raw-draws path.
-#' @param verbose Passed through to [fuse_property_adaptive()] (default `TRUE`: the route
-#'   message prints).
-#' @param resampling Passed through to [align_prior_likelihood()] - `"down"` (default) resamples
-#'   the SSURGO prior onto SOLUS100's coarser grid; `"up"` instead resamples
-#'   SOLUS100 onto SSURGO's finer native grid, preserving SSURGO's map-unit boundary resolution.
-#'   See [align_prior_likelihood()]'s docs for the full discussion.
+#' @param prior,likelihood The pre-alignment `list(values=, probs=)` percentile lists.
+#' @param unit_raster,unit_draws The prior's categorical map-unit raster and a list of draws keyed by
+#'   map unit; both are needed for raw-draws fusion, otherwise `NULL`.
+#' @param verbose Passed through to [fuse_property_adaptive()].
+#' @param resampling Passed through to [align_prior_likelihood()].
 #' @return `run_fusion()`'s return list
 #'   (`list(prior=, likelihood=, posterior=, dist=, dist_source=, skew_proxy=, route=,
 #'   route_detail=, n_fallback_cells=)`).
 #' @keywords internal
-stage1_fuse_from_prior_solus <- function(property_config, prior, solus,
-                                          draws = NULL, mukey_raster_native = NULL,
+stage1_fuse_prior_likelihood <- function(property_config, prior, likelihood,
+                                          unit_raster = NULL, unit_draws = NULL,
                                           verbose = TRUE, resampling = c("down", "up")) {
   resampling <- match.arg(resampling)
-  ssurgo_property_id <- if (!is.null(property_config$solus_variable)) property_config$solus_variable else property_config$id
-  want_raw_draws <- resolve_want_raw_draws(property_config$prior_fusion_method, property_config$dist)
 
-  # SSURGO prior (~30m, from mukey.wcs()) and SOLUS likelihood (100m) are on different grids -
-  # align them onto one shared grid before combining, since every fusion route requires
-  # cell-aligned rasters. See align_prior_likelihood()'s docs for the "down"/"up" tradeoff.
-  aligned <- align_prior_likelihood(prior$values, solus$values, resampling = resampling)
-  prior_aligned <- aligned$prior_values
-  solus_aligned_values <- aligned$lik_values
-  reference_grid <- aligned$reference_grid
+  # Every fusion route requires cell-aligned rasters. See align_prior_likelihood()'s docs for the
+  # "down"/"up" tradeoff.
+  aligned <- align_prior_likelihood(prior$values, likelihood$values, resampling = resampling)
 
-  # Opt-in raw-draws fusion (see run_fusion()'s @section): `draws` is already in memory from
-  # the caller whenever want_raw_draws is TRUE, so this never triggers a further simulation. Align
-  # the mukey raster onto the same reference grid via NEAREST-NEIGHBOR resampling (not bilinear,
-  # which would fabricate nonsensical interpolated mukey codes between categories) - a no-op when
-  # `resampling = "up"`, since the reference grid is already mukey_raster_native's own grid.
+  # The unit raster is categorical, so it moves onto the reference grid by nearest neighbour.
   extra_fusion_args <- list()
-  if (want_raw_draws && !is.null(draws) && !is.null(mukey_raster_native)) {
-    mukey_draws <- lookup_mukey_draws(draws, ssurgo_property_id)
-    if (!is.null(mukey_draws)) {
-      extra_fusion_args$mukey_raster <- terra::resample(mukey_raster_native, reference_grid, method = "near")
-      extra_fusion_args$mukey_draws <- mukey_draws
-    }
+  if (!is.null(unit_draws) && !is.null(unit_raster)) {
+    extra_fusion_args$mukey_raster <- terra::resample(unit_raster, aligned$reference_grid, method = "near")
+    extra_fusion_args$mukey_draws <- unit_draws
   }
 
   fused <- do.call(fuse_property_adaptive, c(
     list(
-      prior_value_rasters = prior_aligned, prior_probs = prior$probs,
-      lik_value_rasters = solus_aligned_values, lik_probs = solus$probs,
+      prior_value_rasters = aligned$prior_values, prior_probs = prior$probs,
+      lik_value_rasters = aligned$lik_values, lik_probs = likelihood$probs,
       property_config = property_config, verbose = verbose
     ),
     extra_fusion_args
   ))
 
   list(
-    prior = list(values = prior_aligned, probs = prior$probs),
-    likelihood = list(values = solus_aligned_values, probs = solus$probs),
+    prior = list(values = aligned$prior_values, probs = prior$probs),
+    likelihood = list(values = aligned$lik_values, probs = likelihood$probs),
     posterior = fused$posterior,
     dist = fused$dist, dist_source = fused$dist_source, skew_proxy = fused$skew_proxy,
     route = fused$route, route_detail = fused$route_detail, n_fallback_cells = fused$n_fallback_cells
@@ -2196,45 +2174,26 @@ stage1_fuse_from_prior_solus <- function(property_config, prior, solus,
 
 #' Fuse an Already-Fetched Texture Group (Stage 1 group-fusion tail)
 #'
-#' The portion of [run_fusion_group()] that runs once every member's aligned SSURGO prior
-#' and SOLUS likelihood are assembled into `fetched`: optionally prepare the real joint per-mukey
-#' texture draws for raw-draws fusion, then fuse the group via [fuse_texture_group()]. Factored out
-#' so `run_fusion_group()` and `run_fusion_multiproperty()` share one group-fusion code path.
+#' Fuses a composition group whose members' aligned prior and likelihood are assembled into
+#' `fetched`, against the prior's joint draws when supplied, via [fuse_texture_group()].
 #'
 #' @param fetched A list (one entry per group member, in `group_members()` order) of
 #'   `list(id=, prior=<aligned percentile-value rasters>, prior_probs=, lik=<value rasters>,
 #'   lik_probs=)`.
-#' @param want_raw_draws Whether any member requested `prior_fusion_method = "raw_draws"` - the
-#'   raw-draws texture path only runs when this is `TRUE` (a cold percentile cache alone can leave
-#'   `shared_draws` non-`NULL` without raw-draws fusion being requested).
-#' @param shared_draws,shared_mukey_raster The one-per-group in-memory draws data frame and its
-#'   native-grid mukey raster (already computed by the caller); both required for the raw-draws
-#'   path.
-#' @param reference_grid The grid every `fetched` member's prior/likelihood was already aligned
-#'   onto (i.e. `align_prior_likelihood()`'s `reference_grid` from aligning the first member) -
-#'   the mukey raster is aligned onto this same grid, regardless of which side (prior or
-#'   likelihood) it came from. Defaults to `fetched[[1]]$lik[[1]]`, i.e. the SOLUS grid of the
-#'   default `resampling = "down"` alignment.
+#' @param unit_raster,joint_draws The prior's categorical map-unit raster and a list of draw matrices
+#'   keyed by map unit (columns in member order); both are needed for raw-draws fusion.
+#' @param reference_grid The grid every `fetched` member was aligned onto; the unit raster is moved
+#'   onto it. Defaults to `fetched[[1]]$lik[[1]]`.
 #' @return `fuse_texture_group()`'s return value - a named list keyed by member id.
 #' @keywords internal
-stage1_fuse_texture_group_from_fetched <- function(fetched, want_raw_draws = FALSE,
-                                                    shared_draws = NULL, shared_mukey_raster = NULL,
+stage1_fuse_texture_group_from_fetched <- function(fetched, unit_raster = NULL, joint_draws = NULL,
                                                     reference_grid = fetched[[1]]$lik[[1]]) {
-  # Align the mukey raster onto the same reference grid every member's prior/likelihood was
-  # already aligned onto, via NEAREST-NEIGHBOR resampling (not bilinear, which would fabricate
-  # nonsensical interpolated mukey codes between categories) - a no-op when that grid is already
-  # the mukey raster's own native grid (the "up" resampling direction).
-  mukey_texture_draws <- NULL
-  mukey_raster_aligned <- NULL
-  if (isTRUE(want_raw_draws) && !is.null(shared_draws) && !is.null(shared_mukey_raster)) {
-    mukey_texture_draws <- lookup_mukey_texture_draws(shared_draws)
-    if (!is.null(mukey_texture_draws)) {
-      mukey_raster_aligned <- terra::resample(shared_mukey_raster, reference_grid, method = "near")
-    }
+  aligned_units <- NULL
+  if (!is.null(joint_draws) && !is.null(unit_raster)) {
+    aligned_units <- terra::resample(unit_raster, reference_grid, method = "near")
   }
-
-  fuse_texture_group(fetched, mukey_raster = mukey_raster_aligned,
-                     mukey_texture_draws = mukey_texture_draws)
+  fuse_texture_group(fetched, mukey_raster = aligned_units,
+                     mukey_texture_draws = if (!is.null(aligned_units)) joint_draws)
 }
 
 

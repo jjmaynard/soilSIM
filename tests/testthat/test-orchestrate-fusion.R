@@ -1,58 +1,3 @@
-test_that("run_fusion_group() uses distinct cache kinds for prior_fusion_method='raw_draws' vs the default", {
-  # Regression test for a real bug found live while verifying P2.5 (MUKEY_DRAWS_FUSION_IMPROVEMENT_PLAN.md):
-  # the group-level result cache key didn't encode prior_fusion_method at all, so switching it for
-  # the same AOI/depth-window silently returned a STALE, method-mismatched cached fusion result -
-  # unlike run_fusion()'s own "ssurgo" cache, which only stores the pre-fusion prior
-  # (re-fused fresh every call), the group cache stores the final fused POSTERIOR, so this staleness
-  # risk was specific to the group path. Offline/pure - no network needed, since this tests the
-  # cache-key/routing logic directly by pre-seeding both kinds and mocking the fetch functions to
-  # error if called (proving a cache hit occurred, not a fresh fetch).
-  aoi <- terra::vect("POLYGON((0 0, 1 0, 1 1, 0 1, 0 0))")
-  top_depth <- 0; bottom_depth <- 20
-  cache_dir <- tools::R_user_dir("soilSIM", "cache")
-  on.exit({
-    for (kind in c("texture_group", "texture_group_raw_draws")) {
-      key <- build_cache_key(aoi, "texture", top_depth, bottom_depth, kind)
-      unlink(file.path(cache_dir, paste0(key, ".rds")))
-    }
-  }, add = TRUE)
-
-  default_key <- build_cache_key(aoi, "texture", top_depth, bottom_depth, "texture_group")
-  raw_key <- build_cache_key(aoi, "texture", top_depth, bottom_depth, "texture_group_raw_draws")
-  expect_false(default_key == raw_key)
-
-  fake_layer <- terra::rast(nrows = 1, ncols = 1, vals = 1)
-  make_fake_group_result <- function(tag) {
-    stats::setNames(lapply(c("clay", "sand", "silt"), function(id) {
-      list(posterior = list(value = fake_layer, ilr_mu = fake_layer, ilr_Sigma = fake_layer),
-           dist = "texture_ilr", route = "closed_form_ilr_group", route_detail = NULL,
-           n_fallback_cells = 0, tag = tag)
-    }), c("clay", "sand", "silt"))
-  }
-  cache_set(default_key, "texture_group", wrap_nested_rasters(make_fake_group_result("default")))
-  cache_set(raw_key, "texture_group_raw_draws", wrap_nested_rasters(make_fake_group_result("raw_draws")))
-
-  composition_groups <- list(texture = list(members = c("clay", "sand", "silt")))
-  base_configs <- list(
-    clay = list(id = "clay", solus_variable = "claytotal", composition_group = "texture"),
-    sand = list(id = "sand", solus_variable = "sandtotal", composition_group = "texture"),
-    silt = list(id = "silt", solus_variable = "silttotal", composition_group = "texture")
-  )
-  raw_configs <- base_configs
-  raw_configs$clay$prior_fusion_method <- "raw_draws"
-
-  testthat::local_mocked_bindings(
-    fetch_ssurgo_mukey_raster = function(...) stop("should hit the pre-seeded group cache, not fetch"),
-    .package = "soilSIM"
-  )
-
-  default_result <- run_fusion_group(aoi, "texture", composition_groups, base_configs, top_depth, bottom_depth)
-  raw_result <- run_fusion_group(aoi, "texture", composition_groups, raw_configs, top_depth, bottom_depth)
-
-  expect_equal(default_result$clay$tag, "default")
-  expect_equal(raw_result$clay$tag, "raw_draws")
-})
-
 test_that("run_fusion() fetches, caches, aligns, and fuses SSURGO x SOLUS for a real AOI", {
   testthat::skip_if_offline()
   # See test-solus-simulation.R's live test for why PROJ_LIB is unset defensively here too - a
@@ -259,8 +204,8 @@ test_that("run_fusion_multiproperty() seeds the per-(id, window) 'ssurgo' and 's
   run_fusion_multiproperty(.mp_aoi(), cfgs, windows)
 
   kinds_by_key <- vapply(rec$env$calls, function(c) paste(c$key, c$kind), character(1))
-  expect_true("ph_0_5_ssurgo ssurgo" %in% kinds_by_key)
-  expect_true("ph_5_15_ssurgo ssurgo" %in% kinds_by_key)
+  expect_true("ph_0_5_ssurgo_n1000_snone ssurgo_n1000_snone" %in% kinds_by_key)
+  expect_true("ph_5_15_ssurgo_n1000_snone ssurgo_n1000_snone" %in% kinds_by_key)
   expect_true("ph_0_5_solus solus" %in% kinds_by_key)
   expect_true("ph_5_15_solus solus" %in% kinds_by_key)
 })
@@ -544,4 +489,262 @@ test_that("run_fusion_multiproperty() falls back to the scalar SOLUS fetch when 
 
   expect_equal(scalar_calls, 1L)
   expect_false(is.null(res$ph[["0-5"]]))
+})
+
+# ---------------------------------------------------------------------------
+# execute_fusion_run(), through two made-up sources: no mocks, no SSURGO or SOLUS.
+# The disk cache is pointed at a throwaway directory.
+# ---------------------------------------------------------------------------
+
+.run_probs <- c(0.025, 0.5, 0.975)
+.run_cell <- function(v) terra::rast(nrows = 1, ncols = 1, vals = v)
+.run_pct <- function(v) {
+  list(values = lapply(stats::qnorm(.run_probs, v, 2), .run_cell), probs = .run_probs)
+}
+.run_unit_raster <- function() {
+  r <- .run_cell(1)
+  levels(r) <- data.frame(ID = 1, unit = "1")
+  r
+}
+.run_aoi <- function() terra::vect(terra::ext(0, 1, 0, 1), crs = "EPSG:5070")
+.run_cache <- function(env = parent.frame()) {
+  dir <- withr::local_tempdir(.local_envir = env)
+  withr::local_envvar(R_USER_CACHE_DIR = dir, .local_envir = env)
+  function() list.files(dir, recursive = TRUE)
+}
+.run_window_name <- function(w) paste0(w[[1]], "-", w[[2]])
+
+# means: value per config id. draw_means: the same for draws. missing: "id" or "id@top-bottom"
+# slots the source cannot supply. log: environment collecting one entry per fetch() call.
+.run_source <- function(name, means, draw_means = NULL, missing = character(),
+                        cache_kind = name, log = new.env(), down = FALSE) {
+  draw_values <- function(id) stats::qnorm(stats::ppoints(200), draw_means[[id]], 2)
+  fetch <- function(aoi_vect, configs, depth_windows, draws_for = character(), joint = list()) {
+    windows <- vapply(depth_windows, .run_window_name, "")
+    log$calls <- c(log$calls, list(list(ids = names(configs), windows = windows,
+                                        draws_for = draws_for, joint = joint)))
+    if (down) return(NULL)
+    percentiles <- lapply(stats::setNames(nm = names(configs)), function(id) {
+      lapply(stats::setNames(nm = windows), function(w) {
+        if (!any(c(id, paste0(id, "@", w)) %in% missing)) .run_pct(means[[id]])
+      })
+    })
+    draws <- if (!is.null(draw_means)) lapply(stats::setNames(nm = windows), function(w) {
+      list(unit_raster = .run_unit_raster(),
+           property = lapply(stats::setNames(nm = draws_for), function(id) list("1" = draw_values(id))),
+           joint = lapply(joint, function(members) {
+             # each fraction in its own order, so the three are not perfectly correlated
+             list("1" = sapply(seq_along(members), function(k) {
+               draw_values(members[k])[order((seq_len(200) * c(1, 37, 71)[k]) %% 199)]
+             }))
+           }))
+    })
+    list(percentiles = percentiles, draws = draws)
+  }
+  list(name = name, cache_kind = cache_kind, has_draws = !is.null(draw_means), fetch = fetch)
+}
+
+.run_cfg <- function(id, ...) list(id = id, dist = "normal", ...)
+.run_median <- function(leaf) terra::values(leaf$posterior$percentiles$P50)[[1]]
+
+test_that("execute_fusion_run() fuses a prior and a likelihood from any two sources", {
+  .run_cache()
+  prior_log <- new.env()
+  res <- execute_fusion_run(
+    .run_aoi(), list(a = .run_cfg("a")), list(c(0, 5)),
+    prior_source = .run_source("p", list(a = 20), log = prior_log),
+    likelihood_source = .run_source("l", list(a = 30))
+  )
+  expect_equal(.run_median(res$a[["0-5"]]), 25, tolerance = 0.05)
+  expect_identical(prior_log$calls[[1]]$draws_for, character(0))
+})
+
+test_that("execute_fusion_run() fuses against the prior's draws when it has them", {
+  .run_cache()
+  log <- new.env()
+  res <- execute_fusion_run(
+    .run_aoi(), list(a = .run_cfg("a")), list(c(0, 5)),
+    prior_source = .run_source("p", list(a = 20), draw_means = list(a = 40), log = log),
+    likelihood_source = .run_source("l", list(a = 30))
+  )
+  expect_identical(log$calls[[1]]$draws_for, "a")
+  expect_equal(.run_median(res$a[["0-5"]]), 35, tolerance = 0.05)
+})
+
+test_that("execute_fusion_run() calls each source once, and not at all on a warm percentile run", {
+  .run_cache()
+  prior_log <- new.env()
+  lik_log <- new.env()
+  run <- function() {
+    execute_fusion_run(
+      .run_aoi(), list(a = .run_cfg("a"), b = .run_cfg("b")), list(c(0, 5), c(5, 15)),
+      prior_source = .run_source("p", list(a = 20, b = 40), log = prior_log),
+      likelihood_source = .run_source("l", list(a = 30, b = 50), log = lik_log)
+    )
+  }
+  first <- run()
+  second <- run()
+
+  expect_length(prior_log$calls, 1)
+  expect_length(lik_log$calls, 1)
+  expect_identical(prior_log$calls[[1]]$ids, c("a", "b"))
+  expect_identical(prior_log$calls[[1]]$windows, c("0-5", "5-15"))
+  expect_equal(.run_median(second$b[["5-15"]]), .run_median(first$b[["5-15"]]))
+})
+
+test_that("execute_fusion_run() asks a source only for what the cache lacks", {
+  .run_cache()
+  log <- new.env()
+  prior <- .run_source("p", list(a = 20, b = 40), log = log)
+  lik <- .run_source("l", list(a = 30, b = 50))
+  execute_fusion_run(.run_aoi(), list(a = .run_cfg("a")), list(c(0, 5)), prior, lik)
+  execute_fusion_run(.run_aoi(), list(a = .run_cfg("a"), b = .run_cfg("b")), list(c(0, 5)), prior, lik)
+  expect_identical(log$calls[[2]]$ids, "b")
+})
+
+test_that("execute_fusion_run() caches source inputs under each source's cache_kind, never results", {
+  cached <- .run_cache()
+  log <- new.env()
+  run <- function(kind) {
+    execute_fusion_run(
+      .run_aoi(), list(a = .run_cfg("a")), list(c(0, 5)),
+      prior_source = .run_source("p", list(a = 20), cache_kind = kind, log = log),
+      likelihood_source = .run_source("l", list(a = 30))
+    )
+  }
+  run("kind_one")
+  run("kind_two")
+
+  expect_length(log$calls, 2)
+  expect_length(cached(), 3)
+  expect_true(all(grepl("_a_0_5_(kind_one|kind_two|l)\\.rds$", cached())))
+})
+
+test_that("execute_fusion_run() ignores a cached prior when it needs that prior's draws", {
+  .run_cache()
+  log <- new.env()
+  run <- function(mean) {
+    execute_fusion_run(
+      .run_aoi(), list(a = .run_cfg("a")), list(c(0, 5)),
+      prior_source = .run_source("p", list(a = mean), draw_means = list(a = mean), log = log),
+      likelihood_source = .run_source("l", list(a = 30))
+    )
+  }
+  run(20)
+  second <- run(60)
+
+  expect_length(log$calls, 2)
+  expect_equal(terra::values(second$a[["0-5"]]$prior$values[[2]])[[1]], 60)
+})
+
+test_that("execute_fusion_run() leaves a NULL slot for a property its sources cannot supply", {
+  .run_cache()
+  res <- execute_fusion_run(
+    .run_aoi(), list(a = .run_cfg("a"), b = .run_cfg("b")), list(c(0, 5), c(5, 15)),
+    prior_source = .run_source("p", list(a = 20, b = 40), missing = "b@5-15"),
+    likelihood_source = .run_source("l", list(a = 30, b = 50), missing = "a@0-5"),
+    simplify = TRUE
+  )
+  expect_identical(names(res), c("a", "b"))
+  expect_identical(names(res$a), c("0-5", "5-15"))
+  expect_null(res$a[["0-5"]])
+  expect_null(res$b[["5-15"]])
+  expect_named(res$a[["5-15"]], "percentiles")
+  expect_false(is.null(res$b[["0-5"]]))
+})
+
+test_that("execute_fusion_run() returns NULL when a source it needs cannot serve", {
+  .run_cache()
+  ok <- .run_source("l", list(a = 30))
+  down <- .run_source("p", list(a = 20), down = TRUE)
+  expect_null(execute_fusion_run(.run_aoi(), list(a = .run_cfg("a")), list(c(0, 5)), down, ok))
+  expect_null(execute_fusion_run(.run_aoi(), list(a = .run_cfg("a")), list(c(0, 5)), ok, down))
+})
+
+.run_members <- c("clay", "sand", "silt")
+.run_texture <- list(clay = 20, sand = 40, silt = 40)
+
+test_that("execute_fusion_run() fuses a composition group jointly, with draws only on request", {
+  .run_cache()
+  log <- new.env()
+  run <- function(method) {
+    configs <- lapply(stats::setNames(nm = .run_members), .run_cfg)
+    configs$clay$prior_fusion_method <- method
+    execute_fusion_run(
+      .run_aoi(), configs, list(c(0, 5)),
+      prior_source = .run_source("p", .run_texture, draw_means = .run_texture, log = log),
+      likelihood_source = .run_source("l", .run_texture),
+      groups = list(texture = .run_members)
+    )
+  }
+  plain <- run(NULL)
+  raw <- run("raw_draws")
+
+  expect_length(log$calls[[1]]$joint, 0)
+  expect_identical(log$calls[[2]]$joint, list(texture = .run_members))
+  expect_identical(log$calls[[2]]$draws_for, character(0))
+  for (res in list(plain, raw)) {
+    total <- sum(vapply(.run_members, function(id) terra::values(res[[id]][["0-5"]]$posterior$value)[[1]], 1))
+    expect_equal(total, 100, tolerance = 1e-6)
+  }
+})
+
+test_that("execute_fusion_run() gives a composition group no result when one member is missing", {
+  .run_cache()
+  res <- execute_fusion_run(
+    .run_aoi(), lapply(stats::setNames(nm = c(.run_members, "a")), .run_cfg), list(c(0, 5)),
+    prior_source = .run_source("p", c(.run_texture, a = 5)),
+    likelihood_source = .run_source("l", c(.run_texture, a = 7), missing = "silt"),
+    groups = list(texture = .run_members)
+  )
+  expect_null(res$clay[["0-5"]])
+  expect_null(res$sand[["0-5"]])
+  expect_false(is.null(res$a[["0-5"]]))
+})
+
+test_that("execute_fusion_run() pulls a composition group towards the prior's draws", {
+  .run_cache()
+  run <- function(method) {
+    configs <- lapply(stats::setNames(nm = .run_members), .run_cfg)
+    configs$clay$prior_fusion_method <- method
+    res <- execute_fusion_run(
+      .run_aoi(), configs, list(c(0, 5)),
+      prior_source = .run_source("p", .run_texture, draw_means = list(clay = 40, sand = 20, silt = 40)),
+      likelihood_source = .run_source("l", .run_texture),
+      groups = list(texture = .run_members)
+    )
+    terra::values(res$clay[["0-5"]]$posterior$value)[[1]]
+  }
+  expect_gt(run("raw_draws") - run(NULL), 5)
+})
+
+test_that("run_fusion() and run_fusion_group() return NULL when an input is missing", {
+  .run_cache()
+  testthat::local_mocked_bindings(
+    ssurgo_prior_source = function(...) .run_source("p", list(a = 20, clay = 20, sand = 40, silt = 40)),
+    solus_likelihood_source = function() {
+      .run_source("l", list(a = 30, clay = 20, sand = 40, silt = 40), missing = c("a", "silt"))
+    },
+    .package = "soilSIM"
+  )
+  configs <- lapply(stats::setNames(nm = .run_members), .run_cfg)
+  expect_null(run_fusion(.run_aoi(), .run_cfg("a"), 0, 5))
+  expect_null(run_fusion_group(.run_aoi(), "texture", list(texture = list(members = .run_members)), configs, 0, 5))
+})
+
+test_that("run_fusion_multiproperty() gives NULL leaves to a config its group does not list", {
+  .run_cache()
+  testthat::local_mocked_bindings(
+    ssurgo_prior_source = function(...) .run_source("p", list(a = 20, clay = 20, sand = 40, silt = 40)),
+    solus_likelihood_source = function() .run_source("l", list(a = 30, clay = 20, sand = 40, silt = 40)),
+    .package = "soilSIM"
+  )
+  configs <- lapply(stats::setNames(nm = c("a", .run_members)),
+                    function(id) .run_cfg(id, composition_group = "texture"))
+  res <- run_fusion_multiproperty(.run_aoi(), configs, list(c(0, 5)),
+                                  composition_groups = list(texture = list(members = .run_members)))
+  expect_identical(names(res), c("a", .run_members))
+  expect_named(res$a, "0-5")
+  expect_null(res$a[["0-5"]])
+  expect_false(is.null(res$clay[["0-5"]]))
 })
