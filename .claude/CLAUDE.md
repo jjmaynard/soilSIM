@@ -60,3 +60,21 @@ Things that are not obvious from the code:
 - An exported function that logs takes `verbose = getOption("ssurgo.verbose", FALSE)` and starts with the `set_verbose_logging()` / `on.exit()` pair.
 - `R/`, `man/`, `docs/` and `vignettes/` use CRLF line endings; check that edits keep them.
 - Placeholder functions that return constants get a `@section Known limitation:` roxygen block saying they are stubs.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `jjmaynard/soilSIM`, using `gh` from WSL. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The seven default labels, named after their roles. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` at the root. See `docs/agents/domain.md`.
+
+### External peers
+
+Host only: no outside AI tool is called. See `docs/agents/cross-model.json`.
