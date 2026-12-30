@@ -526,6 +526,7 @@ test_that("run_fusion_multiproperty() falls back to the scalar SOLUS fetch when 
     windows <- vapply(depth_windows, .run_window_name, "")
     log$calls <- c(log$calls, list(list(ids = names(configs), windows = windows,
                                         draws_for = draws_for, joint = joint)))
+    if (random) stats::runif(5000)   # a real source moves the RNG stream when it is fetched
     if (down) return(NULL)
     percentiles <- lapply(stats::setNames(nm = names(configs)), function(id) {
       lapply(stats::setNames(nm = windows), function(w) {
@@ -763,7 +764,7 @@ test_that("a seeded execute_fusion_run() repeats exactly, whether or not the cac
     res <- execute_fusion_run(
       .run_aoi(), configs, list(c(0, 5), c(5, 15)),
       prior_source = .run_source("p", means, draw_means = means, log = log, random = TRUE),
-      likelihood_source = .run_source("l", means),
+      likelihood_source = .run_source("l", means, random = TRUE),
       groups = list(texture = .run_members), seed = 1
     )
     unlist(lapply(res, function(by_window) {

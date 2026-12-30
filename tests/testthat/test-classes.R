@@ -71,14 +71,6 @@ test_that("property_config engines return soilSIM_property_config (D6.3)", {
   expect_identical(c1$units, "%")
 })
 
-test_that("run_fusion() returns soilSIM_fusion on the closed-form success path (D6.1)", {
-  skip_if_not(exists("make_percentile_rasters", mode = "function"))
-  # run_fusion() needs live SSURGO/SOLUS network access to exercise end to end;
-  # the unit-level contract (early NULL vs. wrapped success) is instead checked
-  # directly against stage1_fuse_from_prior_solus(), the function run_fusion()
-  # wraps for its non-group return path.
-  skip_if_not(exists("stage1_fuse_from_prior_solus", mode = "function"))
-})
 
 test_that("predict.soilSIM_gp_models() looks up the right leaf model and matches predict_gp_depth_trends() (D6.4)", {
   df <- make_gp_training_df()
