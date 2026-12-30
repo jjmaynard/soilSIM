@@ -594,7 +594,7 @@ how far the posterior moves, including pixels where the likelihood dominates ins
 ## 10. Caching internals
 
 `run_fusion()`/`run_fusion_group()` disk-cache their source inputs under
-`tools::R_user_dir("soilSIM", "cache")`, keyed by AOI + an id (the property's, for percentiles) + depth window + kind.
+`tools::R_user_dir("soilSIM", "cache")`, keyed by AOI + an id (for percentiles, the property and source variable) + depth window + kind.
 
 `build_cache_key()` builds a deterministic, filename-safe key from an AOI's WKT geometry (hashed via
 `digest::digest()`), an id, a depth window, and a `kind` string:

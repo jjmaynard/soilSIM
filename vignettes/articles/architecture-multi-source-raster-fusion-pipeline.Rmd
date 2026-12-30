@@ -1508,9 +1508,9 @@ with `soilSIM:::`, or use the exported building blocks (`fetch_ssurgo_percentile
 - For the per-pixel bridge: per-pixel percentile (or realization-stack) rasters per property x window, and
   per-pixel AWC percentile rasters (`awc_cm`).
 - Intermediate cached artifacts on disk (under `tools::R_user_dir("soilSIM", "cache")`): the SSURGO mukey
-  grid, raw SSURGO tabular data, SSURGO/SOLUS percentile rasters (`terra::wrap()`ped), texture-group fusion
-  results, and per-property posterior results, each keyed by AOI + id + depth window + kind via
-  `build_cache_key()`. Simulated draws are never cached.
+  grid, raw SSURGO tabular data, and SSURGO/SOLUS percentile rasters (`terra::wrap()`ped), keyed via
+  `build_cache_key()`. Percentile entries are keyed by AOI, config id, source variable, depth window and
+  the source's `cache_kind`. Simulated draws and fused results are never cached.
 
 ## Known Limitations
 
