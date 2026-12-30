@@ -3,13 +3,15 @@
 LEFT JOIN chfrags (only when rfv is requested: chf.chfragskey and the fragvol_* values)
 and, when include_restrictions = TRUE, LEFT JOIN corestrictions and, through
 the representative chtexturegrp record, chtexture. The texcl/lieutex values of a layered
-horizon are joined with &quot;; &quot;. Components without any chorizon row are dropped by the INNER JOIN (see
+horizon are joined with &quot;; &quot;. Where a component has several restriction records, each horizon
+keeps one: a restrictive kind first, then the shallowest. Components without any chorizon row are dropped by the INNER JOIN (see
 fetch_ssurgo_all_components_working()). properties are matched exactly against
 ssurgo_lookup$Property."><meta property="og:description" content="Builds and submits the SDA SQL query: mapunit INNER JOIN component INNER JOIN chorizon,
 LEFT JOIN chfrags (only when rfv is requested: chf.chfragskey and the fragvol_* values)
 and, when include_restrictions = TRUE, LEFT JOIN corestrictions and, through
 the representative chtexturegrp record, chtexture. The texcl/lieutex values of a layered
-horizon are joined with &quot;; &quot;. Components without any chorizon row are dropped by the INNER JOIN (see
+horizon are joined with &quot;; &quot;. Where a component has several restriction records, each horizon
+keeps one: a restrictive kind first, then the shallowest. Components without any chorizon row are dropped by the INNER JOIN (see
 fetch_ssurgo_all_components_working()). properties are matched exactly against
 ssurgo_lookup$Property."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -81,7 +83,8 @@ ssurgo_lookup$Property."></head><body>
 LEFT JOIN <code>chfrags</code> (only when <code>rfv</code> is requested: <code>chf.chfragskey</code> and the <code>fragvol_*</code> values)
 and, when <code>include_restrictions = TRUE</code>, LEFT JOIN <code>corestrictions</code> and, through
 the representative <code>chtexturegrp</code> record, <code>chtexture</code>. The <code>texcl</code>/<code>lieutex</code> values of a layered
-horizon are joined with <code>"; "</code>. Components without any <code>chorizon</code> row are dropped by the INNER JOIN (see
+horizon are joined with <code>"; "</code>. Where a component has several restriction records, each horizon
+keeps one: a restrictive kind first, then the shallowest. Components without any <code>chorizon</code> row are dropped by the INNER JOIN (see
 <code><a href="fetch_ssurgo_all_components_working.html">fetch_ssurgo_all_components_working()</a></code>). <code>properties</code> are matched exactly against
 <code>ssurgo_lookup$Property</code>.</p>
     </div>
@@ -123,8 +126,7 @@ horizon are joined with <code>"; "</code>. Components without any <code>chorizon
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>Data frame of raw query rows (one per horizon x fragment record x
-restriction), or an empty data frame when nothing is returned.</p>
+    <p>Data frame of raw query rows (one per horizon x fragment record), or an empty data frame when nothing is returned.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

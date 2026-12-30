@@ -233,9 +233,11 @@ expressions + optional restriction columns), and joins `mapunit` →
 and the representative `chtexturegrp` → `chtexture` (LEFT JOINs),
 ordered by `cokey, hzdept_r`. A layered horizon has several texture
 rows; their `texcl`/`lieutex` values are joined with `"; "` so they do
-not repeat the horizon. Because of the INNER JOIN on `chorizon`, a
-component with no horizon rows is absent from the result (see component
-recovery below). Executes via
+not repeat the horizon. Where a component has several restriction
+records, each horizon keeps one (a restrictive `reskind` first, then the
+shallowest top). Because of the INNER JOIN on `chorizon`, a component
+with no horizon rows is absent from the result (see component recovery
+below). Executes via
 [`soilDB::SDA_query()`](http://ncss-tech.github.io/soilDB/reference/SDA_query.md);
 on error, logs the failing query and re-raises via
 [`stop()`](https://rdrr.io/r/base/stop.html).
@@ -264,8 +266,7 @@ duplicate joins from other tables), then sums by `chkey`; a column with
 no reported value stays `NA` and totals are capped at 95. Horizons with
 no record are appended with `0/0/0`. Drops the per-record RFV columns
 and `chfragskey` from `ssurgo_data`, left-joins the totals back on
-`chkey`, and de-duplicates rows. A horizon can still repeat where its
-component has several restriction records.
+`chkey`, and de-duplicates rows.
 
 ### 6. **`add_restriction_indicators_working(ssurgo_data, verbose = FALSE)`**
 
