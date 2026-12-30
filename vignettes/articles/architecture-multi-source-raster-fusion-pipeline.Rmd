@@ -1460,7 +1460,7 @@ pedotransfer-model error.
   `simulate_ssurgo_mapunit_draws()`; `fetch_osd_horizons_cached()` in that file also uses `cache_get()`/`cache_set()`.
 - `R/adapter-ssurgo-acquire.R` — `download_ssurgo_tabular()` is called by
   `simulate_ssurgo_mapunit_draws()` for the underlying tabular SSURGO fetch (cached separately from
-  the raster-fusion cache's own `"ssurgo"`/`"solus"` kinds, under a `"ssurgo_tabular"` kind, keyed
+  the raster-fusion cache's own `"ssurgo_n<n_mc>_s<seed|none>"`/`"solus"` kinds, under a `"ssurgo_tabular"` kind, keyed
   by AOI alone - see `ssurgo_tabular_cache_key()`, `R/cache.R`); it accepts the mukey raster
   from `fetch_ssurgo_mukey_raster()` to avoid a second `mukey.wcs()` call.
 - `R/adapter-ssurgo-infill.R` — `process_soil_properties_comprehensive()` is called by `infill_ssurgo_data()`;

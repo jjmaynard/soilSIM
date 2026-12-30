@@ -148,7 +148,7 @@ the rest (about 460 functions) is internal. The test suite has 19 test files wit
 
 | Path | What it holds |
 |---|---|
-| `R/` | 27 source files, about 31,600 lines, 590 top-level function definitions ([2.2](#22-r-source-files)). |
+| `R/` | 28 source files, about 31,600 lines, 590 top-level function definitions ([2.2](#22-r-source-files)). |
 | `NAMESPACE`, `DESCRIPTION` | Generated exports (126 `export()`, 16 `S3method()`); dependencies (`terra`, `soilDB`, `aqp`, `GPfit`, `dplyr`, `tidyr`, `Hmisc`, `Matrix`, `fitdistrplus`, `digest`, `future`, `future.apply`, ...). |
 | `man/` | 517 generated Rd help pages (exported and internal). |
 | `vignettes/` | 11 user vignettes (real-data walkthroughs) and `vignettes/articles/` with 11 generated architecture articles (copies of `docs/`). |
@@ -180,7 +180,8 @@ the file; "Exp" = how many of them (or exported constants) are exported.
 | `core-montecarlo.R` | C | 3123 | 51 | 2 | Correlated Monte Carlo engine and constraints |
 | `core-gp.R` | C | 4935 | 76 | 13 | GP depth-trend fitting, prediction, copula depth adjustment, integration |
 | `core-simulation.R` | C | 1682 | 21 | 2 | Component composition, cokey horizon simulation, profile-depth simulation |
-| `core-fusion.R` | C/O | 3288 | 52 | 20 | Scalar and raster Bayesian fusion, texture fusion, per-pixel AWC |
+| `core-fusion.R` | C | 2683 | 49 | 20 | Scalar and raster Bayesian fusion, texture fusion, per-pixel AWC |
+| `orchestrate-fusion.R` | O | 433 | 6 | 0 | The fusion run and the three `run_fusion*` orchestrators over it |
 | `statistics.R` | C | 2197 | 43 | 14 | Descriptive statistics, correlation, distribution, outlier analysis |
 | `diagnostics.R` | C | 1238 | 16 | 1 | Workflow-level diagnostics and reports |
 | `diagnostics-checks.R` | C | 2130 | 56 | 0 | The individual check/score helpers behind the diagnostics |
@@ -844,6 +845,7 @@ PER-PIXEL BRIDGE
 | `run_fusion_multiproperty` | N | Batch entry: validates the configs and groups, then one `execute_fusion_run` over every property and depth window. | `aoi_vect, property_configs, depth_windows, composition_groups = NULL, n_mc = 1000, parallel = FALSE, n_cores = NULL, seed = NULL, verbose = FALSE, simplify = FALSE, resampling = c("down","up")` -> `result[[id]][["<top>-<bottom>"]]` (NULL on a failed leaf); whole call NULL if a source cannot serve | Calls `group_members`, `execute_fusion_run`. |
 | `execute_fusion_run` | N | The one fusion run behind the three orchestrators: combines any prior source with any likelihood source for several properties, groups and depth windows. Decides raw-draws use, fetches each source at most once, re-fuses every call. | `aoi_vect, configs, depth_windows, prior_source, likelihood_source, groups = list(), seed, resampling, verbose, simplify` -> `result[[id]][["<top>-<bottom>"]]` or NULL | Calls `fusion_inputs`, `stage1_fuse_prior_likelihood`, `stage1_fuse_texture_group_from_fetched`. |
 | `fusion_inputs` | N | One source's inputs: cached percentiles, else one `source$fetch()` whose results are cached under `source$cache_kind`. Ids needing draws skip the cache read. | `aoi_vect, source, configs, depth_windows, uncached, draws_for, joint` -> `list(percentiles, draws)` or NULL | Calls `build_cache_key`, `cache_get_valid_percentiles`, `cache_set`; used by `execute_fusion_run`. |
+| `validate_group_members` | N | Stops when a composition group member has no property config, naming the caller, group and missing ids. | `caller, group, member_ids, property_configs` -> invisible `NULL` or error | Used by `run_fusion_group`, `run_fusion_multiproperty` |
 | `ssurgo_prior_source` | N | SSURGO as a fusion source: mukey raster plus one simulation per `fetch()`; simulated property is `solus_variable`, else `id`. `cache_kind` encodes `n_mc` and `seed`. | `n_mc = 1000, seed, parallel, n_cores` -> `list(name, cache_kind, has_draws = TRUE, fetch)` | Calls `fetch_ssurgo_mukey_raster`, `simulate_ssurgo_mapunit_draws`, `percentiles_from_draws`, `lookup_mukey_draws`, `lookup_mukey_texture_draws`. |
 | `solus_likelihood_source` | N | SOLUS100 as a fusion source: batched fetch for several variables, scalar fetch for one, or for any the batch errors on or lacks. No draws; `cache_kind = "solus"`. | none -> `list(name, cache_kind, has_draws = FALSE, fetch)` | Calls `fetch_solus_percentiles_multiproperty`, `fetch_solus_percentiles`. |
 
