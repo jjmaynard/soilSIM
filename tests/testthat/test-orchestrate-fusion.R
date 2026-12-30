@@ -517,8 +517,11 @@ test_that("run_fusion_multiproperty() falls back to the scalar SOLUS fetch when 
 # means: value per config id. draw_means: the same for draws. missing: "id" or "id@top-bottom"
 # slots the source cannot supply. log: environment collecting one entry per fetch() call.
 .run_source <- function(name, means, draw_means = NULL, missing = character(),
-                        cache_kind = name, log = new.env(), down = FALSE) {
-  draw_values <- function(id) stats::qnorm(stats::ppoints(200), draw_means[[id]], 2)
+                        cache_kind = name, log = new.env(), down = FALSE, random = FALSE) {
+  draw_values <- function(id) {
+    if (random) return(stats::rnorm(200, draw_means[[id]], 2))
+    stats::qnorm(stats::ppoints(200), draw_means[[id]], 2)
+  }
   fetch <- function(aoi_vect, configs, depth_windows, draws_for = character(), joint = list()) {
     windows <- vapply(depth_windows, .run_window_name, "")
     log$calls <- c(log$calls, list(list(ids = names(configs), windows = windows,
@@ -747,4 +750,61 @@ test_that("run_fusion_multiproperty() gives NULL leaves to a config its group do
   expect_named(res$a, "0-5")
   expect_null(res$a[["0-5"]])
   expect_false(is.null(res$clay[["0-5"]]))
+})
+
+test_that("a seeded execute_fusion_run() repeats exactly, whether or not the cache is warm", {
+  .run_cache()
+  log <- new.env()
+  ids <- c("a", "b", .run_members)
+  means <- c(.run_texture, a = 20, b = 40)
+  run <- function() {
+    configs <- lapply(stats::setNames(nm = ids), .run_cfg)
+    configs$b$prior_fusion_method <- "percentile"
+    res <- execute_fusion_run(
+      .run_aoi(), configs, list(c(0, 5), c(5, 15)),
+      prior_source = .run_source("p", means, draw_means = means, log = log, random = TRUE),
+      likelihood_source = .run_source("l", means),
+      groups = list(texture = .run_members), seed = 1
+    )
+    unlist(lapply(res, function(by_window) {
+      lapply(by_window, function(leaf) terra::values(leaf$posterior$percentiles$P50)[[1]])
+    }))
+  }
+  first <- run()
+  second <- run()
+
+  expect_identical(second, first)
+  expect_identical(log$calls[[2]]$ids, ids)
+})
+
+test_that("run_fusion_multiproperty() does not fetch or fuse a config its group does not list", {
+  .run_cache()
+  log <- new.env()
+  testthat::local_mocked_bindings(
+    ssurgo_prior_source = function(...) {
+      .run_source("p", list(x = 20, clay = 20, sand = 40, silt = 40), log = log)
+    },
+    solus_likelihood_source = function() .run_source("l", list(x = 30, clay = 20, sand = 40, silt = 40)),
+    .package = "soilSIM"
+  )
+  configs <- lapply(stats::setNames(nm = c(.run_members, "x")),
+                    function(id) .run_cfg(id, composition_group = "texture"))
+  configs$x$dist <- "bogus"
+  res <- run_fusion_multiproperty(.run_aoi(), configs, list(c(0, 5)),
+                                  composition_groups = list(texture = list(members = .run_members)))
+  expect_null(res$x[["0-5"]])
+  expect_false(is.null(res$clay[["0-5"]]))
+  expect_identical(log$calls[[1]]$ids, .run_members)
+})
+
+test_that("run_fusion_group() stops before fetching when a member has no config", {
+  testthat::local_mocked_bindings(
+    ssurgo_prior_source = function(...) stop("should not be reached"),
+    .package = "soilSIM"
+  )
+  configs <- list(clay = .run_cfg("clay"), sand = .run_cfg("sand"))
+  expect_error(
+    run_fusion_group(.run_aoi(), "texture", list(texture = list(members = .run_members)), configs, 0, 5),
+    "missing from property_configs: silt"
+  )
 })

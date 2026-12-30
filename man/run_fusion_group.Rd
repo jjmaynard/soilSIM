@@ -62,7 +62,6 @@ Fuses a compositional group's members (currently only \code{"texture"}: clay/san
 independent fusion measurably breaks sum-to-100. Each member's SSURGO/SOLUS percentiles are
 disk-cached per property; the joint fusion runs again on every call, so three sequential
 \code{run_fusion()} calls for clay, then sand, then silt each fuse the whole group.
-fetch+fusion exactly once, not three times.
 }
 \section{Higher-fidelity fusion (opt-in)}{
 

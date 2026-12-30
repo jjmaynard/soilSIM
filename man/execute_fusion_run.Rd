@@ -41,6 +41,7 @@ Combines one prior source with one likelihood source for several properties and 
 Only source inputs are disk-cached, under each source's \code{cache_kind}; posteriors are always
 re-fused. Each source's \code{fetch()} is called at most once, for what the cache lacks. A property
 fused against the prior's draws never reads a cached prior, so percentiles and draws come from one
-\code{fetch()}.
+\code{fetch()}. With a \code{seed}, a fetch covers the whole request and the RNG is reset before fusing, so
+a repeat call gives the same result whatever the cache already holds.
 }
 \keyword{internal}

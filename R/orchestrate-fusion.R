@@ -9,7 +9,8 @@
 #' Only source inputs are disk-cached, under each source's `cache_kind`; posteriors are always
 #' re-fused. Each source's `fetch()` is called at most once, for what the cache lacks. A property
 #' fused against the prior's draws never reads a cached prior, so percentiles and draws come from one
-#' `fetch()`.
+#' `fetch()`. With a `seed`, a fetch covers the whole request and the RNG is reset before fusing, so
+#' a repeat call gives the same result whatever the cache already holds.
 #'
 #' @param aoi_vect A `terra::SpatVector` AOI.
 #' @param configs Named list of property configs; each name equals its `$id`.
@@ -46,9 +47,10 @@ execute_fusion_run <- function(aoi_vect, configs, depth_windows, prior_source, l
 
   prior <- fusion_inputs(aoi_vect, prior_source, configs, depth_windows,
                          uncached = c(draws_for, unlist(joint, use.names = FALSE)),
-                         draws_for = draws_for, joint = joint)
+                         draws_for = draws_for, joint = joint, whole = !is.null(seed))
   if (is.null(prior)) return(NULL)
-  likelihood <- fusion_inputs(aoi_vect, likelihood_source, configs, depth_windows)
+  likelihood <- fusion_inputs(aoi_vect, likelihood_source, configs, depth_windows,
+                              whole = !is.null(seed))
   if (is.null(likelihood)) return(NULL)
 
   result <- lapply(configs, function(cfg) {
@@ -57,6 +59,9 @@ execute_fusion_run <- function(aoi_vect, configs, depth_windows, prior_source, l
   as_leaf <- function(leaf) {
     if (isTRUE(simplify)) list(percentiles = leaf$posterior$percentiles) else leaf
   }
+
+  # reset, so fusion does not depend on how much of the random stream fetching used
+  if (!is.null(seed)) set.seed(seed)
 
   for (w in window_names) {
     draws <- prior$draws[[w]]
@@ -102,10 +107,11 @@ execute_fusion_run <- function(aoi_vect, configs, depth_windows, prior_source, l
 #' @param source A fusion source.
 #' @param uncached Ids whose cached percentiles are not used, because their draws are needed.
 #' @param draws_for,joint Passed to the source's `fetch()`.
+#' @param whole Whether any fetch covers every config and depth window, not only what is missing.
 #' @return `list(percentiles=, draws=)`, or `NULL` if a needed `fetch()` returned `NULL`.
 #' @keywords internal
 fusion_inputs <- function(aoi_vect, source, configs, depth_windows, uncached = character(),
-                          draws_for = character(), joint = list()) {
+                          draws_for = character(), joint = list(), whole = FALSE) {
   window_names <- vapply(depth_windows, depth_window_name, character(1))
   key <- function(id, i) {
     build_cache_key(aoi_vect, configs[[id]]$id, depth_windows[[i]][[1]], depth_windows[[i]][[2]],
@@ -124,8 +130,10 @@ fusion_inputs <- function(aoi_vect, source, configs, depth_windows, uncached = c
   ids <- names(configs)[colSums(missing) > 0]
   if (!length(ids)) return(list(percentiles = percentiles, draws = NULL))
   needed <- which(rowSums(missing) > 0)
+  asked <- if (whole) names(configs) else ids
+  if (whole) needed <- seq_along(depth_windows)
 
-  fetched <- source$fetch(aoi_vect, configs[ids], depth_windows[needed],
+  fetched <- source$fetch(aoi_vect, configs[asked], depth_windows[needed],
                           draws_for = draws_for, joint = joint)
   if (is.null(fetched)) return(NULL)
 
@@ -249,7 +257,6 @@ run_fusion <- function(aoi_vect, property_config, top_depth, bottom_depth,
 #' independent fusion measurably breaks sum-to-100. Each member's SSURGO/SOLUS percentiles are
 #' disk-cached per property; the joint fusion runs again on every call, so three sequential
 #' `run_fusion()` calls for clay, then sand, then silt each fuse the whole group.
-#' fetch+fusion exactly once, not three times.
 #'
 #' @param aoi_vect A `terra::SpatVector` AOI.
 #' @param group A composition group name (e.g. `"texture"`).
@@ -296,6 +303,11 @@ run_fusion_group <- function(aoi_vect, group, composition_groups, property_confi
                                      seed = NULL, resampling = c("down", "up")) {
   resampling <- match.arg(resampling)
   member_ids <- group_members(group, composition_groups)
+  miss <- setdiff(member_ids, names(property_configs))
+  if (length(miss)) {
+    stop(sprintf("run_fusion_group(): composition group '%s' member(s) missing from property_configs: %s",
+                 group, paste(miss, collapse = ", ")))
+  }
 
   result <- execute_fusion_run(
     aoi_vect, property_configs[member_ids], list(c(top_depth, bottom_depth)),
@@ -396,7 +408,7 @@ run_fusion_multiproperty <- function(aoi_vect, property_configs, depth_windows,
   stray <- setdiff(names(property_configs)[is_group], unlist(groups, use.names = FALSE))
 
   result <- execute_fusion_run(
-    aoi_vect, property_configs, depth_windows,
+    aoi_vect, property_configs[setdiff(names(property_configs), stray)], depth_windows,
     prior_source = ssurgo_prior_source(n_mc = n_mc, seed = seed, parallel = parallel,
                                        n_cores = n_cores),
     likelihood_source = solus_likelihood_source(),

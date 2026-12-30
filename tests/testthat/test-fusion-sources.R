@@ -14,7 +14,7 @@ test_that("solus_likelihood_source() returns percentiles by config id and depth 
       batches[[length(batches) + 1]] <<- solus_variables
       stats::setNames(list(.src_pct(20), NULL), solus_variables)[solus_variables]
     },
-    fetch_solus_percentiles = function(...) stop("scalar fetch not expected")
+    fetch_solus_percentiles = function(...) NULL
   )
   src <- solus_likelihood_source()
   res <- src$fetch(.src_aoi(), list(clay = list(id = "clay", solus_variable = "claytotal"),
@@ -113,4 +113,21 @@ test_that("ssurgo_prior_source() returns NULL without a mukey raster or a simula
     simulate_ssurgo_mapunit_draws = function(...) NULL
   )
   expect_null(ssurgo_prior_source()$fetch(.src_aoi(), .src_configs, list(c(0, 5))))
+})
+
+test_that("solus_likelihood_source() refetches alone a variable the batch could not supply", {
+  testthat::local_mocked_bindings(
+    fetch_solus_percentiles_multiproperty = function(aoi_vect, solus_variables, ...) {
+      stats::setNames(list(.src_pct(), NULL), solus_variables)
+    },
+    fetch_solus_percentiles = function(aoi_vect, solus_variable, ...) {
+      if (identical(solus_variable, "ph1to1h2o")) .src_pct(7)
+    }
+  )
+  res <- solus_likelihood_source()$fetch(
+    .src_aoi(), list(clay = list(id = "clay", solus_variable = "claytotal"),
+                     ph = list(id = "ph", solus_variable = "ph1to1h2o")), list(c(0, 5))
+  )
+  expect_false(is.null(res$percentiles$clay[["0-5"]]))
+  expect_equal(terra::values(res$percentiles$ph[["0-5"]]$values[[2]])[[1]], 7)
 })

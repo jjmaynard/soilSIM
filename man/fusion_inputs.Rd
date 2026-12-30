@@ -11,7 +11,8 @@ fusion_inputs(
   depth_windows,
   uncached = character(),
   draws_for = character(),
-  joint = list()
+  joint = list(),
+  whole = FALSE
 )
 }
 \arguments{
@@ -22,6 +23,8 @@ fusion_inputs(
 \item{uncached}{Ids whose cached percentiles are not used, because their draws are needed.}
 
 \item{draws_for, joint}{Passed to the source's \code{fetch()}.}
+
+\item{whole}{Whether any fetch covers every config and depth window, not only what is missing.}
 }
 \value{
 \code{list(percentiles=, draws=)}, or \code{NULL} if a needed \code{fetch()} returned \code{NULL}.

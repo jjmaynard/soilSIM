@@ -407,18 +407,15 @@ solus_likelihood_source <- function() {
     wanted <- unique(unlist(variables, use.names = FALSE))
 
     fetch_window <- function(w) {
-      # One batched request covers several variables; a single variable, or a batch that errors,
-      # goes through the per-variable fetch.
+      # One batched request covers several variables; a single variable, or one the batch could
+      # not supply (it reports a failed request as NULL entries), is fetched on its own.
       batch <- if (length(wanted) > 1) {
         tryCatch(fetch_solus_percentiles_multiproperty(aoi_vect, wanted, w[[1]], w[[2]]),
                  error = function(e) NULL)
       }
-      if (is.null(batch)) {
-        batch <- stats::setNames(
-          lapply(wanted, function(v) fetch_solus_percentiles(aoi_vect, v, w[[1]], w[[2]])), wanted
-        )
-      }
-      batch
+      stats::setNames(lapply(wanted, function(v) {
+        if (!is.null(batch[[v]])) batch[[v]] else fetch_solus_percentiles(aoi_vect, v, w[[1]], w[[2]])
+      }), wanted)
     }
     by_window <- stats::setNames(lapply(depth_windows, fetch_window),
                                  vapply(depth_windows, depth_window_name, character(1)))
