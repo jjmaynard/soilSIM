@@ -1856,10 +1856,11 @@ realization, then per-pixel percentiles, clamped at 0. Does **not** use
   organic matter with `soc_to_om` (default 1.724); a missing `soc`/`rfv`
   posterior defaults to 2% OM / 0% rock fragments;
   `rock_fragment = FALSE` ignores `rfv`.
-- `method = "direct"`:
-  `(wr_3b - wr_15b)/100 * thickness * (1 - rfv/100)`, for a caller with
-  a non-SOLUS water-retention likelihood (`wr_3b`/`wr_15b` posteriors
-  required).
+- `method = "direct"`: `(wr_3b - wr_15b) * thickness * (1 - rfv/100)`,
+  for a caller with a non-SOLUS water-retention likelihood
+  (`wr_3b`/`wr_15b` posteriors required). `wr_3b`/`wr_15b` are
+  volumetric fractions (0-1), as the simulation emits them; `rfv` is a
+  percentage.
 
 `tile_rows =` processes the AOI in row-strips for bounded memory,
 numerically identical to the whole-grid run.

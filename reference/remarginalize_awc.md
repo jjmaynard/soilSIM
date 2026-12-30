@@ -109,9 +109,10 @@ AWC clamped at 0.
 
 - **`"direct"`**: uses `wr_3b`/`wr_15b` posteriors supplied in
   `posterior_by_property_window` directly
-  (`AWC = sum_windows (wr_3b - wr_15b)/100 * thickness * (1 - rfv/100)`).
-  Only usable if the caller has a water-retention likelihood from some
-  non-SOLUS source.
+  (`AWC = sum_windows (wr_3b - wr_15b) * thickness * (1 - rfv/100)`).
+  Both are volumetric **fractions** (0-1), as the simulation emits them;
+  `rfv` is a percentage. Only usable if the caller has a water-retention
+  likelihood from some non-SOLUS source, which must use the same units.
 
 ## Interpreting the per-pixel AWC distribution
 

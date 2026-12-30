@@ -2,6 +2,14 @@
 
 ## soilSIM (development version)
 
+### AWC from water-retention posteriors was 100 times too small
+
+- `remarginalize_awc(method = "direct")` divided `wr_3b` - `wr_15b` by
+  100, but the simulation already returns them as volumetric fractions.
+  It now expects fractions (0-1), so results are 100 times larger than
+  before for posteriors built by this package. The default
+  `"saxton_rawls"` method was not affected.
+
 ### Raster fusion takes its data sources as adapters
 
 - The three fusion orchestrators share one internal

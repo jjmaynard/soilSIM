@@ -165,8 +165,10 @@ to their per-pixel fused posteriors, then <code><a href="saxton_rawls_raster.htm
 wilting point per (pixel, realization). <code>AWC = sum_windows (fc - wp)/100 * thickness</code> (the
 Saxton-Rawls conversion already applies the rock-fragment correction internally).</p></li>
 <li><p><strong><code>"direct"</code></strong>: uses <code>wr_3b</code>/<code>wr_15b</code> posteriors supplied in <code>posterior_by_property_window</code>
-directly (<code>AWC = sum_windows (wr_3b - wr_15b)/100 * thickness * (1 - rfv/100)</code>). Only usable
-if the caller has a water-retention likelihood from some non-SOLUS source.</p></li>
+directly (<code>AWC = sum_windows (wr_3b - wr_15b) * thickness * (1 - rfv/100)</code>). Both are
+volumetric <strong>fractions</strong> (0-1), as the simulation emits them; <code>rfv</code> is a percentage. Only
+usable if the caller has a water-retention likelihood from some non-SOLUS source, which must
+use the same units.</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="interpreting-the-per-pixel-awc-distribution">Interpreting the per-pixel AWC distribution<a class="anchor" aria-label="anchor" href="#interpreting-the-per-pixel-awc-distribution"></a></h2>

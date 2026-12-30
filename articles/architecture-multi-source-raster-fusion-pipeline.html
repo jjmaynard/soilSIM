@@ -1795,9 +1795,11 @@ fragments; <code>rock_fragment = FALSE</code> ignores
 <code>rfv</code>.</li>
 <li>
 <code>method = "direct"</code>:
-<code>(wr_3b - wr_15b)/100 * thickness * (1 - rfv/100)</code>, for a
-caller with a non-SOLUS water-retention likelihood
-(<code>wr_3b</code>/<code>wr_15b</code> posteriors required).</li>
+<code>(wr_3b - wr_15b) * thickness * (1 - rfv/100)</code>, for a caller
+with a non-SOLUS water-retention likelihood
+(<code>wr_3b</code>/<code>wr_15b</code> posteriors required).
+<code>wr_3b</code>/<code>wr_15b</code> are volumetric fractions (0-1),
+as the simulation emits them; <code>rfv</code> is a percentage.</li>
 </ul>
 <p><code>tile_rows =</code> processes the AOI in row-strips for bounded
 memory, numerically identical to the whole-grid run.</p>
