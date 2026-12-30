@@ -71,7 +71,6 @@ test_that("property_config engines return soilSIM_property_config (D6.3)", {
   expect_identical(c1$units, "%")
 })
 
-
 test_that("predict.soilSIM_gp_models() looks up the right leaf model and matches predict_gp_depth_trends() (D6.4)", {
   df <- make_gp_training_df()
   fit <- fit_individual_gp_model(df, "clay_pct", optimize_hyperparameters = FALSE)
