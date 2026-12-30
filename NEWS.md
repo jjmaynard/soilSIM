@@ -15,8 +15,8 @@
 * Raw-draws group fusion now matches the draws to members by position. Groups not listed as clay,
   sand, silt had their draws misassigned, so their results change.
 * A SOLUS100 variable missing from a batched request is now fetched on its own.
-* With a `seed`, the random stream is reset before fusing, so repeat calls match whatever is
-  cached. Seeded results differ slightly from earlier versions.
+* With a `seed`, the random stream is reset before fusing, so repeating a call gives the same
+  result. Seeded results differ from earlier versions.
 
 ## One row per horizon when a component has several restrictions
 

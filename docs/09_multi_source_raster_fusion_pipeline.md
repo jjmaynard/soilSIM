@@ -548,7 +548,8 @@ cannot serve the request.
 - **Cache**: only source inputs are cached, under each source's `cache_kind`, keyed by config `id`.
   Posteriors are re-fused on every call.
 - **Fetching**: each source's `fetch()` is called at most once, for the properties and depth windows the
-  cache lacks. A property fused against draws never reads a cached prior.
+  cache lacks; with a `seed`, a fetch covers the whole request. A property fused against draws never
+  reads a cached prior.
 - **Raw draws**: only when the prior source `has_draws`. A single property follows
   `resolve_want_raw_draws()`; a composition group only when a member sets
   `prior_fusion_method = "raw_draws"`.
@@ -572,7 +573,7 @@ data source is a new constructor of this shape.
   raster and one simulation per `fetch()`. The simulated property is `solus_variable`, else `id`.
   `cache_kind` is `"ssurgo_n<n_mc>_s<seed|none>"`.
 - **`solus_likelihood_source()`** (`adapter-solus.R`): reads `solus_variable`; one batched request per
-  window for several variables, the scalar fetch for one or when the batch errors. No draws.
+  window for several variables, the scalar fetch for one, or for any the batch errors on or lacks. No draws.
   `cache_kind` is `"solus"`.
 
 Fusion helpers:
