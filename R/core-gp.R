@@ -3706,23 +3706,20 @@ fit_local_gp_models <- function(cokey_data, properties, config = NULL, gp_contro
       next
     }
 
+    # a property that cannot be fitted gives NULL here. return() would leave the whole function.
     model_result <- tryCatch({
       # aggregation
       agg_data <- aggregate_property_by_depth(cokey_data, prop)
 
       if (is.null(agg_data) || nrow(agg_data) < 3) {
         log_message("DEBUG", paste("Insufficient aggregated data for", prop), category = "MultivarAdjust")
-        return(NULL)
-      }
-
-      # Validate variation
-      if (var(agg_data$mean_val, na.rm = TRUE) <= 0) {
+        NULL
+      } else if (var(agg_data$mean_val, na.rm = TRUE) <= 0) {
         log_message("DEBUG", paste("No variation in", prop, "values"), category = "MultivarAdjust")
-        return(NULL)
+        NULL
+      } else {
+        fit_local_gp_model_single(agg_data, prop, gp_control = gp_control)
       }
-
-      # Fit GP model 
-      fit_local_gp_model_single(agg_data, prop, gp_control = gp_control)
 
     }, error = function(e) {
       handle_workflow_error(e, paste("Local GP fitting for", prop), "warn")

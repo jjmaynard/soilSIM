@@ -1,5 +1,12 @@
 # soilSIM (development version)
 
+## One constant property switched off the whole depth adjustment
+
+* A property that was the same at every depth (often `gypsum`, `sar` or `ec`), or had values at
+  fewer than three depths, discarded every local GP model for that component, so nothing was
+  adjusted. Only that property is skipped now. Many more components are adjusted, so simulated
+  values change.
+
 ## Simulated texture did not sum to 100 after the depth adjustment
 
 * `apply_local_gp_adjustments()` remapped sand, silt and clay one at a time, so components with

@@ -1175,6 +1175,15 @@ test_that("restore_depth_spread() keeps the adjusted ordering and carries the de
   expect_equal(restore_depth_spread(adjusted, start, rep(0, 4)), adjusted)
 })
 
+test_that("fit_local_gp_models() skips only the property it cannot fit", {
+  d <- data.frame(hzdept_r = rep(c(0, 20, 50, 100), each = 3),
+                  db = rep(c(1.3, 1.35, 1.45, 1.5), each = 3),
+                  gypsum = 0,  # the same at every depth
+                  ec = rep(c(1, 2, NA, NA), each = 3),  # only two depths
+                  ph = rep(c(6, 6.3, 6.8, 7), each = 3))
+  expect_named(fit_local_gp_models(d, c("db", "gypsum", "ec", "ph")), c("db", "ph"))
+})
+
 test_that("apply_local_gp_adjustments() runs end-to-end on adequately-varied synthetic data without error", {
   sim_data <- make_sim_data(cokeys = "1", depths = c(0, 20, 50, 100), n_sims = 10)
   cokey_data <- sim_data[sim_data$cokey == "1", ]
