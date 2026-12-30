@@ -390,8 +390,9 @@ fetch_solus_restriction_depth <- function(aoi_vect, variable = "anylithicdpt") {
 #' SOLUS100 as a Fusion Source
 #'
 #' The likelihood adapter for `execute_fusion_run()`. A fusion source is a list with `name`,
-#' `cache_kind` (must encode every setting that changes what `fetch()` returns), `has_draws` and
-#' `fetch(aoi_vect, configs, depth_windows, draws_for, joint)`. `fetch()` returns `NULL` when the
+#' `cache_kind` (must encode every source setting that changes what `fetch()` returns),
+#' `variable(config)` (the source variable `fetch()` reads for a config, which is part of its cache
+#' key), `has_draws` and `fetch(aoi_vect, configs, depth_windows, draws_for, joint)`. `fetch()` returns `NULL` when the
 #' source cannot serve the request, otherwise `list(percentiles=, draws=)`:
 #' `percentiles[[id]][["top-bottom"]]` is `list(values=, probs=)` or `NULL`, in the units of the
 #' config's `bounds`; `draws[["top-bottom"]]`, for sources with `has_draws`, is
@@ -425,5 +426,6 @@ build_solus_likelihood_source <- function() {
     }), draws = NULL)
   }
 
-  list(name = "solus", cache_kind = "solus", has_draws = FALSE, fetch = fetch)
+  list(name = "solus", cache_kind = "solus", variable = function(cfg) cfg$solus_variable,
+       has_draws = FALSE, fetch = fetch)
 }

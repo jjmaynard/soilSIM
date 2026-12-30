@@ -11,6 +11,9 @@
 * A property fused against simulated draws no longer reuses a cached SSURGO prior: its percentiles
   and draws come from one simulation.
 * `run_fusion_multiproperty()` now reads cached SOLUS100 inputs.
+* Cached source inputs are also keyed by the source variable, so changing `solus_variable` under
+  the same property `id` no longer reuses the old variable's data. Existing entries are recomputed
+  once.
 * A composition group that asks for raw draws now returns `NULL` when the simulation fails.
 * Raw-draws group fusion now matches the draws to members by position. Groups not listed as clay,
   sand, silt had their draws misassigned, so their results change.

@@ -204,10 +204,10 @@ test_that("run_fusion_multiproperty() seeds the per-(id, window) 'ssurgo' and 's
   run_fusion_multiproperty(.mp_aoi(), cfgs, windows)
 
   kinds_by_key <- vapply(rec$env$calls, function(c) paste(c$key, c$kind), character(1))
-  expect_true("ph_0_5_ssurgo_n1000_snone ssurgo_n1000_snone" %in% kinds_by_key)
-  expect_true("ph_5_15_ssurgo_n1000_snone ssurgo_n1000_snone" %in% kinds_by_key)
-  expect_true("ph_0_5_solus solus" %in% kinds_by_key)
-  expect_true("ph_5_15_solus solus" %in% kinds_by_key)
+  expect_true("ph_ph1to1h2o_0_5_ssurgo_n1000_snone ssurgo_n1000_snone" %in% kinds_by_key)
+  expect_true("ph_ph1to1h2o_5_15_ssurgo_n1000_snone ssurgo_n1000_snone" %in% kinds_by_key)
+  expect_true("ph_ph1to1h2o_0_5_solus solus" %in% kinds_by_key)
+  expect_true("ph_ph1to1h2o_5_15_solus solus" %in% kinds_by_key)
 })
 
 test_that("run_fusion_multiproperty() validates property_configs and composition-group inputs", {
@@ -545,7 +545,8 @@ test_that("run_fusion_multiproperty() falls back to the scalar SOLUS fetch when 
     })
     list(percentiles = percentiles, draws = draws)
   }
-  list(name = name, cache_kind = cache_kind, has_draws = !is.null(draw_means), fetch = fetch)
+  list(name = name, cache_kind = cache_kind, variable = function(cfg) cfg$id,
+       has_draws = !is.null(draw_means), fetch = fetch)
 }
 
 .run_cfg <- function(id, ...) list(id = id, dist = "normal", ...)
@@ -808,4 +809,60 @@ test_that("run_fusion_group() stops before fetching when a member has no config"
     run_fusion_group(.run_aoi(), "texture", list(texture = list(members = .run_members)), configs, 0, 5),
     "missing from property_configs: silt"
   )
+})
+
+test_that("a cached SOLUS entry is not reused when the config names another variable", {
+  .run_cache()
+  testthat::local_mocked_bindings(
+    fetch_solus_percentiles = function(aoi_vect, solus_variable, ...) {
+      .run_pct(c(v1 = 22, v2 = 26)[[solus_variable]])
+    },
+    .package = "soilSIM"
+  )
+  run <- function(variable) {
+    res <- execute_fusion_run(
+      .run_aoi(), list(a = .run_cfg("a", solus_variable = variable)), list(c(0, 5)),
+      prior_source = .run_source("p", list(a = 20)),
+      likelihood_source = build_solus_likelihood_source()
+    )
+    .run_median(res$a[["0-5"]])
+  }
+
+  expect_equal(run("v1"), 21, tolerance = 0.02)
+  expect_equal(run("v2"), 23, tolerance = 0.02)
+})
+
+test_that("a cached SSURGO entry is not reused when the config names another variable", {
+  .run_cache()
+  testthat::local_mocked_bindings(
+    fetch_ssurgo_mukey_raster = function(...) .run_unit_raster(),
+    simulate_ssurgo_mapunit_draws = function(..., depth_windows) {
+      stats::setNames(vector("list", length(depth_windows)),
+                      vapply(depth_windows, .run_window_name, ""))
+    },
+    percentiles_from_draws = function(mukey_raster, draws, property_id, ...) {
+      .run_pct(c(claytotal = 22, sandtotal = 26)[[property_id]])
+    },
+    lookup_mukey_draws = function(...) NULL,
+    .package = "soilSIM"
+  )
+  run <- function(variable) {
+    # only a percentile prior reads the cache; its fusion draws random numbers
+    cfg <- .run_cfg("a", solus_variable = variable, prior_fusion_method = "percentile")
+    set.seed(1)
+    res <- execute_fusion_run(
+      .run_aoi(), list(a = cfg), list(c(0, 5)),
+      prior_source = build_ssurgo_prior_source(),
+      likelihood_source = .run_source("l", list(a = 20))
+    )
+    .run_median(res$a[["0-5"]])
+  }
+
+  first <- run("claytotal")
+  after_first <- run("sandtotal")
+  .run_cache()
+  on_empty_cache <- run("sandtotal")
+
+  expect_identical(after_first, on_empty_cache)
+  expect_gt(after_first - first, 1)
 })

@@ -916,5 +916,5 @@ build_ssurgo_prior_source <- function(n_mc = 1000, seed = NULL, parallel = FALSE
   list(name = "ssurgo",
        cache_kind = sprintf("ssurgo_n%s_s%s", format(n_mc, scientific = FALSE),
                             if (is.null(seed)) "none" else format(seed, scientific = FALSE)),
-       has_draws = TRUE, fetch = fetch)
+       variable = property_of, has_draws = TRUE, fetch = fetch)
 }

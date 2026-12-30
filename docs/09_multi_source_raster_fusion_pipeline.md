@@ -545,7 +545,7 @@ source. `groups` maps a composition group to its member ids. It returns
 `result[[id]][["top-bottom"]]` (a leaf, or `NULL` when an input is missing), or `NULL` when a source
 cannot serve the request.
 
-- **Cache**: only source inputs are cached, under each source's `cache_kind`, keyed by config `id`.
+- **Cache**: only source inputs are cached, under each source's `cache_kind`, keyed by config `id` and source variable.
   Posteriors are re-fused on every call.
 - **Fetching**: each source's `fetch()` is called at most once, for the properties and depth windows the
   cache lacks; with a `seed`, a fetch covers the whole request. A property fused against draws never
@@ -554,9 +554,10 @@ cannot serve the request.
   `resolve_want_raw_draws()`; a composition group only when a member sets
   `prior_fusion_method = "raw_draws"`.
 
-**A fusion source** is a list `list(name=, cache_kind=, has_draws=, fetch=)`. Prior and likelihood
+**A fusion source** is a list `list(name=, cache_kind=, variable=, has_draws=, fetch=)`. Prior and likelihood
 sources have the same shape; the argument they are passed as decides the role. `cache_kind` must encode
-every setting that changes what `fetch()` returns. `fetch(aoi_vect, configs, depth_windows,
+every source setting that changes what `fetch()` returns, and `variable(config)` names the source
+variable read for a config. `fetch(aoi_vect, configs, depth_windows,
 draws_for = character(), joint = list())` returns `NULL` when the source cannot serve the request,
 otherwise `list(percentiles=, draws=)`:
 

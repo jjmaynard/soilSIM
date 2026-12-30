@@ -115,8 +115,8 @@ resolve_fusion_inputs <- function(aoi_vect, source, configs, depth_windows, unca
                           draws_for = character(), joint = list(), whole = FALSE) {
   window_names <- vapply(depth_windows, build_depth_window_name, character(1))
   key <- function(id, i) {
-    build_cache_key(aoi_vect, configs[[id]]$id, depth_windows[[i]][[1]], depth_windows[[i]][[2]],
-                    source$cache_kind)
+    build_cache_key(aoi_vect, paste(configs[[id]]$id, source$variable(configs[[id]]), sep = "_"),
+                    depth_windows[[i]][[1]], depth_windows[[i]][[2]], source$cache_kind)
   }
 
   percentiles <- lapply(stats::setNames(nm = names(configs)), function(id) {
