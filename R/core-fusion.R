@@ -2482,8 +2482,10 @@ remarginalize_ensemble_to_posterior <- function(mukey_ensemble, posterior_by_pro
 #'   wilting point per (pixel, realization). `AWC = sum_windows (fc - wp)/100 * thickness` (the
 #'   Saxton-Rawls conversion already applies the rock-fragment correction internally).
 #' - **`"direct"`**: uses `wr_3b`/`wr_15b` posteriors supplied in `posterior_by_property_window`
-#'   directly (`AWC = sum_windows (wr_3b - wr_15b)/100 * thickness * (1 - rfv/100)`). Only usable
-#'   if the caller has a water-retention likelihood from some non-SOLUS source.
+#'   directly (`AWC = sum_windows (wr_3b - wr_15b) * thickness * (1 - rfv/100)`). Both are
+#'   volumetric **fractions** (0-1), as the simulation emits them; `rfv` is a percentage. Only
+#'   usable if the caller has a water-retention likelihood from some non-SOLUS source, which must
+#'   use the same units.
 #'
 #' @section Interpreting the per-pixel AWC distribution:
 #' `AWC` is computed **per source realization** and combined by `terra::quantile()` per pixel, so
@@ -2664,7 +2666,8 @@ remarginalize_awc <- function(mukey_ensemble, posterior_by_property_window,
       layer <- (sr$fc - sr$wp) / 100 * th
     } else {
       if (is.null(e[["wr_3b"]][[w]]) || is.null(e[["wr_15b"]][[w]])) next
-      layer <- (e[["wr_3b"]][[w]] - e[["wr_15b"]][[w]]) / 100 * th
+      # already volumetric fractions (see simulate_cokey_generalized()), so no / 100 here
+      layer <- (e[["wr_3b"]][[w]] - e[["wr_15b"]][[w]]) * th
       if (!is.null(e[["rfv"]]) && !is.null(e[["rfv"]][[w]])) layer <- layer * (1 - e[["rfv"]][[w]] / 100)
     }
 
