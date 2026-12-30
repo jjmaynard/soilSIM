@@ -31,7 +31,7 @@ not an article and is not regenerated from these documents).
 Code is organized in four layers; each layer calls only the layers below it in this list.
 
 ```
-   ORCHESTRATORS   run_fusion(), run_fusion_group(), run_fusion_multiproperty()        (core-fusion.R)
+   ORCHESTRATORS   run_fusion(), run_fusion_group(), run_fusion_multiproperty()        (orchestrate-fusion.R)
    (glue a whole  simulate_ssurgo_mapunit_draws(), infill_ssurgo_data()               (adapter-ssurgo-simulate.R)
     pipeline)      fetch_ssurgo_data(), diagnose_workflow(), simulate_monte_carlo()
                                     │
@@ -163,7 +163,8 @@ Every file in `R/` and where it is documented. The layer column uses the layers 
 | `core-gp.R` | core | [GP Depth Modeling & Multivariate Adjustment](architecture-gp-modeling-multivariate-adjustment.html) |
 | `core-simulation.R` | core | [Profile, Component & Depth Simulation](architecture-profile-component-depth-simulation.html) |
 | `model-aws.R` | adapter-side model (leaf) | [AWS / Van Genuchten Modeling](architecture-aws-van-genuchten-modeling.html) |
-| `core-fusion.R` | core / orchestrator | scalar primitives: [Bayesian Updating (Scalar)](architecture-bayesian-updating.html); raster fusion, orchestrators, per-pixel bridge: [Multi-Source Raster Fusion Pipeline](architecture-multi-source-raster-fusion-pipeline.html) |
+| `core-fusion.R` | core | scalar primitives: [Bayesian Updating (Scalar)](architecture-bayesian-updating.html); raster fusion, per-pixel bridge: [Multi-Source Raster Fusion Pipeline](architecture-multi-source-raster-fusion-pipeline.html) |
+| `orchestrate-fusion.R` | orchestrator | [Multi-Source Raster Fusion Pipeline](architecture-multi-source-raster-fusion-pipeline.html) |
 | `core-distributions-raster.R` | core | [Multi-Source Raster Fusion Pipeline](architecture-multi-source-raster-fusion-pipeline.html) |
 | `cache.R` | support | [Multi-Source Raster Fusion Pipeline](architecture-multi-source-raster-fusion-pipeline.html) |
 | `utils.R`, `logging.R`, `config.R`, `io.R`, `parallel.R`, `constants.R`, `classes.R`, `soilSIM-package.R` | support | [Utilities](architecture-utilities.html) |
@@ -182,7 +183,7 @@ Every file in `R/` and where it is documented. The layer column uses the layers 
 | 06 | [Profile, Component & Depth Simulation](architecture-profile-component-depth-simulation.html)   | Component composition + horizon depth/thickness simulation      | `core-simulation.R`                                                                                                         |
 | 07 | [AWS / Van Genuchten Modeling](architecture-aws-van-genuchten-modeling.html)                   | Available water storage / Van Genuchten modeling                | `model-aws.R`                                                                                                               |
 | 08 | [Bayesian Updating (Scalar)](architecture-bayesian-updating.html)                                     | Scalar Bayesian updating/fusion (core)                          | `core-fusion.R` (scalar primitives)                                                                                         |
-| 09 | [Multi-Source Raster Fusion Pipeline](architecture-multi-source-raster-fusion-pipeline.html) | Raster-native fusion core + SSURGO/SOLUS100 adapters            | `core-distributions-raster.R`, `core-fusion.R` (raster fusion, orchestrators), `cache.R`, `adapter-ssurgo-simulate.R`, `adapter-solus.R` |
+| 09 | [Multi-Source Raster Fusion Pipeline](architecture-multi-source-raster-fusion-pipeline.html) | Raster-native fusion core + SSURGO/SOLUS100 adapters            | `core-distributions-raster.R`, `core-fusion.R` (raster fusion), `orchestrate-fusion.R`, `cache.R`, `adapter-ssurgo-simulate.R`, `adapter-solus.R` |
 | 10 | [Utilities](architecture-utilities.html)                                                     | Shared validation, logging, config, I/O, parallel, S3 classes (support layer) | `utils.R`, `logging.R`, `config.R`, `io.R`, `parallel.R`, `constants.R`, `classes.R`, `geometry.R`, `property-names.R`, `soilSIM-package.R`, `sysdata.rda` |
 
 `02 Statistics & diagnostics`, `07 AWS/Van Genuchten modeling`, and `10 Utilities` sit alongside

@@ -585,9 +585,9 @@ aoi_vect (SpatVector, projected e.g. EPSG:5070)
   |   fetch_solus_low_pred_high_multiproperty / fetch_solus_percentiles_multiproperty  [1 x fetchSOLUS]
   |   fetch_solus_site_level -> fetch_solus_restriction_depth => raster (cm, Inf = no restriction)
   |
-  |-- Cache helpers (used by orchestrators in core-fusion.R) ---------------------
-  |   build_cache_key -> cache_get_valid_percentiles / cache_get_valid_group_result
-  |   cache_set(key, kind, wrap_percentile_list(x) | wrap_nested_rasters(x))
+  |-- Cache helpers (used by execute_fusion_run in orchestrate-fusion.R) ------
+  |   build_cache_key -> cache_get_valid_percentiles
+  |   cache_set(key, kind, wrap_percentile_list(x))
   |
   '-- Raster-native fits (called from core-fusion.R fuse_closed_form, fuse_metalog_adapter,
       align_percentile_probs): fit_normal_raster, fit_beta_mle_newton_raster (seeded by
@@ -619,7 +619,7 @@ aoi_vect (SpatVector, projected e.g. EPSG:5070)
 | `normalize_requested_properties` | N | Resolves a mixed-vocabulary property vector to the canonical 14-name `param_order` subset (`db, wr_3b, wr_15b, ilr1, ilr2, rfv, ph, cec, soc, caco3, ec, ecec, gypsum, sar`), de-duplicated and in that order. Any texture member pulls in both `ilr1` and `ilr2`. `NULL` in gives `NULL` out (simulate everything). Idempotent. | `requested_properties` -> character vector or `NULL` | Calls `property_to_sim_column`. Used by `simulate_ssurgo_mapunit_draws`, `simulate_cokey_generalized` |
 | `rasterize_mukey_percentiles` | N | Left-joins per-mukey percentile columns onto the categorical table of the mukey raster (factor-id column stays first) and catalyzes it into one numeric raster per percentile. | `mukey_raster, percentile_by_mukey` (data frame `mukey, P05, ...`) -> named list of single-layer `SpatRaster` | Used by `percentiles_from_draws` |
 | `percentiles_from_draws` | N | Quantile-and-rasterize half of `fetch_ssurgo_percentiles`: per mukey `stats::quantile` of one simulated column, names `sprintf("P%02d", round(probs*100))`. Lets one shared simulation feed many properties. | `mukey_raster, draws, property_id, probs = c(.05,.25,.5,.75,.95)` -> `list(values, probs)` or `NULL` if the column is absent | Calls `property_to_sim_column`, `rasterize_mukey_percentiles`. Used by `fetch_ssurgo_percentiles`, `run_fusion`, `run_fusion_group`, `run_fusion_multiproperty` |
-| `lookup_mukey_draws` | N | Raw-draws analogue of `percentiles_from_draws`: for each mukey, the vector of finite simulated values of one property across all cokeys and replicates. | `draws, property_id` -> named list keyed by character mukey, or `NULL` | Calls `property_to_sim_column`. Used by `stage1_fuse_from_prior_solus` |
+| `lookup_mukey_draws` | N | Raw-draws analogue of `percentiles_from_draws`: for each mukey, the vector of finite simulated values of one property across all cokeys and replicates. | `draws, property_id` -> named list keyed by character mukey, or `NULL` | Calls `property_to_sim_column`. Used by `ssurgo_prior_source` |
 | `lookup_mukey_texture_draws` | N | Per mukey, an n x 3 matrix (`clay_total, sand_total, silt_total`) of row-aligned complete triplets, preserving the real cross-fraction correlation. | `draws` -> named list of matrices keyed by mukey, or `NULL` if a column is missing or no complete row | Used by `stage1_fuse_texture_group_from_fetched` |
 
 ##### SOLUS100 adapter
@@ -640,21 +640,19 @@ aoi_vect (SpatVector, projected e.g. EPSG:5070)
 
 | Function | Exp | What it does | Key inputs -> returns | Calls / used by |
 |---|---|---|---|---|
-| `CACHE_TTL_SECONDS` | Y | Exported constant: default cache lifetime, `30 * 24 * 3600` seconds (30 days). | numeric scalar | Default `ttl_seconds` of `cache_get`, `cache_get_valid_percentiles`, `cache_get_valid_group_result` |
+| `CACHE_TTL_SECONDS` | Y | Exported constant: default cache lifetime, `30 * 24 * 3600` seconds (30 days). | numeric scalar | Default `ttl_seconds` of `cache_get`, `cache_get_valid_percentiles` |
 | `raster_cache_dir` | N | Returns the cache directory, `tools::R_user_dir("soilSIM", "cache")`. | none -> path string | Used by `cache_get`, `cache_set` |
 | `build_cache_key` | Y | Builds a filesystem-safe key `raster_<CACHE_SCHEMA_VERSION>_<12-char digest of AOI WKT>_<id>_<top>_<bottom>_<kind>`, with characters outside `[A-Za-z0-9_-]` replaced by `_`. Hashes only the first geometry's WKT. | `aoi_vect, id, top_depth, bottom_depth, kind` -> string | Uses `digest::digest`. Used by `mukey_grid_cache_key`, `ssurgo_tabular_cache_key`, `run_fusion`, `run_fusion_group`, `run_fusion_multiproperty` |
 | `mukey_grid_cache_key` | N | Depth-independent key for the mukey grid (id `"mukey"`, depths 0,0, kind `"mukey_grid"`). | `aoi_vect` -> string | Calls `build_cache_key`. Used by `fetch_ssurgo_mukey_raster` |
 | `ssurgo_tabular_cache_key` | N | Depth-independent key for the raw SSURGO tabular download (id and kind `"ssurgo_tabular"`, depths 0,0). | `aoi_vect` -> string | Calls `build_cache_key`. Used by `simulate_ssurgo_mapunit_draws` |
-| `cache_get` | Y | Reads `<key>.rds` if it exists and its mtime is within the TTL; `NULL` on missing, stale or unreadable file. Does not check shape and does not unwrap rasters. | `key, ttl_seconds = CACHE_TTL_SECONDS` -> cached object or `NULL` | Uses `raster_cache_dir`. Used by `fetch_ssurgo_mukey_raster`, `simulate_ssurgo_mapunit_draws`, `cache_get_valid_percentiles`, `cache_get_valid_group_result`, `fetch_osd_horizons_cached` |
+| `cache_get` | Y | Reads `<key>.rds` if it exists and its mtime is within the TTL; `NULL` on missing, stale or unreadable file. Does not check shape and does not unwrap rasters. | `key, ttl_seconds = CACHE_TTL_SECONDS` -> cached object or `NULL` | Uses `raster_cache_dir`. Used by `fetch_ssurgo_mukey_raster`, `simulate_ssurgo_mapunit_draws`, `cache_get_valid_percentiles`, `fetch_osd_horizons_cached` |
 | `cache_set` | Y | Writes `value` with `saveRDS()` into the cache dir (created if missing); returns `TRUE`, or `FALSE` on a write error. `kind` is unused (documents intent). | `key, kind, value` -> logical | Uses `raster_cache_dir`. Used by `fetch_ssurgo_mukey_raster`, `simulate_ssurgo_mapunit_draws`, `run_fusion`, `run_fusion_group`, `run_fusion_multiproperty`, `fetch_osd_horizons_cached` |
 | `wrap_percentile_list` | N | `terra::wrap()` over each raster in `x$values` so a percentile list can be serialized. | percentile list -> same with `PackedSpatRaster` values | Used by `run_fusion`, `run_fusion_group`, `run_fusion_multiproperty` |
 | `unwrap_percentile_list` | N | `terra::unwrap()` over each element of `x$values`. | percentile list (packed) -> percentile list | Used by `cache_get_valid_percentiles` |
 | `is_valid_percentile_list` | N | TRUE only if `x` has non-empty `values` (all `SpatRaster`) and numeric, finite `probs` in [0,1] of the same length. Protects downstream alignment/fusion from malformed cache hits. | `x` -> logical | Used by `cache_get_valid_percentiles` |
 | `cache_get_valid_percentiles` | N | `cache_get` + `unwrap_percentile_list` + validation; any failure or malformed hit returns `NULL` (a miss). | `key, ttl_seconds` -> percentile list or `NULL` | Used by `run_fusion`, `run_fusion_group`, `run_fusion_multiproperty` |
 | `wrap_nested_rasters` | N | Recursively wraps every `SpatRaster` in an arbitrarily nested list; other objects untouched. For whole fusion results. | list -> list | Used by `run_fusion_group`, `run_fusion_multiproperty` |
-| `unwrap_nested_rasters` | Y | Recursively unwraps every `PackedSpatRaster` in a nested list. The public way to read cached fusion `.rds` results. | list -> list of `SpatRaster` | Used by `cache_get_valid_group_result` (and so `run_fusion_group`); called in both raster-fusion vignettes |
-| `is_valid_group_result` | N | TRUE if `x` is a list containing every `member_ids` name, each element a list with non-`NULL` `posterior` and `dist`. | `x, member_ids` -> logical | Used by `cache_get_valid_group_result` |
-| `cache_get_valid_group_result` | N | `cache_get` + `unwrap_nested_rasters` + `is_valid_group_result`; `NULL` on any failure. | `key, member_ids, ttl_seconds` -> group result or `NULL` | Used by `run_fusion_group` |
+| `unwrap_nested_rasters` | Y | Recursively unwraps every `PackedSpatRaster` in a nested list. The public way to read cached fusion `.rds` results. | list -> list of `SpatRaster` | Called in both raster-fusion vignettes |
 
 ##### Raster-native distribution fitting
 
@@ -675,7 +673,7 @@ aoi_vect (SpatVector, projected e.g. EPSG:5070)
 | `quantile_metalog_linear_with_fallback_raster` | Y | Metalog quantile with the linear-CDF quantile substituted on infeasible cells. Building block; not called by the package's fusion routes. | `fit, infeasible_r, full_value_rasters, full_probs, q, bounds, boundedness` -> `list(value, used_fallback)` | Calls `quantile_metalog_linear_raster`, `quantile_linear_cdf_raster`. No in-package callers |
 
 #### Design notes and gotchas
-- **Cache scope.** Only the mukey grid and the raw SSURGO tabular download are cached inside this area, both keyed by AOI alone (depth-independent sentinels 0,0). Simulated draws are never cached, so every `simulate_ssurgo_mapunit_draws()` call re-simulates fresh random draws. Percentile lists and fusion results are cached by the orchestrators using the kinds `"ssurgo"`, `"solus"`, `"texture_group"`, `"texture_group_raw_draws"`, `"posterior"`, `"posterior_raw_draws"`.
+- **Cache scope.** Only the mukey grid and the raw SSURGO tabular download are cached inside this area, both keyed by AOI alone (depth-independent sentinels 0,0). Simulated draws are never cached, so every `simulate_ssurgo_mapunit_draws()` call re-simulates fresh random draws. Percentile lists are cached by `execute_fusion_run` under each source's `cache_kind`; fused results are not cached.
 - **Cache key limits.** `build_cache_key()` hashes only the first feature's WKT, ignores CRS metadata, and does not include `resampling` or `prior_fusion_method` (these are encoded only through `kind`). Invalidation is TTL-only (30 days, by file mtime); delete files under `tools::R_user_dir("soilSIM", "cache")` to force a refresh. `cache_set()` does not wrap the `dir.create()` call in `tryCatch`. `cache_get()` does not validate shape; use the `cache_get_valid_*` helpers for percentile lists and group results.
 - **terra serialization.** `SpatRaster` does not survive `saveRDS()`; always `wrap`/`unwrap` (`wrap_percentile_list`, `wrap_nested_rasters`). A malformed or unreadable cache hit is treated as a miss.
 - **Also used outside fusion.** `cache_get()`/`cache_set()` back `fetch_osd_horizons_cached()` in `R/core-simulation.R` (keys `osd_series_<digest>`).
@@ -704,7 +702,7 @@ aoi_vect (SpatVector, projected e.g. EPSG:5070)
 - **In (SSURGO/SOLUS adapters):** `aoi_vect` must be a `terra::SpatVector` (projected, e.g. EPSG:5070; not widened to a bbox). Depth bounds are numeric cm with `bottom > top`. `property_id` for SSURGO functions must be a `property_to_sim_column()` id; `solus_variable` must be a `soilDB::fetchSOLUS()` variable name (SSURGO and SOLUS names are resolved by the orchestrators, not by `fetch_ssurgo_percentiles()`).
 - **Out (SSURGO):** mukey raster (factor, layer `"mukey"`, `terra::cats()[[1]]` col 1 = factor id, col 2 = mukey as character); draws data frame with columns `mukey, cokey, simulation_number, <present sim columns>, top, bottom` (or named list keyed `"top-bottom"`); percentile list `list(values = <named SpatRasters P05..P95>, probs)`; raw per-mukey draw lists (`lookup_mukey_draws`: named list of numeric vectors; `lookup_mukey_texture_draws`: named list of n x 3 matrices); joint ensemble `list(by_mukey = <mukey> -> list(windows = <"top-bottom" -> [n_replicate x n_property] matrix>, replicate_key = data.frame(cokey, simulation_number)), properties, depth_windows, window_names, mukey_raster)`.
 - **Out (SOLUS):** `list(pred, low, high)` rasters, or percentile list `list(values = list(P025, P50, P975), probs = c(.025,.5,.975))`; multiproperty returns a named list of those per variable (with `NULL` entries on failure); restriction depth is a single raster in cm with `Inf` meaning no restriction.
-- **Cache contract:** cache values for percentile lists must be stored with `wrap_percentile_list()` and read with `cache_get_valid_percentiles()`; whole results with `wrap_nested_rasters()` and read with `cache_get_valid_group_result()` or `unwrap_nested_rasters()`. Keys always come from `build_cache_key()`.
+- **Cache contract:** cache values for percentile lists must be stored with `wrap_percentile_list()` and read with `cache_get_valid_percentiles()`; whole results saved to a file with `wrap_nested_rasters()` and read with `unwrap_nested_rasters()`. Keys always come from `build_cache_key()`.
 - **Raster fits:** inputs are lists of aligned `SpatRaster`s (same grid) with matching probabilities; the fit objects are plain lists (`mu/sigma`, `alpha/beta`, `a/term`) consumed by the matching `quantile_*_raster()` functions.
 
 #### Use cases served
@@ -756,15 +754,12 @@ TEXTURE GROUP (raster)
      -> named list by member id: list(posterior = list(value, ilr_mu, ilr_Sigma, percentiles), dist = "texture_ilr", route = "closed_form_ilr_group")
 
 ORCHESTRATION (fetch + cache + align + fuse)
-  run_fusion(aoi, property_config, top, bottom)   [one property, one window]
-     -> composition_group set? run_fusion_group ...
-     -> build_cache_key / cache_get_valid_percentiles ("ssurgo","solus")
-     -> fetch_ssurgo_mukey_raster + simulate_ssurgo_mapunit_draws + percentiles_from_draws (only if cache cold or raw draws wanted)
-     -> fetch_solus_percentiles
-     -> stage1_fuse_from_prior_solus -> resolve_want_raw_draws -> align_prior_likelihood -> fuse_property_adaptive
-     -> new_soilSIM_fusion(list(prior, likelihood, posterior, dist, dist_source, skew_proxy, route, route_detail, n_fallback_cells))
-  run_fusion_group(...)  -> shared simulation -> per-member SOLUS -> align_prior_likelihood -> stage1_fuse_texture_group_from_fetched -> fuse_texture_group
-  run_fusion_multiproperty(aoi, property_configs, depth_windows) -> ONE simulation + batched SOLUS -> per leaf stage1_fuse_from_prior_solus / stage1_fuse_texture_group_from_fetched
+  run_fusion / run_fusion_group / run_fusion_multiproperty   (orchestrate-fusion.R)
+     -> execute_fusion_run(aoi, configs, depth_windows, prior_source, likelihood_source, groups)
+        prior_source      = ssurgo_prior_source()      (fetch: mukey raster + one simulation + draws)
+        likelihood_source = solus_likelihood_source()  (fetch: batched or scalar SOLUS percentiles)
+     -> fusion_inputs: cached percentiles, else source$fetch() once, then cache under source$cache_kind
+     -> per leaf stage1_fuse_prior_likelihood / per group stage1_fuse_texture_group_from_fetched
      -> result[[property_id]][["<top>-<bottom>"]]
 
 PER-PIXEL BRIDGE
@@ -826,7 +821,7 @@ PER-PIXEL BRIDGE
 | `fuse_adaptive` | Y | Size-adaptive engine for normal/beta/gamma: general route when the first prior layer has `ncell <= threshold_cells`, closed form above. Prints the chosen route when `verbose`. | `prior_value_rasters, lik_value_rasters, percentile_probs, family = c("normal","beta","gamma"), bounds = NULL, threshold_cells = 80000, n_samples = 500, grid_resolution = NULL, verbose = TRUE, mukey_raster, mukey_draws, posterior_probs` -> `list(posterior, route, route_detail, n_fallback_cells, diagnostics)` | Calls `fuse_general_kde`, `fuse_closed_form`; used by `fuse_property_adaptive`, `fuse_lognormal_adaptive`. |
 | `fuse_lognormal_adaptive` | N | Lognormal adapter. Small AOI: `fuse_adaptive(family = "normal", threshold_cells = Inf)` on raw values. Large AOI: fit Normal both sides, move to log space, fuse, convert back, and take percentiles with `qlnorm` on the log-space posterior. | `prior_value_rasters, prior_probs, lik_value_rasters, lik_probs, ncell, threshold_cells, n_samples = 500, grid_resolution = NULL, verbose = TRUE, posterior_probs, mukey_raster, mukey_draws` -> `list(posterior, route, route_detail = NULL, n_fallback_cells = 0)` | Calls `fuse_adaptive`, `convert_normal_to_lognormal`, `fuse_normal_normal`, `convert_lognormal_to_normal`, `closed_form_percentiles_raster`; used by `fuse_property_adaptive`. |
 | `fuse_metalog_adapter` | N | Always closed form: fits a linear-metalog on the interior percentiles of each side, checks feasibility, reduces each to (mu, sigma) by quadrature, fuses with `fuse_normal_normal`. `...` absorbs unused passthrough args. | `prior_value_rasters, prior_probs, lik_value_rasters, lik_probs, property_config, verbose = TRUE, posterior_probs, mukey_raster, mukey_draws, ...` -> `list(posterior, route = "closed_form_metalog_adapter", route_detail = list(prior_infeasible, lik_infeasible), n_fallback_cells)` | Calls `percentile_interior`, `metalog_moments_raster`, `mukey_draws_percentiles_raster`, `fuse_normal_normal`, `qnorm_percentiles_raster`, `fit_metalog_linear_raster`, `check_metalog_feasibility_raster`; used by `fuse_property_adaptive`. |
-| `fuse_property_adaptive` | N | Top-level non-compositional raster entry: align probs, resolve family, dispatch to normal/beta/gamma (`fuse_adaptive`), lognormal, or metalog; unknown dist errors. `...` carries `n_samples`, `grid_resolution`, `verbose`, `posterior_probs`, `mukey_raster`, `mukey_draws`. | `prior_value_rasters, prior_probs, lik_value_rasters, lik_probs, property_config, threshold_cells = 80000, ...` -> `list(posterior, route, route_detail, n_fallback_cells, dist, dist_source, skew_proxy)` | Calls `align_percentile_probs`, `resolve_property_dist`, `fuse_adaptive`, `fuse_lognormal_adaptive`, `fuse_metalog_adapter`; used by `fuse_property.percentile_rasters`, `stage1_fuse_from_prior_solus`. |
+| `fuse_property_adaptive` | N | Top-level non-compositional raster entry: align probs, resolve family, dispatch to normal/beta/gamma (`fuse_adaptive`), lognormal, or metalog; unknown dist errors. `...` carries `n_samples`, `grid_resolution`, `verbose`, `posterior_probs`, `mukey_raster`, `mukey_draws`. | `prior_value_rasters, prior_probs, lik_value_rasters, lik_probs, property_config, threshold_cells = 80000, ...` -> `list(posterior, route, route_detail, n_fallback_cells, dist, dist_source, skew_proxy)` | Calls `align_percentile_probs`, `resolve_property_dist`, `fuse_adaptive`, `fuse_lognormal_adaptive`, `fuse_metalog_adapter`; used by `fuse_property.percentile_rasters`, `stage1_fuse_prior_likelihood`. |
 
 ##### Texture (compositional) group fusion, raster tier
 | Function | Exp | What it does | Key inputs -> returns | Calls / used by |
@@ -840,13 +835,17 @@ PER-PIXEL BRIDGE
 ##### Orchestration (fetch, cache, align, fuse)
 | Function | Exp | What it does | Key inputs -> returns | Calls / used by |
 |---|---|---|---|---|
-| `resolve_want_raw_draws` | N | Decides raw-draws prior use: "raw_draws" gives TRUE, "percentile" gives FALSE, unset gives TRUE only for dist in auto/normal/beta/gamma/lognormal (not metalog). Evaluated on the configured dist. | `prior_fusion_method, dist` -> logical | Used by `stage1_fuse_from_prior_solus`; `run_fusion`, `run_fusion_multiproperty` logic. |
-| `align_prior_likelihood` | N | Puts prior and likelihood on one grid. "down": resample prior onto the likelihood grid (bilinear; output at SOLUS 100 m). "up": resample the likelihood onto the prior grid (nearest neighbour; output at SSURGO native grid). | `prior_values, lik_values, resampling = c("down","up")` -> `list(prior_values, lik_values, reference_grid)` | Used by `stage1_fuse_from_prior_solus`, `run_fusion_group`, `run_fusion_multiproperty`. |
-| `stage1_fuse_from_prior_solus` | N | Shared non-compositional tail: pick the SSURGO property id, decide raw draws, align grids, attach per-mukey draws (`lookup_mukey_draws`) and a nearest-neighbour mukey raster when wanted, call `fuse_property_adaptive`. | `property_config, prior, solus, draws = NULL, mukey_raster_native = NULL, verbose = TRUE, resampling = c("down","up")` -> list(`prior, likelihood, posterior, dist, dist_source, skew_proxy, route, route_detail, n_fallback_cells`) | Calls `resolve_want_raw_draws`, `align_prior_likelihood`, `fuse_property_adaptive`; used by `run_fusion`, `run_fusion_multiproperty`. |
-| `run_fusion` | N | One property, one depth window end to end: seed, fetch/simulate SSURGO prior (disk-cached percentiles), fetch SOLUS likelihood (cached), fuse. Delegates to `run_fusion_group` if the property has a `composition_group`. Returns NULL if any fetch or simulation fails. | `aoi_vect, property_config, top_depth, bottom_depth, composition_groups = NULL, property_configs = NULL, parallel = FALSE, n_cores = NULL, seed = NULL, resampling = c("down","up")` -> `soilSIM_fusion` object (`$`-access of the list above) or NULL | Calls `run_fusion_group`, `build_cache_key`, `cache_get_valid_percentiles`, `fetch_ssurgo_mukey_raster`, `simulate_ssurgo_mapunit_draws`, `percentiles_from_draws`, `cache_set`, `fetch_solus_percentiles`, `stage1_fuse_from_prior_solus`, `new_soilSIM_fusion`. |
-| `stage1_fuse_texture_group_from_fetched` | N | Shared group tail: when raw draws are wanted, builds the joint texture lookup (`lookup_mukey_texture_draws`) and an aligned mukey raster, then calls `fuse_texture_group`. | `fetched, want_raw_draws = FALSE, shared_draws = NULL, shared_mukey_raster = NULL, reference_grid = fetched[[1]]$lik[[1]]` -> `fuse_texture_group` result | Calls `fuse_texture_group`; used by `run_fusion_group`, `run_fusion_multiproperty`. |
-| `run_fusion_group` | N | Joint fusion of a composition group's members (texture). One shared mukey raster and ONE simulation for the group; per-member SOLUS fetch; caches the group result and each member's slice under method-specific kinds. Raw draws are used only if a member sets `prior_fusion_method = "raw_draws"`. | `aoi_vect, group, composition_groups, property_configs, top_depth, bottom_depth, parallel = FALSE, n_cores = NULL, seed = NULL, resampling = c("down","up")` -> plain named list keyed by member id (not `soilSIM_fusion`), or NULL | Calls `group_members`, `align_prior_likelihood`, `stage1_fuse_texture_group_from_fetched`, cache helpers, `simulate_ssurgo_mapunit_draws`, `fetch_solus_percentiles`; used by `run_fusion`. |
-| `run_fusion_multiproperty` | N | Batch entry: one SSURGO simulation for every property x depth window, batched SOLUS fetches, then fuses every leaf, seeding the same caches `run_fusion` reads. Compositional configs are fused jointly per group. | `aoi_vect, property_configs, depth_windows, composition_groups = NULL, n_mc = 1000, parallel = FALSE, n_cores = NULL, seed = NULL, verbose = FALSE, simplify = FALSE, resampling = c("down","up")` -> `result[[id]][["<top>-<bottom>"]]` (`run_fusion`-shaped list, or `list(percentiles = )` if `simplify`, NULL on a failed leaf); whole call NULL if the shared simulation fails | Calls `group_members`, `simulate_ssurgo_mapunit_draws`, `fetch_solus_percentiles_multiproperty`, `stage1_fuse_from_prior_solus`, `stage1_fuse_texture_group_from_fetched`, `align_prior_likelihood`. |
+| `resolve_want_raw_draws` | N | Decides raw-draws prior use: "raw_draws" gives TRUE, "percentile" gives FALSE, unset gives TRUE only for dist in auto/normal/beta/gamma/lognormal (not metalog). Evaluated on the configured dist. | `prior_fusion_method, dist` -> logical | Used by `execute_fusion_run`. |
+| `align_prior_likelihood` | N | Puts prior and likelihood on one grid. "down": resample prior onto the likelihood grid (bilinear; output at SOLUS 100 m). "up": resample the likelihood onto the prior grid (nearest neighbour; output at SSURGO native grid). | `prior_values, lik_values, resampling = c("down","up")` -> `list(prior_values, lik_values, reference_grid)` | Used by `stage1_fuse_prior_likelihood`, `execute_fusion_run`. |
+| `stage1_fuse_prior_likelihood` | N | One non-compositional leaf: align grids, attach the prior's per-unit draws and a nearest-neighbour unit raster when both are given, call `fuse_property_adaptive`. | `property_config, prior, likelihood, unit_raster = NULL, unit_draws = NULL, verbose = TRUE, resampling = c("down","up")` -> list(`prior, likelihood, posterior, dist, dist_source, skew_proxy, route, route_detail, n_fallback_cells`) | Calls `align_prior_likelihood`, `fuse_property_adaptive`; used by `execute_fusion_run`. |
+| `run_fusion` | N | One property, one depth window: `execute_fusion_run` with the SSURGO prior and SOLUS likelihood. Delegates to `run_fusion_group` if the property has a `composition_group`. NULL if either side fails. | `aoi_vect, property_config, top_depth, bottom_depth, composition_groups = NULL, property_configs = NULL, parallel = FALSE, n_cores = NULL, seed = NULL, resampling = c("down","up")` -> `soilSIM_fusion` object or NULL | Calls `run_fusion_group`, `execute_fusion_run`, `ssurgo_prior_source`, `solus_likelihood_source`, `new_soilSIM_fusion`. |
+| `stage1_fuse_texture_group_from_fetched` | N | One composition group leaf set: aligns the unit raster when joint draws are given, then calls `fuse_texture_group`. | `fetched, unit_raster = NULL, joint_draws = NULL, reference_grid = fetched[[1]]$lik[[1]]` -> `fuse_texture_group` result | Calls `fuse_texture_group`; used by `execute_fusion_run`. |
+| `run_fusion_group` | N | Joint fusion of a composition group's members (texture) through `execute_fusion_run`. Raw draws are used only if a member sets `prior_fusion_method = "raw_draws"`. NULL unless every member has both inputs. | `aoi_vect, group, composition_groups, property_configs, top_depth, bottom_depth, parallel = FALSE, n_cores = NULL, seed = NULL, resampling = c("down","up")` -> plain named list keyed by member id, or NULL | Calls `group_members`, `execute_fusion_run`; used by `run_fusion`. |
+| `run_fusion_multiproperty` | N | Batch entry: validates the configs and groups, then one `execute_fusion_run` over every property and depth window. | `aoi_vect, property_configs, depth_windows, composition_groups = NULL, n_mc = 1000, parallel = FALSE, n_cores = NULL, seed = NULL, verbose = FALSE, simplify = FALSE, resampling = c("down","up")` -> `result[[id]][["<top>-<bottom>"]]` (NULL on a failed leaf); whole call NULL if a source cannot serve | Calls `group_members`, `execute_fusion_run`. |
+| `execute_fusion_run` | N | The one fusion run behind the three orchestrators: combines any prior source with any likelihood source for several properties, groups and depth windows. Decides raw-draws use, fetches each source at most once, re-fuses every call. | `aoi_vect, configs, depth_windows, prior_source, likelihood_source, groups = list(), seed, resampling, verbose, simplify` -> `result[[id]][["<top>-<bottom>"]]` or NULL | Calls `fusion_inputs`, `stage1_fuse_prior_likelihood`, `stage1_fuse_texture_group_from_fetched`. |
+| `fusion_inputs` | N | One source's inputs: cached percentiles, else one `source$fetch()` whose results are cached under `source$cache_kind`. Ids needing draws skip the cache read. | `aoi_vect, source, configs, depth_windows, uncached, draws_for, joint` -> `list(percentiles, draws)` or NULL | Calls `build_cache_key`, `cache_get_valid_percentiles`, `cache_set`; used by `execute_fusion_run`. |
+| `ssurgo_prior_source` | N | SSURGO as a fusion source: mukey raster plus one simulation per `fetch()`; simulated property is `solus_variable`, else `id`. `cache_kind` encodes `n_mc` and `seed`. | `n_mc = 1000, seed, parallel, n_cores` -> `list(name, cache_kind, has_draws = TRUE, fetch)` | Calls `fetch_ssurgo_mukey_raster`, `simulate_ssurgo_mapunit_draws`, `percentiles_from_draws`, `lookup_mukey_draws`, `lookup_mukey_texture_draws`. |
+| `solus_likelihood_source` | N | SOLUS100 as a fusion source: batched fetch for several variables, scalar fetch for one or when the batch errors. No draws; `cache_kind = "solus"`. | none -> `list(name, cache_kind, has_draws = FALSE, fetch)` | Calls `fetch_solus_percentiles_multiproperty`, `fetch_solus_percentiles`. |
 
 ##### Per-pixel ensemble bridge and AWC
 | Function | Exp | What it does | Key inputs -> returns | Calls / used by |
@@ -870,7 +869,7 @@ PER-PIXEL BRIDGE
 - Routing threshold: `threshold_cells = 80000`. At or below it the per-cell KDE route runs (accurate, slow); above it the closed-form route runs (fast). `threshold_cells = Inf` (used internally by `fuse_lognormal_adaptive`) forces the KDE route; `verbose` messages use `%.0f` and `format()` so `Inf` does not break `sprintf`.
 - Two grid resolutions: `update_prior` defaults to 0.01; `fuse_general_kde` uses 0.1 via `FUSE_GENERAL_KDE_DEFAULT_GRID_RESOLUTION` when `grid_resolution = NULL`. Percentiles from the grid are exact only relative to that step.
 - `update_prior` percentile names use `paste0("P", round(p*100))`, so `P0.5` and `P1` collide. The percentile lookup is `findInterval(p, cdf) + 1`. Names of posterior layers are NOT zero padded (`P5`), unlike SSURGO input names (`P05`) and SOLUS names (`P025`, `P975`).
-- `update_prior` consumes the RNG (`sample`) and sets no seed; the same holds for `fuse_general_kde` and the texture routes. Only `run_fusion`, `run_fusion_group` and `run_fusion_multiproperty` call `set.seed(seed)` (default `NULL`, stochastic) and forward `seed` to `simulate_ssurgo_mapunit_draws`.
+- `update_prior` consumes the RNG (`sample`) and sets no seed; the same holds for `fuse_general_kde` and the texture routes. Only `execute_fusion_run` calls `set.seed(seed)` (default `NULL`, stochastic); `ssurgo_prior_source` forwards `seed` to `simulate_ssurgo_mapunit_draws`.
 - Return shapes of `fuse_property.default` are deliberately different: sample vector for raw vectors, parameter list for parameter lists. `bounds` is accepted but unused there.
 - `fuse_beta` and `fuse_gamma` never error when infeasible; they set `feasible = FALSE`. The Normal-moment fallback is implemented by the CALLERS (`fuse_closed_form`, `fuse_one_property_prior`), and the count of fallback cells is `n_fallback_cells` (verbose prints "N cells required fallback").
 - `fuse_closed_form` has no branch for an unknown family (returns NULL invisibly); callers `match.arg` first.
@@ -882,10 +881,10 @@ PER-PIXEL BRIDGE
 - `terra::subst(..., others = NA_real_)` and clamping u to (0,1) after `subst` are load-bearing: terra otherwise leaves the raw mukey code in unmatched or NA-valued cells (`mukey_draws_closed_form_fit_raster`, `remarginalize_ensemble_to_posterior`).
 - `terra::app` closures normalize both matrix and bare-vector input (terra probes with a vector) and wrap per-cell work in `tryCatch`; cells with too many NA percentiles degrade to NA rather than aborting the raster.
 - Texture: independent per-fraction fusion breaks sum-to-100 (up to about 10.5 percentage points on realistic synthetic data); the joint ILR route sums to `total` by construction for the point estimate and `fuse_texture_group_from_triplets` samples. Per-fraction marginal percentiles from `texture_group_percentiles_raster` do NOT sum to 100. `fuse_texture_group` is fixed at exactly 3 members and members are positional roles; the vectorized core reproduces the original per-cell RNG stream ordering on the default path.
-- Cache: disk cache under `tools::R_user_dir("soilSIM","cache")` with TTL `CACHE_TTL_SECONDS` (30 days), kinds `"ssurgo"`, `"solus"`, `"posterior"`. `run_fusion_group` uses method-specific kinds (`"texture_group"` vs `"texture_group_raw_draws"`, `"posterior"` vs `"posterior_raw_draws"`) so a fused result of one method is never served to the other. SpatRasters are wrapped before caching (`wrap_percentile_list`, `wrap_nested_rasters`).
+- Cache: disk cache under `tools::R_user_dir("soilSIM","cache")` with TTL `CACHE_TTL_SECONDS` (30 days). Only source inputs are cached, under each source's `cache_kind` (`"ssurgo_n<n_mc>_s<seed>"`, `"solus"`); fused results are not. SpatRasters are wrapped before caching (`wrap_percentile_list`).
 - Network side effects: NRCS Soil Data Access (through `fetch_ssurgo_mukey_raster` and the simulation) and `soilDB::fetchSOLUS` (through `fetch_solus_percentiles`). Only `run_fusion*` touch network or disk.
 - `run_fusion` simulates only the requested property (plus texture coupling), so a single-property run is statistically equivalent, not bit-identical, to a full-property run, and a map unit with no data for that property can be NA. `posterior_probs`, `n_samples` and `grid_resolution` are not threaded through `run_fusion`, so its posteriors always carry the default `P1..P99`.
-- `run_fusion_multiproperty` skips the simulation only if no config wants raw draws AND every leaf's `"ssurgo"` cache is warm (the mukey raster is still fetched); it releases per-window draws with `gc()`. Its `verbose` default is FALSE while `run_fusion` prints route messages. Leaves are plain lists (not `soilSIM_fusion`); `run_fusion_group` results are also plain lists.
+- The simulation is skipped only if no property wants raw draws AND every SSURGO percentile needed is cached; per-window draws are released as each window finishes. `run_fusion_multiproperty` defaults `verbose = FALSE` while `run_fusion` prints route messages. Leaves are plain lists (not `soilSIM_fusion`); `run_fusion_group` results are also plain lists.
 - `resampling = "up"` yields output at SSURGO's native (finer) grid with roughly (100/native_res)^2 more cells and no gain in SOLUS information. `"down"` blurs the prior into SOLUS 100 m cells.
 - Per-pixel bridge approximations (roxygen): the copula is the mukey-level SSURGO/KSSL one; rank (Spearman) correlation is preserved, not Pearson; no horizon push-down; comppct weighting remains mukey-level; pedotransfer error is not propagated. `remarginalize_awc` does not use `compute_aws` or ROSETTA (no network POST).
 - AWC details: default organic matter is 2 percent when no `soc` posterior is supplied (`soc` times `soc_to_om`, default 1.724, otherwise), rock fragments default to 0 unless an `rfv` posterior exists (`rock_fragment = FALSE` drops it); with the "direct" method rfv multiplies by (1 - rfv/100). `restriction_depth` NA becomes Inf (no truncation); a window fully below the restriction contributes 0. `saxton_rawls_raster` clamps sand/clay/silt 0-100, db 0.6-2.5, rfv 0-95, om 0.1-50, renormalizes a texture triple whose sum is off by more than 5, clamps fc to 3-65 and wp to 1-45, and sets wp to 0.6*fc when `wp >= fc`.
@@ -1824,6 +1823,12 @@ Layer picture: support (this area, `R/geometry.R`, `R/property-names.R`, `R/cach
 | `classify_horizon_material` | Y | Labels each horizon `"organic"`, `"mineral"` or `"restrictive"`. Organic if the structural OR the compositional (`om_col >= om_threshold`) signal fires; restrictive overrides organic. Pure: no logging, no options. | `data`, `hzname_col = "hzname"`, `om_col = "om_r"`, `om_threshold = 20` (`ORGANIC_MATERIAL_OM_THRESHOLD`) -> character vector, length `nrow(data)` | Calls the two `.is_*_vec` helpers. Used by `is_organic_material` |
 | `is_organic_material` | N | Shorthand `classify_horizon_material(...) == "organic"` for a plain logical organic mask. | same arguments as `classify_horizon_material` -> logical vector | Calls `classify_horizon_material`. Used by the SSURGO infill code (organic-branch pedotransfer and bulk-density logic) |
 
+##### Fusion result naming (`R/utils.R`)
+
+| Function | Exp | What it does | Key inputs -> returns | Calls / used by |
+|---|---|---|---|---|
+| `depth_window_name` | N | Names a depth window for fusion results. | `window = c(top, bottom)` -> `"<top>-<bottom>"` | Used by `ssurgo_prior_source`, `solus_likelihood_source`, `execute_fusion_run`, `fusion_inputs` |
+
 ##### Data-quality validation (`R/utils.R`)
 | Function | Exp | What it does | Key inputs -> returns | Calls / used by |
 |---|---|---|---|---|
@@ -2624,7 +2629,6 @@ Every top-level function defined in `R/` (590), plus the exported constants. "Ex
 | `build_kssl_fallback_matrix` | `core-correlations.R` | N | 4.4 |
 | `build_ssurgo_property_lookup` | `adapter-ssurgo-acquire.R` | N | 4.1 |
 | `cache_get` | `cache.R` | Y | 4.2 |
-| `cache_get_valid_group_result` | `cache.R` | N | 4.2 |
 | `cache_get_valid_percentiles` | `cache.R` | N | 4.2 |
 | `cache_set` | `cache.R` | Y | 4.2 |
 | `cache_ssurgo_data` | `adapter-ssurgo-acquire.R` | N | 4.1 |
@@ -2668,6 +2672,7 @@ Every top-level function defined in `R/` (590), plus the exported constants. "Ex
 | `check_ssurgo_cache` | `adapter-ssurgo-acquire.R` | N | 4.1 |
 | `classify_genhz` | `core-correlations.R` | Y | 4.4 |
 | `classify_horizon_material` | `utils.R` | Y | 4.8 |
+| `depth_window_name` | `utils.R` | N | 4.8 |
 | `clean_property_data` | `adapter-ssurgo-infill.R` | Y | 4.1 |
 | `clean_ssurgo_property_data` | `adapter-ssurgo-process.R` | N | 4.1 |
 | `cleanup_old_backups` | `utils.R` | N | 4.8 |
@@ -2894,7 +2899,6 @@ Every top-level function defined in `R/` (590), plus the exported constants. "Ex
 | `is_organic_material` | `utils.R` | N | 4.8 |
 | `.is_restrictive_horizon_vec` | `utils.R` | N | 4.8 |
 | `is_unsuitable` | `utils.R` | Y | 4.8 |
-| `is_valid_group_result` | `cache.R` | N | 4.2 |
 | `is_valid_percentile_list` | `cache.R` | N | 4.2 |
 | `k_fold_gp_cv` | `core-gp.R` | N | 4.5 |
 | `.kssl_property_matrices` | `core-correlations.R` | N | 4.4 |
@@ -3016,9 +3020,11 @@ Every top-level function defined in `R/` (590), plus the exported constants. "Ex
 | `rotate_log_file` | `utils.R` | N | 4.8 |
 | `run_comprehensive_correlation_analysis` | `statistics.R` | Y | 4.7 |
 | `run_comprehensive_correlation_analysis_safe` | `statistics.R` | N | 4.7 |
-| `run_fusion` | `core-fusion.R` | N | 4.3 |
-| `run_fusion_group` | `core-fusion.R` | N | 4.3 |
-| `run_fusion_multiproperty` | `core-fusion.R` | N | 4.3 |
+| `run_fusion` | `orchestrate-fusion.R` | N | 4.3 |
+| `run_fusion_group` | `orchestrate-fusion.R` | N | 4.3 |
+| `run_fusion_multiproperty` | `orchestrate-fusion.R` | N | 4.3 |
+| `solus_likelihood_source` | `adapter-solus.R` | N | 4.3 |
+| `ssurgo_prior_source` | `adapter-ssurgo-simulate.R` | N | 4.3 |
 | `run_parallel_lapply` | `parallel.R` | N | 4.8 |
 | `run_parallel_simulation` | `core-montecarlo.R` | N | 4.4 |
 | `run_sequential_simulation` | `core-montecarlo.R` | N | 4.4 |
@@ -3062,7 +3068,7 @@ Every top-level function defined in `R/` (590), plus the exported constants. "Ex
 | `.ssurgo_property_synonyms` | `utils.R` | N | 4.8 |
 | `SSURGO_SIM_PROPERTY_COLUMNS` | `adapter-ssurgo-simulate.R` | Y (constant) | 4.2 |
 | `ssurgo_tabular_cache_key` | `cache.R` | N | 4.2 |
-| `stage1_fuse_from_prior_solus` | `core-fusion.R` | N | 4.3 |
+| `stage1_fuse_prior_likelihood` | `core-fusion.R` | N | 4.3 |
 | `stage1_fuse_texture_group_from_fetched` | `core-fusion.R` | N | 4.3 |
 | `standardize_horizon_name` | `adapter-ssurgo-infill.R` | N | 4.1 |
 | `standardize_property_names` | `utils.R` | N | 4.8 |

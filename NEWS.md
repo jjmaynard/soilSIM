@@ -1,5 +1,18 @@
 # soilSIM (development version)
 
+## Raster fusion takes its data sources as adapters
+
+* The three fusion orchestrators share one internal `execute_fusion_run()`, which combines any
+  prior source with any likelihood source. SSURGO and SOLUS100 are the first two. Arguments and
+  return shapes are unchanged.
+* Only source inputs are cached; posteriors are fused again on every call. This fixes composition
+  group results that stayed stale after changing `resampling`, property configs, `n_mc` or `seed`.
+* SSURGO cache entries now depend on `n_mc` and `seed`, so existing ones are recomputed once.
+* A property fused against simulated draws no longer reuses a cached SSURGO prior: its percentiles
+  and draws come from one simulation.
+* `run_fusion_multiproperty()` now reads cached SOLUS100 inputs.
+* A composition group that asks for raw draws now returns `NULL` when the simulation fails.
+
 ## One row per horizon when a component has several restrictions
 
 * The tabular download repeated each horizon once per `corestrictions` record. Each horizon now

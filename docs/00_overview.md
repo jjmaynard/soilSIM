@@ -29,7 +29,7 @@ not an article and is not regenerated from these documents).
 Code is organized in four layers; each layer calls only the layers below it in this list.
 
 ```
-   ORCHESTRATORS   run_fusion(), run_fusion_group(), run_fusion_multiproperty()        (core-fusion.R)
+   ORCHESTRATORS   run_fusion(), run_fusion_group(), run_fusion_multiproperty()        (orchestrate-fusion.R)
    (glue a whole  simulate_ssurgo_mapunit_draws(), infill_ssurgo_data()               (adapter-ssurgo-simulate.R)
     pipeline)      fetch_ssurgo_data(), diagnose_workflow(), simulate_monte_carlo()
                                     │
@@ -161,7 +161,8 @@ Every file in `R/` and where it is documented. The layer column uses the layers 
 | `core-gp.R` | core | [05](05_gp_modeling_multivariate_adjustment.md) |
 | `core-simulation.R` | core | [06](06_profile_component_depth_simulation.md) |
 | `model-aws.R` | adapter-side model (leaf) | [07](07_aws_van_genuchten_modeling.md) |
-| `core-fusion.R` | core / orchestrator | scalar primitives: [08](08_bayesian_updating.md); raster fusion, orchestrators, per-pixel bridge: [09](09_multi_source_raster_fusion_pipeline.md) |
+| `core-fusion.R` | core | scalar primitives: [08](08_bayesian_updating.md); raster fusion, per-pixel bridge: [09](09_multi_source_raster_fusion_pipeline.md) |
+| `orchestrate-fusion.R` | orchestrator | [09](09_multi_source_raster_fusion_pipeline.md) |
 | `core-distributions-raster.R` | core | [09](09_multi_source_raster_fusion_pipeline.md) |
 | `cache.R` | support | [09](09_multi_source_raster_fusion_pipeline.md) |
 | `utils.R`, `logging.R`, `config.R`, `io.R`, `parallel.R`, `constants.R`, `classes.R`, `soilSIM-package.R` | support | [10](10_utilities.md) |
@@ -180,7 +181,7 @@ Every file in `R/` and where it is documented. The layer column uses the layers 
 | 06 | [06_profile_component_depth_simulation.md](06_profile_component_depth_simulation.md)   | Component composition + horizon depth/thickness simulation      | `core-simulation.R`                                                                                                         |
 | 07 | [07_aws_van_genuchten_modeling.md](07_aws_van_genuchten_modeling.md)                   | Available water storage / Van Genuchten modeling                | `model-aws.R`                                                                                                               |
 | 08 | [08_bayesian_updating.md](08_bayesian_updating.md)                                     | Scalar Bayesian updating/fusion (core)                          | `core-fusion.R` (scalar primitives)                                                                                         |
-| 09 | [09_multi_source_raster_fusion_pipeline.md](09_multi_source_raster_fusion_pipeline.md) | Raster-native fusion core + SSURGO/SOLUS100 adapters            | `core-distributions-raster.R`, `core-fusion.R` (raster fusion, orchestrators), `cache.R`, `adapter-ssurgo-simulate.R`, `adapter-solus.R` |
+| 09 | [09_multi_source_raster_fusion_pipeline.md](09_multi_source_raster_fusion_pipeline.md) | Raster-native fusion core + SSURGO/SOLUS100 adapters            | `core-distributions-raster.R`, `core-fusion.R` (raster fusion), `orchestrate-fusion.R`, `cache.R`, `adapter-ssurgo-simulate.R`, `adapter-solus.R` |
 | 10 | [10_utilities.md](10_utilities.md)                                                     | Shared validation, logging, config, I/O, parallel, S3 classes (support layer) | `utils.R`, `logging.R`, `config.R`, `io.R`, `parallel.R`, `constants.R`, `classes.R`, `geometry.R`, `property-names.R`, `soilSIM-package.R`, `sysdata.rda` |
 
 `02 Statistics & diagnostics`, `07 AWS/Van Genuchten modeling`, and `10 Utilities` sit alongside

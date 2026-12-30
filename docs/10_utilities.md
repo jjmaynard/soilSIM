@@ -66,6 +66,10 @@ Vectorized structural tests on `hzname` (upper-cased and trimmed, `NA` treated a
 
 ### Validation & QC
 
+#### `depth_window_name(window)` (internal)
+
+Names a `c(top, bottom)` depth window `"<top>-<bottom>"`, as fusion results are keyed. Used by the fusion sources and `execute_fusion_run()`.
+
 #### `validate_data_quality(data, required_columns = character(0), numeric_columns = character(0), quality_thresholds = NULL, verbose = getOption("ssurgo.verbose", FALSE))` (exported)
 
 **Purpose**: Composite data-quality assessment, rolled into a score and a grade.
