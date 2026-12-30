@@ -163,7 +163,7 @@ fusion_texture <- save_step(
   "fusion_texture_salinas",
   file.path(extdata_dir, "fusion_texture_salinas.rds"),
   # Must be run_fusion_group() directly, not run_fusion() - the latter's own
-  # dispatch (see its composition_group branch in R/core-fusion.R) slices its return down
+  # dispatch (see its composition_group branch in R/orchestrate-fusion.R) slices its return down
   # to a single requested member (group_result[[property_config$id]]) even when
   # composition_groups/property_configs describe a full group. That silently produced a
   # ONE-member (clay only: posterior/dist/route/...) result here instead of the 3-member

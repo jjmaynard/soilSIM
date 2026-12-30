@@ -1829,3 +1829,8 @@ validate_configuration <- function(config) {
   ))
 }
 
+#' Name of a Depth Window in Fusion Results
+#' @param window A `c(top, bottom)` pair in cm.
+#' @return `"<top>-<bottom>"`.
+#' @keywords internal
+build_depth_window_name <- function(window) paste0(window[[1]], "-", window[[2]])

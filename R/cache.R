@@ -2,7 +2,7 @@
 #'
 #' @description Disk cache shared by the raster fusion pipeline: `build_cache_key()`/`cache_get()`/
 #'   `cache_set()`/`CACHE_TTL_SECONDS` are called by `run_fusion()`/`run_fusion_group()`/
-#'   `run_fusion_multiproperty()` (`R/core-fusion.R`), `fetch_ssurgo_mukey_raster()`/
+#'   `run_fusion_multiproperty()` (`R/orchestrate-fusion.R`), `fetch_ssurgo_mukey_raster()`/
 #'   `simulate_ssurgo_mapunit_draws()` (`R/adapter-ssurgo-simulate.R`), and (for OSD series
 #'   horizons) `fetch_osd_horizons_cached()` (`R/core-simulation.R`).
 #'
@@ -22,8 +22,7 @@
 #'   `ssurgo_tabular_cache_key()` (depth-independent keys),
 #'   `wrap_percentile_list()`/`unwrap_percentile_list()`/`is_valid_percentile_list()`/
 #'   `cache_get_valid_percentiles()` (percentile-list values), and
-#'   `wrap_nested_rasters()`/`unwrap_nested_rasters()`/`is_valid_group_result()`/
-#'   `cache_get_valid_group_result()` (whole fusion results).
+#'   `wrap_nested_rasters()`/`unwrap_nested_rasters()` (saving whole fusion results to a file).
 #' @name raster_cache
 NULL
 
@@ -55,15 +54,15 @@ raster_cache_dir <- function() {
 #'
 #' Only the WKT of the AOI's FIRST geometry (`terra::geom(aoi_vect, wkt = TRUE)[1]`) is hashed,
 #' so a multi-feature `SpatVector` shares keys with its first feature alone; and neither the CRS
-#' nor options such as `resampling`/`prior_fusion_method` are part of the key (the orchestrators
-#' encode the latter via `kind`, e.g. `"texture_group"` vs `"texture_group_raw_draws"`).
+#' nor options such as `resampling`/`prior_fusion_method` are part of the key (fused results,
+#' which depend on them, are not cached).
 #'
 #' @param aoi_vect A `terra::SpatVector` (single-feature AOI).
 #' @param id A property id or composition-group name (e.g. `"ph"`, `"texture"`).
 #' @param top_depth,bottom_depth Numeric depth bounds in cm.
 #' @param kind A short string distinguishing what's cached for this key. Kinds used by the
-#'   package: `"ssurgo"`, `"solus"`, `"texture_group"`, `"texture_group_raw_draws"`,
-#'   `"posterior"`, `"posterior_raw_draws"`, `"mukey_grid"`, `"ssurgo_tabular"`.
+#'   package: each fusion source's `cache_kind` (`"ssurgo_n<n_mc>_s<seed>"`, `"solus"`),
+#'   `"mukey_grid"`, `"ssurgo_tabular"`.
 #' @return A character string, safe for use as a filename.
 #' @family raster-fusion
 #' @export
@@ -256,38 +255,4 @@ unwrap_nested_rasters <- function(x) {
   } else {
     x
   }
-}
-
-#' Validate a `run_fusion_group()`-shaped cached group result
-#'
-#' The `run_fusion_group()` counterpart to `is_valid_percentile_list()` - see its docs for
-#' why an unvalidated cache hit is dangerous. A valid group result is a named list keyed by every
-#' `member_ids` entry, each element carrying a non-`NULL` `posterior`/`dist` (see
-#' `run_fusion_group()`'s return-value docs for the full per-member shape).
-#' @param x A candidate value read from `cache_get()`, already `unwrap_nested_rasters()`-ed.
-#' @param member_ids Character vector of expected member ids (from `group_members()`).
-#' @return `TRUE` if `x` has the expected shape, else `FALSE`.
-#' @keywords internal
-is_valid_group_result <- function(x, member_ids) {
-  if (!is.list(x) || !all(member_ids %in% names(x))) return(FALSE)
-  all(vapply(x[member_ids], function(m) {
-    is.list(m) && !is.null(m$posterior) && !is.null(m$dist)
-  }, logical(1)))
-}
-
-#' Cache-hit lookup for a `run_fusion_group()` result, with shape validation
-#'
-#' The nested-group counterpart to `cache_get_valid_percentiles()` - see its docs for the general
-#' rationale. Combines `cache_get()` + `unwrap_nested_rasters()` + `is_valid_group_result()`.
-#' @param key,ttl_seconds Passed through to `cache_get()`.
-#' @param member_ids Passed through to `is_valid_group_result()`.
-#' @return The validated, unwrapped group result, or `NULL` on a miss/stale/malformed entry.
-#' @keywords internal
-cache_get_valid_group_result <- function(key, member_ids, ttl_seconds = CACHE_TTL_SECONDS) {
-  cached <- cache_get(key, ttl_seconds)
-  if (is.null(cached)) return(NULL)
-  tryCatch({
-    cached <- unwrap_nested_rasters(cached)
-    if (is_valid_group_result(cached, member_ids)) cached else NULL
-  }, error = function(e) NULL)
 }

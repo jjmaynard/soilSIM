@@ -27,12 +27,12 @@ Rscript data-raw/generate_architecture_articles.R   # after editing docs/NN_*.md
 
 `soilSIM` simulates soil properties and fuses estimates from multiple soil data products under uncertainty. `R/` is organized in layers, each calling only the layers below it:
 
-1. **Orchestrators**: `run_fusion*()` (`core-fusion.R`), `simulate_ssurgo_mapunit_draws()`, `diagnose_workflow()`.
+1. **Orchestrators**: `run_fusion*()` (`orchestrate-fusion.R`), `simulate_ssurgo_mapunit_draws()`, `diagnose_workflow()`.
 2. **Adapters**: `adapter-ssurgo-{acquire,process,infill,simulate}.R`, `adapter-solus.R`, `model-aws.R`.
-3. **Core** (data-source agnostic, names no data source): `core-*.R`, `statistics.R`, `diagnostics*.R`.
+3. **Core** (meant to be data-source agnostic): `core-*.R`, `statistics.R`, `diagnostics*.R`.
 4. **Support**: `utils.R`, `config.R`, `logging.R`, `io.R`, `cache.R`, `parallel.R`, `classes.R`, etc.
 
-The core works on any low/representative/high triplet or prior/likelihood pair. In raster fusion, SSURGO supplies the prior and SOLUS100 the likelihood. A new data source is added as another adapter.
+The core works on any low/representative/high triplet or prior/likelihood pair. Raster fusion takes a prior source and a likelihood source (by default SSURGO and SOLUS100); a new data source is another constructor of the same shape as `build_solus_likelihood_source()`. The tabular core (`core-gp.R`, `core-simulation.R`, `core-montecarlo.R`) still uses SSURGO identifiers.
 
 Two pipelines share the core: a **tabular** one (SSURGO acquire -> process/infill -> distribution fit -> correlated Monte Carlo -> GP depth trends) and a **raster fusion** one (SSURGO mukey draws + SOLUS percentiles -> posterior `SpatRaster`).
 

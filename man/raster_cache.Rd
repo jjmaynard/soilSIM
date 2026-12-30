@@ -6,7 +6,7 @@
 \description{
 Disk cache shared by the raster fusion pipeline: \code{build_cache_key()}/\code{cache_get()}/
 \code{cache_set()}/\code{CACHE_TTL_SECONDS} are called by \code{run_fusion()}/\code{run_fusion_group()}/
-\code{run_fusion_multiproperty()} (\code{R/core-fusion.R}), \code{fetch_ssurgo_mukey_raster()}/
+\code{run_fusion_multiproperty()} (\code{R/orchestrate-fusion.R}), \code{fetch_ssurgo_mukey_raster()}/
 \code{simulate_ssurgo_mapunit_draws()} (\code{R/adapter-ssurgo-simulate.R}), and (for OSD series
 horizons) \code{fetch_osd_horizons_cached()} (\code{R/core-simulation.R}).
 
@@ -26,6 +26,5 @@ Helpers layered on top (all internal): \code{mukey_grid_cache_key()} and
 \code{ssurgo_tabular_cache_key()} (depth-independent keys),
 \code{wrap_percentile_list()}/\code{unwrap_percentile_list()}/\code{is_valid_percentile_list()}/
 \code{cache_get_valid_percentiles()} (percentile-list values), and
-\code{wrap_nested_rasters()}/\code{unwrap_nested_rasters()}/\code{is_valid_group_result()}/
-\code{cache_get_valid_group_result()} (whole fusion results).
+\code{wrap_nested_rasters()}/\code{unwrap_nested_rasters()} (saving whole fusion results to a file).
 }
