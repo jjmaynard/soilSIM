@@ -3537,6 +3537,10 @@ extract_nrcs_depth_trends <- function(gp_models, properties, depths = seq(0, 200
 #' Fits per-component Gaussian-process depth models for the requested properties and
 #' applies their predicted trends to the component's simulation data.
 #'
+#' When all three texture fractions are requested (`sand_total`/`silt_total`/`clay_total` or
+#' `sandtotal`/`silttotal`/`claytotal`), they are adjusted as two isometric log-ratio coordinates and
+#' converted back, so every row still sums to 100.
+#'
 #' @param cokey_data Simulation data for a single cokey
 #' @param properties Properties to adjust
 #' @param preserve_correlations Whether to preserve correlations
@@ -3575,6 +3579,29 @@ apply_local_gp_adjustments <- function(cokey_data,
   if (length(unique_depths) < min_depths) {
     log_message("DEBUG", paste("Insufficient depths for local GP fitting:", length(unique_depths), "<", min_depths), category = "MultivarAdjust")
     return(cokey_data)
+  }
+
+  # Sand, silt and clay are one composition: remapping each one on its own breaks the sum to 100.
+  # So fit and adjust them as two ILR coordinates, then transform back.
+  texture <- Find(function(members) all(members %in% intersect(properties, names(cokey_data))),
+                  list(c("clay_total", "sand_total", "silt_total"),
+                       c("claytotal", "sandtotal", "silttotal")))
+  if (!is.null(texture)) {
+    parts <- lapply(cokey_data[texture], pmax, 1e-6)  # a zero fraction has no logarithm
+    z <- ilr_forward(parts[[1]], parts[[2]], parts[[3]])
+    cokey_data$texture_ilr1 <- z[, 1]
+    cokey_data$texture_ilr2 <- z[, 2]
+
+    result <- apply_local_gp_adjustments(
+      cokey_data, c(setdiff(properties, texture), "texture_ilr1", "texture_ilr2"),
+      preserve_correlations = preserve_correlations, min_depths = min_depths, config = config,
+      gp_control = gp_control, verbose = verbose
+    )
+
+    ok <- is.finite(result$texture_ilr1) & is.finite(result$texture_ilr2)
+    result[ok, texture] <- as.data.frame(ilr_inverse(result$texture_ilr1[ok], result$texture_ilr2[ok]))
+    result$texture_ilr1 <- result$texture_ilr2 <- NULL
+    return(result)
   }
 
   # Fit local GP models

@@ -1082,6 +1082,38 @@ test_that("apply_local_gp_adjustments() returns cokey_data unchanged when there 
   expect_identical(result, cokey_data)
 })
 
+test_that("apply_local_gp_adjustments() keeps texture summing to 100 while adding depth correlation", {
+  set.seed(1)
+  n <- 200
+  depths <- c(0, 15, 40, 80)
+  sim_data <- do.call(rbind, lapply(seq_along(depths), function(i) {
+    clay <- stats::rnorm(n, c(18, 20, 34, 30)[i], 3)
+    sand <- stats::rnorm(n, c(45, 43, 32, 36)[i], 4)
+    data.frame(cokey = "1", hzdept_r = depths[i], simulation_number = seq_len(n),
+               sand_total = sand, silt_total = 100 - sand - clay, clay_total = clay)
+  }))
+
+  # one draw with no silt at all, which has no logarithm
+  sim_data[1, c("sand_total", "silt_total", "clay_total")] <- c(82, 0, 18)
+
+  # both spellings of the three fraction columns that simulation data uses
+  for (names_used in list(c("sand_total", "silt_total", "clay_total"),
+                          c("sandtotal", "silttotal", "claytotal"))) {
+    input <- sim_data
+    names(input)[4:6] <- names_used
+
+    result <- apply_local_gp_adjustments(input, names_used)
+
+    expect_equal(rowSums(result[names_used]), rep(100, nrow(result)), ignore_attr = TRUE)
+    expect_named(result, names(input))
+    # each fraction keeps its own level at every depth (no mix-up between the three)
+    means <- function(d) stats::aggregate(d[names_used], list(depth = d$hzdept_r), mean)[-1]
+    expect_lt(max(abs(means(result) - means(input))), 1)
+    expect_gt(stats::cor(result[[names_used[3]]][result$hzdept_r == 0],
+                         result[[names_used[3]]][result$hzdept_r == 15]), 0.3)
+  }
+})
+
 test_that("apply_local_gp_adjustments() runs end-to-end on adequately-varied synthetic data without error", {
   sim_data <- make_sim_data(cokeys = "1", depths = c(0, 20, 50, 100), n_sims = 10)
   cokey_data <- sim_data[sim_data$cokey == "1", ]

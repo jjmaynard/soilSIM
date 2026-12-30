@@ -43,6 +43,11 @@ Adjusted simulation data
 Fits per-component Gaussian-process depth models for the requested properties and
 applies their predicted trends to the component's simulation data.
 }
+\details{
+When all three texture fractions are requested (\code{sand_total}/\code{silt_total}/\code{clay_total} or
+\code{sandtotal}/\code{silttotal}/\code{claytotal}), they are adjusted as two isometric log-ratio coordinates and
+converted back, so every row still sums to 100.
+}
 \seealso{
 Other gp-modeling: 
 \code{\link{adjust_simulation_depthwise}()},

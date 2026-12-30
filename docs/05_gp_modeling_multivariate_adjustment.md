@@ -671,6 +671,9 @@ the local half of `"local_gp"`/`"hybrid"` integration.
 `apply_gp_depth_trends()`; `gp_control` - as for `fit_individual_gp_model()`.
 **Returns**: Adjusted `cokey_data` (unchanged if too few unique depths, no local models fit, or no
 valid predictions generated).
+**Texture**: when sand, silt and clay are all requested (`sand_total`/`silt_total`/`clay_total` or
+`sandtotal`/`silttotal`/`claytotal`), they are converted to two ILR coordinates, fitted and adjusted
+as those, and converted back, so every row still sums to 100.
 **Algorithm**: Fits per-property local GP models via `fit_local_gp_models()`, generates predictions
 at the cokey's unique depths via `generate_local_predictions()`, and applies them via
 `apply_local_depth_trends()` (which calls `apply_gp_depth_trends()` with the config and the fitted
