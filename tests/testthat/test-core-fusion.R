@@ -1610,11 +1610,13 @@ test_that("remarginalize_awc(method = 'direct') uses supplied wr_3b/wr_15b poste
   mk <- .mk_raster()
   tmpl <- terra::rast(mk); names(tmpl) <- "v"
   ens <- .synth_ensemble(mk)
-  pbpw <- list(wr_3b = .mk_post(tmpl, 30, 3), wr_15b = .mk_post(tmpl, 13, 2), rfv = .mk_post(tmpl, 8, 3))
+  # water retention is a volumetric fraction, as simulate_cokey_generalized() emits it; rfv is %
+  pbpw <- list(wr_3b = .mk_post(tmpl, 0.30, 1e-9), wr_15b = .mk_post(tmpl, 0.13, 1e-9),
+               rfv = .mk_post(tmpl, 8, 1e-9))
 
   res <- remarginalize_awc(ens, pbpw, method = "direct", n_out = 25, probs = c(0.05, 0.5, 0.95))
   med <- as.numeric(terra::global(res$awc_cm$P50, "mean", na.rm = TRUE))
-  expect_gt(med, 1); expect_lt(med, 4)   # (30-13)/100 * 15 * (1-.08) ~ 2.3 cm
+  expect_equal(med, 2.346, tolerance = 1e-6)   # (0.30 - 0.13) * 15 cm * (1 - 0.08)
 })
 
 test_that("remarginalize_awc() errors when required properties are missing", {

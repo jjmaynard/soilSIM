@@ -74,8 +74,10 @@ to their per-pixel fused posteriors, then \code{saxton_rawls_raster()} derives f
 wilting point per (pixel, realization). \code{AWC = sum_windows (fc - wp)/100 * thickness} (the
 Saxton-Rawls conversion already applies the rock-fragment correction internally).
 \item \strong{\code{"direct"}}: uses \code{wr_3b}/\code{wr_15b} posteriors supplied in \code{posterior_by_property_window}
-directly (\code{AWC = sum_windows (wr_3b - wr_15b)/100 * thickness * (1 - rfv/100)}). Only usable
-if the caller has a water-retention likelihood from some non-SOLUS source.
+directly (\code{AWC = sum_windows (wr_3b - wr_15b) * thickness * (1 - rfv/100)}). Both are
+volumetric \strong{fractions} (0-1), as the simulation emits them; \code{rfv} is a percentage. Only
+usable if the caller has a water-retention likelihood from some non-SOLUS source, which must
+use the same units.
 }
 }
 
