@@ -42,7 +42,8 @@ Adjusted simulation data
 \description{
 Fits per-component Gaussian-process depth models for the requested properties and uses them to
 link the component's draws across depths. Draws are reordered across simulations, so each depth
-keeps its values: the models' predicted means are not applied.
+keeps its values: the models' predicted means are not applied. Under
+\code{"gp_quantile_retrofit"}, a single fitted property is left in its order.
 }
 \details{
 When the data hold all three texture fractions in percent (\code{sand_total}/\code{silt_total}/\code{clay_total}

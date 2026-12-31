@@ -533,7 +533,8 @@ apply_gp_depth_trends(
   primary_property = NULL,
   verbose = getOption("ssurgo.verbose", FALSE),
   config = NULL,
-  gp_models = NULL
+  gp_models = NULL,
+  adjust_means = TRUE
 )
 ```
 
@@ -543,7 +544,7 @@ back. This is the dispatch point for which vertical-correlation method is used.
 **Parameters**: `cokey_data` - long-format rows for one cokey (`hzdept_r`, `simulation_number`,
 property columns); `gp_predictions` - named list of depth-indexed GP mean predictions per property
 (one value per sorted unique depth); `properties` - properties to adjust; `preserve_correlations` -
-dispatch to a correlation-preserving method (needs >=2 properties) vs.
+dispatch to a correlation-preserving method (needs >=2 properties, or more than one draw under `"joint_copula"`) vs.
 `apply_individual_adjustments()`; `primary_property` - reference property for the
 `"gp_quantile_retrofit"` method's quantile ordering (unused by `"joint_copula"`); `config` -
 optional nested Monte Carlo config whose `monte_carlo$vertical_correlation_method` selects
@@ -664,7 +665,7 @@ apply_local_gp_adjustments(
 )
 ```
 
-**Purpose**: Adjust one cokey's simulated properties toward depth trends fitted *locally* from that
+**Purpose**: Reorder one cokey's draws across depths using GP models fitted *locally* from that
 cokey's own data. This is the GP step of the SSURGO simulation pipeline (`min_depths = 2` there) and
 the local half of `"local_gp"`/`"hybrid"` integration.
 **Parameters**: `min_depths` - minimum unique depths required to attempt local GP fitting (default 3);
@@ -742,9 +743,9 @@ rather than the fallback. `unique_depths` is unused.
   step, both given `config`); `combine_and_validate_results()` / `create_integration_results()` -
   result assembly and metadata.
 - `apply_individual_adjustments()` - the non-correlation-preserving path used by
-  `apply_gp_depth_trends()` when `preserve_correlations = FALSE` or fewer than 2 properties are
-  present: each property is scaled independently by the `[0.1, 10]`-clamped GP ratio with no
-  cross-property linkage.
+  `apply_gp_depth_trends()` when `preserve_correlations = FALSE`, or when there is nothing to
+  reorder (one draw, or one property under `"gp_quantile_retrofit"`): each property is scaled
+  independently by the `[0.1, 10]`-clamped GP ratio with no cross-property linkage.
 - `calculate_safe_gp_ratio()` (clamped consecutive-depth ratio), `apply_quantile_adjustment()` and
   `correct_distribution_shape()` (the per-depth steps inside `preserve_correlation_structure()`).
 

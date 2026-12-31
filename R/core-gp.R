@@ -2905,13 +2905,15 @@ apply_gp_depth_trends <- function(cokey_data,
   })
 
   # Without the mean step, keep only the ordering each method produced: every depth's own draws,
-  # rearranged across simulations.
+  # rearranged across simulations. Gaps stay where they are. Where a method returns ties (a flat
+  # row), the draws keep their own order instead of being sorted.
   if (!adjust_means) {
     adjusted_matrices <- Map(function(new, old) {
-      for (i in which(!is.na(rowSums(old + new)))) {
-        new[i, ] <- sort(old[i, ])[rank(new[i, ], ties.method = "first")]
+      for (i in seq_len(nrow(old))) {
+        have <- which(!is.na(old[i, ]))
+        old[i, have[order(new[i, have], old[i, have])]] <- sort(old[i, have])
       }
-      new
+      old
     }, adjusted_matrices, property_matrices[names(adjusted_matrices)])
   }
 
@@ -3587,10 +3589,8 @@ restore_depth_spread <- function(adjusted, start, depth) {
       result[rows, ] <- start[rows, ]
       next
     }
-    trend <- apply(adjusted[rows, , drop = FALSE], 2, stats::median) -
-      apply(start[rows, , drop = FALSE], 2, stats::median)
     m <- match_pairs(rows, rows, 1)
-    result[m[, 1], ] <- sweep(start[m[, 2], , drop = FALSE], 2, trend, "+")
+    result[m[, 1], ] <- start[m[, 2], , drop = FALSE]
   }
   result
 }
@@ -3599,7 +3599,8 @@ restore_depth_spread <- function(adjusted, start, depth) {
 #'
 #' Fits per-component Gaussian-process depth models for the requested properties and uses them to
 #' link the component's draws across depths. Draws are reordered across simulations, so each depth
-#' keeps its values: the models' predicted means are not applied.
+#' keeps its values: the models' predicted means are not applied. Under
+#' `"gp_quantile_retrofit"`, a single fitted property is left in its order.
 #'
 #' When the data hold all three texture fractions in percent (`sand_total`/`silt_total`/`clay_total`
 #' or `sandtotal`/`silttotal`/`claytotal`) and any of them is requested, all three are adjusted
@@ -3664,8 +3665,7 @@ apply_local_gp_adjustments <- function(cokey_data,
     )
     start <- cbind(result$texture_start1, result$texture_start2)
     moved <- restore_depth_spread(cbind(result$texture_ilr1, result$texture_ilr2), start, result$hzdept_r)
-    # rows the adjustment did not move keep their fractions exactly as they came in
-    # a row that came in with a gap stays as it was
+    # only moved rows are rewritten: unmoved rows, and rows with a gap, stay exactly as they came in
     write <- which(rowSums(moved != start) > 0)
     result[write, texture] <- as.data.frame(ilr_inverse(moved[write, 1], moved[write, 2]))
     result$texture_ilr1 <- result$texture_ilr2 <- result$texture_start1 <- result$texture_start2 <- NULL
@@ -4989,8 +4989,8 @@ check_missing_values_increase <- function(original_data, integrated_data, proper
 #' Independent (Non-Correlation-Preserving) GP Adjustment
 #'
 #' Scales each property's previous depth by the clamped (`[0.1, 10]`) GP ratio, with no quantile step
-#' and no cross-property linkage. Used when `preserve_correlations = FALSE` or fewer than two
-#' properties are present.
+#' and no cross-property linkage. Used when `preserve_correlations = FALSE`, and when there is
+#' nothing to reorder (one draw, or one property under `"gp_quantile_retrofit"`).
 #'
 #' @param property_matrices Named list of depth-by-simulation matrices.
 #' @param gp_predictions Named list of per-depth GP means.

@@ -1171,10 +1171,10 @@ test_that("apply_local_gp_adjustments() tolerates a missing fraction", {
   expect_identical(result[3, texture_cols], input[3, texture_cols])
 })
 
-test_that("restore_depth_spread() keeps the adjusted ordering and carries the depth trend", {
+test_that("restore_depth_spread() keeps the adjusted ordering and the starting values", {
   start <- cbind(c(1, 2, 3, 4), c(10, 20, 30, 40))
-  expected <- sweep(start[c(3, 1, 4, 2), ], 2, c(5, -1), "+")
-  # same ordering and medians as expected, but stretched at the ends
+  expected <- start[c(3, 1, 4, 2), ]
+  # same ordering as expected, but stretched at the ends
   adjusted <- expected
   adjusted[c(2, 3), ] <- adjusted[c(2, 3), ] + rbind(c(-9, -90), c(9, 90))
   expect_equal(restore_depth_spread(adjusted, start, rep(0, 4)), expected)
@@ -1564,4 +1564,35 @@ test_that("process_cokeys_parallel() produces the same results as process_cokeys
   ))
   expect_length(results, 2)
   expect_true(all(vapply(results, function(r) !is.null(r) && nrow(r) > 0, logical(1))))
+})
+
+test_that("apply_local_gp_adjustments() reorders only the values that are there, around gaps", {
+  input <- make_linked_data()
+  input$clay_total <- 20 + input$db + stats::rnorm(nrow(input))
+  input$sand_total <- 50 - input$db
+  input$silt_total <- 100 - input$clay_total - input$sand_total
+  input$db[input$hzdept_r == 20][7] <- NA
+  input$clay_total[input$hzdept_r == 50][9] <- NA
+  input <- input[-which(input$hzdept_r == 100)[5], ]  # one depth has a draw fewer
+
+  result <- apply_local_gp_adjustments(input, c("db", "ph", "clay_total", "sand_total", "silt_total"))
+
+  # sort() drops NA, so equal lengths and values mean gaps were neither filled nor moved between depths
+  for (p in c("db", "ph", "clay_total", "sand_total", "silt_total")) {
+    expect_equal(lapply(split(result[[p]], result$hzdept_r), sort),
+                 lapply(split(input[[p]], input$hzdept_r), sort), tolerance = 1e-8)
+  }
+  expect_equal(which(is.na(result$db)), which(is.na(input$db)))
+})
+
+test_that("the quantile-retrofit method does not sort a property that is flat at the surface", {
+  input <- make_linked_data()
+  input$rfv <- ifelse(input$hzdept_r == 0, 0, stats::runif(nrow(input), 5, 30))
+
+  result <- apply_local_gp_adjustments(
+    input, c("db", "rfv"), config = list(monte_carlo = list(vertical_correlation_method = "gp_quantile_retrofit"))
+  )
+
+  deep <- result$hzdept_r == 50
+  expect_lt(abs(stats::cor(result$rfv[deep], result$simulation_number[deep])), 0.3)
 })

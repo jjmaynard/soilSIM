@@ -6,7 +6,11 @@
   draws across simulations. It no longer moves each depth's mean to the GP prediction. The fitted
   curve normally passes through the simulated means, so that step had no depth trend to add, yet
   it redrew values and could shift a horizon by more than 10 points. With
-  `preserve_correlations = FALSE` it changes nothing. Regional models (`"nrcs_gp"`) are unchanged.
+  `preserve_correlations = FALSE` it changes nothing.
+* Regional models (`"nrcs_gp"`) and direct `apply_gp_depth_trends()` calls still move depth means,
+  but return different values than before: with `preserve_correlations = TRUE` and the default
+  method, a single property now takes the same path as several, so its depth means are set to the
+  GP predictions instead of being ratio-scaled.
 
 ## One constant property switched off the whole depth adjustment
 
