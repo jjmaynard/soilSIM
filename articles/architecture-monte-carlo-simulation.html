@@ -213,13 +213,13 @@ meaning of SSURGO <code>_l</code>/<code>_h</code>. -
 e.g. <code>list(claytotal = list(family = "beta", bounds = c(0, 100)))</code>
 (<code>family</code>, <code>bounds</code>, <code>lh_percentile</code>).
 -
-<code>composition_groups = list(texture = list(members = c("sandtotal", "silttotal", "claytotal"), pseudo = c("ilr1", "ilr2")))</code>
+<code>composition_groups = list(texture = list(members = c("claytotal", "sandtotal", "silttotal"), pseudo = c("ilr1", "ilr2")))</code>
 - <code>members</code> declares which real property occupies ILR
-positions 1/2/3; the sand/silt/clay role order matches the sequential
-binary partition used for the KSSL reference correlation matrices, so
-the <code>kssl_global</code> fallback’s ilr1/ilr2 correlations are
-directly reusable (simulated clay/sand/silt output is invariant to role
-order). Disable a group by passing
+positions 1/2/3; this order matches the SSURGO pipeline and the shipped
+KSSL reference correlation matrices, so the <code>kssl_global</code>
+fallback’s ilr1/ilr2 correlations apply directly (without correlations,
+simulated clay/sand/silt are statistically unaffected by role order).
+Disable a group by passing
 <code>composition_groups = list(texture = NULL)</code> (an empty
 <code><a href="https://rdrr.io/r/base/list.html" class="external-link">list()</a></code> merges to the defaults). -
 <code>max_depth = 250</code> (<code>DEFAULT_MAX_DEPTH_CM</code>),

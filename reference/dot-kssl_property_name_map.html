@@ -103,12 +103,10 @@ simulated <code>soc</code> <em>values</em> as genuine SOC-scale estimates, not r
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p><code>ilr1</code>/<code>ilr2</code> map directly (same names) - valid only because
-<code>core-montecarlo.R</code>'s <code>composition_groups$texture$members</code> default is
-<code>(sandtotal, silttotal, claytotal)</code>, matching the sequential binary
-partition <code>compositions::ilr()</code> uses to build the KSSL matrix (sand vs
-silt+clay, then silt vs clay). See <code>core-distributions.R</code>'s ILR section
-header for the positional-role convention this depends on.</p>
+    <p><code>ilr1</code>/<code>ilr2</code> map directly (same names): the shipped matrices are in the coordinates of
+<code>ilr_forward(clay, sand, silt)</code> (<code>ilr1</code> is the clay balance, <code>ilr2</code> is sand against silt), the
+order both simulation pipelines use. <code>data-raw/build_kssl_reference_correlations.R</code> turns the
+fitted coordinates into these.</p>
 <p><code>caco3</code>/<code>ec</code>/<code>ecec</code>/<code>gypsum</code>/<code>sar</code> -&gt; themselves: these 5 chemistry
 properties have <strong>no</strong> entry in
 <code><a href="dot-kssl_property_matrices.html">.kssl_property_matrices()</a></code> - the identity entries exist so

@@ -391,7 +391,7 @@ ungroupable data gracefully.</p>
 <span><span class="co">#&gt; [1] 18.84615 32.00000</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $training_rmse</span></span>
-<span><span class="co">#&gt; [1] 5.566033e-15</span></span>
+<span><span class="co">#&gt; [1] 3.21355e-15</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; $log_likelihood</span></span>
 <span><span class="co">#&gt; [1] NA</span></span></code></pre></div>
@@ -638,9 +638,9 @@ below, via <code><a href="../reference/apply_nrcs_trend_adjustments.html">apply_
 <div class="section level2">
 <h2 id="step-8-nrcs-generalized-vs--local-models">Step 8: NRCS-generalized vs. local models<a class="anchor" aria-label="anchor" href="#step-8-nrcs-generalized-vs--local-models"></a>
 </h2>
-<p>Two different sources of “what depth trend should this cokey be
-nudged toward” exist in the package, and they’re used via two different
-exported functions:</p>
+<p>Two exported functions adjust one component’s draws across depth. The
+regional one moves depth means toward a fitted trend; the local one only
+reorders draws:</p>
 <ul>
 <li>
 <strong><code><a href="../reference/apply_nrcs_trend_adjustments.html">apply_nrcs_trend_adjustments()</a></code></strong> - looks
@@ -655,10 +655,9 @@ cokey.</li>
 <strong><code><a href="../reference/apply_local_gp_adjustments.html">apply_local_gp_adjustments()</a></code></strong> - fits a
 brand-new, tiny GP (via <code><a href="../reference/fit_local_gp_models.html">fit_local_gp_models()</a></code>) using
 <em>only</em> the current cokey’s own aggregated-by-depth data
-(<code>min_depths = 3</code> unique depths required). It captures
-whatever depth pattern this specific cokey’s own horizons show, but with
-very few training points it is much more sensitive to noise in that one
-profile.</li>
+(<code>min_depths = 3</code> unique depths required). It reorders each
+depth’s draws across simulations, so that depths vary together, and
+leaves every depth’s values, and therefore its mean, as simulated.</li>
 </ul>
 <p>The internal whole-dataset integrator
 <code>soilSIM:::apply_depth_gp_to_simulation(integration_method = "hybrid")</code>
@@ -667,9 +666,8 @@ fitted on the data the NRCS step already adjusted). The SSURGO
 simulation pipeline itself uses only the local step. Demonstrate the two
 independently on the synthetic <code>demo_cokey_data</code> built from
 Step 6’s matrices (which, by construction, has <em>no</em> real depth
-trend - just noise around a constant mean at each depth - so any trend
-either function introduces is coming entirely from the adjustment
-itself):</p>
+trend - just noise around a constant mean at each depth - so any change
+in the mean curve comes entirely from the adjustment itself):</p>
 <div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">demo_cokey_data</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>hzdept_r <span class="op">=</span> <span class="va">demo_depths</span>, simulation_number <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_len</a></span><span class="op">(</span><span class="va">n_sims</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">demo_cokey_data</span><span class="op">$</span><span class="va">claytotal</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/vector.html" class="external-link">as.vector</a></span><span class="op">(</span><span class="va">clay_mat</span><span class="op">)</span>  <span class="co"># column-major flatten matches expand.grid's order</span></span>
@@ -730,13 +728,10 @@ pulled from (<code>clay_gp_model</code>, fit from many profiles in Step
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span>legend.position <span class="op">=</span> <span class="st">"bottom"</span>, legend.direction <span class="op">=</span> <span class="st">"vertical"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="gp-modeling-multivariate-adjustment_files/figure-html/unnamed-chunk-14-1.png" class="r-plt" alt="" width="576"></p>
 <p><code><a href="../reference/apply_nrcs_trend_adjustments.html">apply_nrcs_trend_adjustments()</a></code> pulls the mean curve
-toward the regional GP trend fit from many profiles in Step 3.
-<code><a href="../reference/apply_local_gp_adjustments.html">apply_local_gp_adjustments()</a></code>, fitting a GP from only this
-cokey’s own 5 (noisy, untrended) depth means, tends to track that noise
-rather than impose a strong trend - useful when a cokey’s own data
-really does deviate from its group’s regional pattern, but a weaker
-signal to lean on than the regional model when a cokey has little data
-of its own.</p>
+toward the regional GP trend fit from many profiles in Step 3. The
+<code><a href="../reference/apply_local_gp_adjustments.html">apply_local_gp_adjustments()</a></code> curve lies on the original
+one: it changes which draws go together across depths, not the values at
+any depth.</p>
 </div>
 <div class="section level2">
 <h2 id="step-9-the-joint-depth-x-property-copula">Step 9: the joint depth x property copula<a class="anchor" aria-label="anchor" href="#step-9-the-joint-depth-x-property-copula"></a>
@@ -864,7 +859,7 @@ method’s output:</p>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt;                   method property_corr_max_diff clay_surface_vs_deepest_corr</span></span>
 <span><span class="co">#&gt; 1   gp_quantile_retrofit             0.01750089                   0.99389059</span></span>
-<span><span class="co">#&gt; 2 joint_copula (default)             0.04444873                  -0.02504001</span></span></code></pre></div>
+<span><span class="co">#&gt; 2 joint_copula (default)             0.04306433                  -0.01906583</span></span></code></pre></div>
 <div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">depth_cor_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>

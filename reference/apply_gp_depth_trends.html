@@ -81,7 +81,8 @@ preserving within-depth cross-property correlations.</p>
 <span>  primary_property <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"ssurgo.verbose"</span>, <span class="cn">FALSE</span><span class="op">)</span>,</span>
 <span>  config <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  gp_models <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  gp_models <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  adjust_means <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -138,6 +139,12 @@ when <code>vertical_correlation_method = "joint_copula"</code>, so its depth ker
 property's already-fitted, already-cross-validated length-scale (see
 <code><a href="extract_depth_length_scale.html">extract_depth_length_scale()</a></code>) instead of falling back to a full-depth-range default.
 Ignored entirely under <code>"gp_quantile_retrofit"</code>.</p></dd>
+
+
+<dt id="arg-adjust-means">adjust_means<a class="anchor" aria-label="anchor" href="#arg-adjust-means"></a></dt>
+<dd><p>If <code>TRUE</code> (default), move each depth's mean to its GP prediction. If <code>FALSE</code>,
+draws are only reordered across simulations, so each depth keeps its values;
+<code><a href="apply_local_gp_adjustments.html">apply_local_gp_adjustments()</a></code> uses this.</p></dd>
 
 </dl></div>
     <div class="section level2">

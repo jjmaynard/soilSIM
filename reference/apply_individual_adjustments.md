@@ -2,8 +2,8 @@
 
 Scales each property's previous depth by the clamped (`[0.1, 10]`) GP
 ratio, with no quantile step and no cross-property linkage. Used when
-`preserve_correlations = FALSE` or fewer than two properties are
-present.
+`preserve_correlations = FALSE`, and when there is nothing to reorder
+(one draw, or one property under `"gp_quantile_retrofit"`).
 
 ## Usage
 

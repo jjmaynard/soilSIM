@@ -112,13 +112,13 @@ SSURGO `_l`/`_h`. - `property_distributions = list()` - per-property
 overrides,
 e.g. `list(claytotal = list(family = "beta", bounds = c(0, 100)))`
 (`family`, `bounds`, `lh_percentile`). -
-`composition_groups = list(texture = list(members = c("sandtotal", "silttotal", "claytotal"), pseudo = c("ilr1", "ilr2")))` -
-`members` declares which real property occupies ILR positions 1/2/3; the
-sand/silt/clay role order matches the sequential binary partition used
-for the KSSL reference correlation matrices, so the `kssl_global`
-fallback’s ilr1/ilr2 correlations are directly reusable (simulated
-clay/sand/silt output is invariant to role order). Disable a group by
-passing `composition_groups = list(texture = NULL)` (an empty
+`composition_groups = list(texture = list(members = c("claytotal", "sandtotal", "silttotal"), pseudo = c("ilr1", "ilr2")))` -
+`members` declares which real property occupies ILR positions 1/2/3;
+this order matches the SSURGO pipeline and the shipped KSSL reference
+correlation matrices, so the `kssl_global` fallback’s ilr1/ilr2
+correlations apply directly (without correlations, simulated
+clay/sand/silt are statistically unaffected by role order). Disable a
+group by passing `composition_groups = list(texture = NULL)` (an empty
 [`list()`](https://rdrr.io/r/base/list.html) merges to the defaults). -
 `max_depth = 250` (`DEFAULT_MAX_DEPTH_CM`), `auto_correlation = FALSE`,
 `correlation_fallback = "identity"` (opt-in `"kssl_global"`),

@@ -14,7 +14,8 @@ apply_gp_depth_trends(
   primary_property = NULL,
   verbose = getOption("ssurgo.verbose", FALSE),
   config = NULL,
-  gp_models = NULL
+  gp_models = NULL,
+  adjust_means = TRUE
 )
 ```
 
@@ -80,6 +81,14 @@ apply_gp_depth_trends(
   [`extract_depth_length_scale()`](https://jjmaynard.github.io/soilSIM/reference/extract_depth_length_scale.md))
   instead of falling back to a full-depth-range default. Ignored
   entirely under `"gp_quantile_retrofit"`.
+
+- adjust_means:
+
+  If `TRUE` (default), move each depth's mean to its GP prediction. If
+  `FALSE`, draws are only reordered across simulations, so each depth
+  keeps its values;
+  [`apply_local_gp_adjustments()`](https://jjmaynard.github.io/soilSIM/reference/apply_local_gp_adjustments.md)
+  uses this.
 
 ## Value
 

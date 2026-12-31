@@ -31,5 +31,6 @@ number of interior percentiles equals the number of terms (agrees with
 `rmetalog::metalog()` to ~1e-12), so the `rmetalog` package is not
 required.
 
-The ILR transform equals `compositions::ilr()`, so the `compositions`
-package is not required either.
+`ilr_forward(clay, sand, silt)` equals `compositions::ilr()` of (silt,
+sand, clay) with the two columns swapped, so the `compositions` package
+is not required either.

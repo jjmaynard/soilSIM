@@ -842,7 +842,7 @@ property names (`dbovendry`, `wthirdbar`, `wfifteenbar`, `ph1to1h2o`,
 `cec7`, `om`, `rfv`, `ilr1`, `ilr2`) to KSSL matrix column names (`db`,
 `wr_3b`, `wr_15b`, `ph`, `cec`, `soc`, `rfv`, `ilr1`, `ilr2`); the
 `ilr1`/`ilr2` mapping is valid for the default texture `members` order
-(sand, silt, clay). Notably, `om -> soc` is a caveat: the KSSL matrix’s
+(clay, sand, silt). Notably, `om -> soc` is a caveat: the KSSL matrix’s
 `soc` column is actually populated from `om_r` (organic matter %), not
 true lab-measured soil organic carbon, so it should be treated as an
 organic-matter proxy.

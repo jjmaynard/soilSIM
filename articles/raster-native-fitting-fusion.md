@@ -838,7 +838,7 @@ aoi <- terra::project(terra::vect(salinas_wkt, crs = "epsg:4326"), "epsg:5070")
 
 key <- build_cache_key(aoi, id = "clay", top_depth = 0, bottom_depth = 5, kind = "solus")
 key
-#> [1] "raster_v7_299225a7a402_clay_0_5_solus"
+#> [1] "raster_v8_299225a7a402_clay_0_5_solus"
 CACHE_TTL_SECONDS / 86400  # cache max-age, in days
 #> [1] 30
 ```

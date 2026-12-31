@@ -290,7 +290,7 @@ single_fit$diagnostics
 #> [1] 18.84615 32.00000
 #> 
 #> $training_rmse
-#> [1] 5.566033e-15
+#> [1] 3.21355e-15
 #> 
 #> $log_likelihood
 #> [1] NA
@@ -556,9 +556,9 @@ and
 
 ## Step 8: NRCS-generalized vs. local models
 
-Two different sources of “what depth trend should this cokey be nudged
-toward” exist in the package, and they’re used via two different
-exported functions:
+Two exported functions adjust one component’s draws across depth. The
+regional one moves depth means toward a fitted trend; the local one only
+reorders draws:
 
 - **[`apply_nrcs_trend_adjustments()`](https://jjmaynard.github.io/soilSIM/reference/apply_nrcs_trend_adjustments.md)** -
   looks up the cokey’s matched *regional* GP model group (from
@@ -572,10 +572,9 @@ exported functions:
   fits a brand-new, tiny GP (via
   [`fit_local_gp_models()`](https://jjmaynard.github.io/soilSIM/reference/fit_local_gp_models.md))
   using *only* the current cokey’s own aggregated-by-depth data
-  (`min_depths = 3` unique depths required). It captures whatever depth
-  pattern this specific cokey’s own horizons show, but with very few
-  training points it is much more sensitive to noise in that one
-  profile.
+  (`min_depths = 3` unique depths required). It reorders each depth’s
+  draws across simulations, so that depths vary together, and leaves
+  every depth’s values, and therefore its mean, as simulated.
 
 The internal whole-dataset integrator
 `soilSIM:::apply_depth_gp_to_simulation(integration_method = "hybrid")`
@@ -584,8 +583,8 @@ fitted on the data the NRCS step already adjusted). The SSURGO
 simulation pipeline itself uses only the local step. Demonstrate the two
 independently on the synthetic `demo_cokey_data` built from Step 6’s
 matrices (which, by construction, has *no* real depth trend - just noise
-around a constant mean at each depth - so any trend either function
-introduces is coming entirely from the adjustment itself):
+around a constant mean at each depth - so any change in the mean curve
+comes entirely from the adjustment itself):
 
 ``` r
 
@@ -657,13 +656,10 @@ ggplot(trend_comparison, aes(x = depth, y = mean_clay, color = source)) +
 
 [`apply_nrcs_trend_adjustments()`](https://jjmaynard.github.io/soilSIM/reference/apply_nrcs_trend_adjustments.md)
 pulls the mean curve toward the regional GP trend fit from many profiles
-in Step 3.
-[`apply_local_gp_adjustments()`](https://jjmaynard.github.io/soilSIM/reference/apply_local_gp_adjustments.md),
-fitting a GP from only this cokey’s own 5 (noisy, untrended) depth
-means, tends to track that noise rather than impose a strong trend -
-useful when a cokey’s own data really does deviate from its group’s
-regional pattern, but a weaker signal to lean on than the regional model
-when a cokey has little data of its own.
+in Step 3. The
+[`apply_local_gp_adjustments()`](https://jjmaynard.github.io/soilSIM/reference/apply_local_gp_adjustments.md)
+curve lies on the original one: it changes which draws go together
+across depths, not the values at any depth.
 
 ## Step 9: the joint depth x property copula
 
@@ -806,7 +802,7 @@ data.frame(
 )
 #>                   method property_corr_max_diff clay_surface_vs_deepest_corr
 #> 1   gp_quantile_retrofit             0.01750089                   0.99389059
-#> 2 joint_copula (default)             0.04444873                  -0.02504001
+#> 2 joint_copula (default)             0.04306433                  -0.01906583
 ```
 
 ``` r

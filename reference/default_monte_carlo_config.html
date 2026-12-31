@@ -11,7 +11,7 @@ taken to represent.
 property_distributions = list(): per-property overrides, e.g.
 list(claytotal = list(family = &quot;beta&quot;, bounds = c(0, 100))) (family, bounds,
 lh_percentile).
-composition_groups: list(texture = list(members = c(&quot;sandtotal&quot;, &quot;silttotal&quot;, &quot;claytotal&quot;), pseudo = c(&quot;ilr1&quot;, &quot;ilr2&quot;))); members fixes the ILR role order.
+composition_groups: list(texture = list(members = c(&quot;claytotal&quot;, &quot;sandtotal&quot;, &quot;silttotal&quot;), pseudo = c(&quot;ilr1&quot;, &quot;ilr2&quot;))); members fixes the ILR role order.
 max_depth = 250 (cm), auto_correlation = FALSE, correlation_fallback = &quot;identity&quot; (or &quot;kssl_global&quot;), parallel_threshold = 1000.
 vertical_correlation_method = &quot;joint_copula&quot; (or &quot;gp_quantile_retrofit&quot;) and
 vertical_correlation_gating = FALSE: validated here but consumed by the GP
@@ -38,7 +38,7 @@ taken to represent.
 property_distributions = list(): per-property overrides, e.g.
 list(claytotal = list(family = &quot;beta&quot;, bounds = c(0, 100))) (family, bounds,
 lh_percentile).
-composition_groups: list(texture = list(members = c(&quot;sandtotal&quot;, &quot;silttotal&quot;, &quot;claytotal&quot;), pseudo = c(&quot;ilr1&quot;, &quot;ilr2&quot;))); members fixes the ILR role order.
+composition_groups: list(texture = list(members = c(&quot;claytotal&quot;, &quot;sandtotal&quot;, &quot;silttotal&quot;), pseudo = c(&quot;ilr1&quot;, &quot;ilr2&quot;))); members fixes the ILR role order.
 max_depth = 250 (cm), auto_correlation = FALSE, correlation_fallback = &quot;identity&quot; (or &quot;kssl_global&quot;), parallel_threshold = 1000.
 vertical_correlation_method = &quot;joint_copula&quot; (or &quot;gp_quantile_retrofit&quot;) and
 vertical_correlation_gating = FALSE: validated here but consumed by the GP
@@ -130,7 +130,7 @@ taken to represent.</p></li>
 <li><p><code>property_distributions = list()</code>: per-property overrides, e.g.
 <code>list(claytotal = list(family = "beta", bounds = c(0, 100)))</code> (<code>family</code>, <code>bounds</code>,
 <code>lh_percentile</code>).</p></li>
-<li><p><code>composition_groups</code>: <code>list(texture = list(members = c("sandtotal", "silttotal", "claytotal"), pseudo = c("ilr1", "ilr2")))</code>; <code>members</code> fixes the ILR role order.</p></li>
+<li><p><code>composition_groups</code>: <code>list(texture = list(members = c("claytotal", "sandtotal", "silttotal"), pseudo = c("ilr1", "ilr2")))</code>; <code>members</code> fixes the ILR role order.</p></li>
 <li><p><code>max_depth = 250</code> (cm), <code>auto_correlation = FALSE</code>, <code>correlation_fallback = "identity"</code> (or <code>"kssl_global"</code>), <code>parallel_threshold = 1000</code>.</p></li>
 <li><p><code>vertical_correlation_method = "joint_copula"</code> (or <code>"gp_quantile_retrofit"</code>) and
 <code>vertical_correlation_gating = FALSE</code>: validated here but consumed by the GP

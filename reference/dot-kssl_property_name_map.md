@@ -26,12 +26,11 @@ An object of class `character` of length 14.
 
 ## Details
 
-`ilr1`/`ilr2` map directly (same names) - valid only because
-`core-montecarlo.R`'s `composition_groups$texture$members` default is
-`(sandtotal, silttotal, claytotal)`, matching the sequential binary
-partition `compositions::ilr()` uses to build the KSSL matrix (sand vs
-silt+clay, then silt vs clay). See `core-distributions.R`'s ILR section
-header for the positional-role convention this depends on.
+`ilr1`/`ilr2` map directly (same names): the shipped matrices are in the
+coordinates of `ilr_forward(clay, sand, silt)` (`ilr1` is the clay
+balance, `ilr2` is sand against silt), the order both simulation
+pipelines use. `data-raw/build_kssl_reference_correlations.R` turns the
+fitted coordinates into these.
 
 `caco3`/`ec`/`ecec`/`gypsum`/`sar` -\> themselves: these 5 chemistry
 properties have **no** entry in

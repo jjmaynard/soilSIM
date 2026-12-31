@@ -19,7 +19,7 @@ Keys of `config$monte_carlo` and their defaults:
   (`family`, `bounds`, `lh_percentile`).
 
 - `composition_groups`:
-  `list(texture = list(members = c("sandtotal", "silttotal", "claytotal"), pseudo = c("ilr1", "ilr2")))`;
+  `list(texture = list(members = c("claytotal", "sandtotal", "silttotal"), pseudo = c("ilr1", "ilr2")))`;
   `members` fixes the ILR role order.
 
 - `max_depth = 250` (cm), `auto_correlation = FALSE`,

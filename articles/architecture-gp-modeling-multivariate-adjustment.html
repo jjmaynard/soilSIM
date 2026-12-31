@@ -107,17 +107,43 @@ of how each soil property trends with depth, stratified by soil group
 (series, taxonomic class, particle-size class, etc., with hierarchical
 fallback to coarser groupings when a stratum is too sparse). The second
 half takes Monte Carlo simulation output (see the Monte Carlo simulation
-engine module), fits or looks up GP depth trends per component (cokey),
-and adds realistic vertical (depth-to-depth) correlation on top of the
-GP mean trend while preserving the <em>within-depth</em> correlation
-structure between properties (e.g. clay vs. bulk density vs. pH). The
-result is a GP-depth-adjusted, correlation-preserving set of property
-realizations per cokey, ready for downstream statistical summarization
-and validation.</p>
+engine module) and, per component (cokey), adds vertical
+(depth-to-depth) correlation while preserving the <em>within-depth</em>
+correlation structure between properties (e.g. clay vs. bulk density
+vs. pH).</p>
+<p>A GP depth model can supply two separate things, and the two entry
+paths use them differently:</p>
+<table class="table">
+<colgroup>
+<col width="33%">
+<col width="33%">
+<col width="33%">
+</colgroup>
+<thead><tr class="header">
+<th>From the GP</th>
+<th>Local path (SSURGO simulation)</th>
+<th>Regional path (user-driven)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>Mean trend: the predicted value at each depth</td>
+<td>Not applied</td>
+<td>Depth means move to the prediction</td>
+</tr>
+<tr class="even">
+<td>Length scale: how fast correlation fades with distance</td>
+<td>Sets the depth correlation</td>
+<td>Sets the depth correlation</td>
+</tr>
+</tbody>
+</table>
 <p>In the SSURGO simulation pipeline the entry point is the per-cokey
 local GP step (<code><a href="../reference/apply_local_gp_adjustments.html">apply_local_gp_adjustments()</a></code>, called through
 <code><a href="../reference/maybe_adjust_soil_data_depth_trend.html">maybe_adjust_soil_data_depth_trend()</a></code> in
-<code>adapter-ssurgo-simulate.R</code>). The regional NRCS GP models
+<code>adapter-ssurgo-simulate.R</code>). It only reorders each depth’s
+draws across simulations, so every depth keeps the values, mean and
+spread it was simulated with; what changes is which values go together
+in one simulated profile. The regional NRCS GP models
 (<code><a href="../reference/fit_depth_gp_models.html">fit_depth_gp_models()</a></code>) and the whole-dataset integrator
 (<code><a href="../reference/apply_depth_gp_to_simulation.html">apply_depth_gp_to_simulation()</a></code>) are user-driven and have
 no caller elsewhere in the package.</p>
@@ -850,9 +876,9 @@ depth-length GP prediction vector, walks depths 2..n computing a
 safety-clamped GP ratio (<code>calculate_safe_gp_ratio()</code>, clamped
 to <code>[0.1, 10]</code>), forms
 <code>previous_adjusted_value * gp_ratio</code>
-(<code>apply_quantile_adjustment()</code>; the reference-quantile term
-added and subtracted inside cancels algebraically), then remaps the
-result onto the current property’s original ECDF
+(<code>apply_quantile_adjustment()</code>, <code>NA</code> where the
+reference quantile is <code>NA</code>), then remaps the result onto the
+current property’s original ECDF
 (<code>correct_distribution_shape()</code>) to preserve its marginal
 shape. Properties lacking a usable GP prediction are passed through
 unchanged. <strong>Known limitation</strong> (the motivation for the
@@ -879,7 +905,8 @@ model’s own fitted smoothness.</p>
 <span>  primary_property <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"ssurgo.verbose"</span>, <span class="cn">FALSE</span><span class="op">)</span>,</span>
 <span>  config <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  gp_models <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  gp_models <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  adjust_means <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <p><strong>Purpose</strong>: Core single-cokey routine that reshapes
 long-format simulation rows into matrices, applies the
@@ -892,7 +919,8 @@ columns); <code>gp_predictions</code> - named list of depth-indexed GP
 mean predictions per property (one value per sorted unique depth);
 <code>properties</code> - properties to adjust;
 <code>preserve_correlations</code> - dispatch to a
-correlation-preserving method (needs &gt;=2 properties) vs.
+correlation-preserving method (needs &gt;=2 properties, or more than one
+draw under <code>"joint_copula"</code>) vs.
 <code><a href="../reference/apply_individual_adjustments.html">apply_individual_adjustments()</a></code>;
 <code>primary_property</code> - reference property for the
 <code>"gp_quantile_retrofit"</code> method’s quantile ordering (unused
@@ -917,8 +945,8 @@ matrices via <code><a href="../reference/convert_to_property_matrices.html">conv
 <code><a href="../reference/preserve_correlation_structure_joint.html">preserve_correlation_structure_joint()</a></code> (default) or
 <code><a href="../reference/preserve_correlation_structure.html">preserve_correlation_structure()</a></code> (any other method value) -
 or <code><a href="../reference/apply_individual_adjustments.html">apply_individual_adjustments()</a></code> when
-<code>preserve_correlations = FALSE</code>/fewer than 2 properties -
-converts the result back to long format via
+<code>preserve_correlations = FALSE</code> or there is nothing to
+reorder - converts the result back to long format via
 <code><a href="../reference/convert_to_long_format.html">convert_to_long_format()</a></code>, and merges the adjusted values
 into <code>cokey_data</code> via <code><a href="../reference/merge_adjusted_data.html">merge_adjusted_data()</a></code>
 (matched on <code>hzdept_r</code> + <code>simulation_number</code>).
@@ -1068,9 +1096,9 @@ by default, and properties not in the table (for example
 <span>  gp_control <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">20</span>, <span class="fl">10</span>, <span class="fl">2</span><span class="op">)</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"ssurgo.verbose"</span>, <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<p><strong>Purpose</strong>: Adjust one cokey’s simulated properties
-toward depth trends fitted <em>locally</em> from that cokey’s own data.
-This is the GP step of the SSURGO simulation pipeline
+<p><strong>Purpose</strong>: Reorder one cokey’s draws across depths
+using GP models fitted <em>locally</em> from that cokey’s own data. This
+is the GP step of the SSURGO simulation pipeline
 (<code>min_depths = 2</code> there) and the local half of
 <code>"local_gp"</code>/<code>"hybrid"</code> integration.
 <strong>Parameters</strong>: <code>min_depths</code> - minimum unique
@@ -1082,12 +1110,22 @@ nested config is passed through to <code><a href="../reference/apply_gp_depth_tr
 <code>gp_control</code> - as for <code><a href="../reference/fit_individual_gp_model.html">fit_individual_gp_model()</a></code>.
 <strong>Returns</strong>: Adjusted <code>cokey_data</code> (unchanged if
 too few unique depths, no local models fit, or no valid predictions
-generated). <strong>Algorithm</strong>: Fits per-property local GP
-models via <code><a href="../reference/fit_local_gp_models.html">fit_local_gp_models()</a></code>, generates predictions at
-the cokey’s unique depths via <code>generate_local_predictions()</code>,
-and applies them via <code><a href="../reference/apply_local_depth_trends.html">apply_local_depth_trends()</a></code> (which
-calls <code><a href="../reference/apply_gp_depth_trends.html">apply_gp_depth_trends()</a></code> with the config and the
-fitted local models).</p>
+generated). <strong>Texture</strong>: when the data hold sand, silt and
+clay in percent
+(<code>sand_total</code>/<code>silt_total</code>/<code>clay_total</code>
+or <code>sandtotal</code>/<code>silttotal</code>/<code>claytotal</code>)
+and any of them is requested, all three are adjusted together as ILR
+coordinates. Each depth keeps its own compositions, reordered across
+simulations, so adjusted rows sum to 100. With
+<code>preserve_correlations = FALSE</code> texture is left unchanged.
+<strong>Algorithm</strong>: Fits per-property local GP models via
+<code><a href="../reference/fit_local_gp_models.html">fit_local_gp_models()</a></code>, generates predictions at the cokey’s
+unique depths via <code>generate_local_predictions()</code>, and applies
+them via <code><a href="../reference/apply_local_depth_trends.html">apply_local_depth_trends()</a></code> (which calls
+<code><a href="../reference/apply_gp_depth_trends.html">apply_gp_depth_trends()</a></code> with the config, the fitted local
+models and <code>adjust_means = FALSE</code>). Draws are only reordered
+across simulations, so each depth keeps its values; the predicted means
+are not applied.</p>
 </div>
 <div class="section level4">
 <h4 id="fit_local_gp_models-internal">
@@ -1188,10 +1226,11 @@ metadata.</li>
 <code><a href="../reference/apply_individual_adjustments.html">apply_individual_adjustments()</a></code> - the
 non-correlation-preserving path used by
 <code><a href="../reference/apply_gp_depth_trends.html">apply_gp_depth_trends()</a></code> when
-<code>preserve_correlations = FALSE</code> or fewer than 2 properties
-are present: each property is scaled independently by the
-<code>[0.1, 10]</code>-clamped GP ratio with no cross-property
-linkage.</li>
+<code>preserve_correlations = FALSE</code>, or when there is nothing to
+reorder (one draw, or one property under
+<code>"gp_quantile_retrofit"</code>): each property is scaled
+independently by the <code>[0.1, 10]</code>-clamped GP ratio with no
+cross-property linkage.</li>
 <li>
 <code>calculate_safe_gp_ratio()</code> (clamped consecutive-depth
 ratio), <code>apply_quantile_adjustment()</code> and
@@ -1535,7 +1574,7 @@ apply_gp_depth_trends() [dispatch point]
 │   ├── calculate_safe_gp_ratio()
 │   ├── apply_quantile_adjustment()
 │   └── correct_distribution_shape()
-├── (no correlation preservation / &lt; 2 properties) -&gt; apply_individual_adjustments()
+├── (no correlation preservation / nothing to reorder) -&gt; apply_individual_adjustments()
 ├── convert_to_long_format()
 └── merge_adjusted_data()</code></pre>
 <div class="section level3">
