@@ -1596,3 +1596,28 @@ test_that("the quantile-retrofit method does not sort a property that is flat at
   deep <- result$hzdept_r == 50
   expect_lt(abs(stats::cor(result$rfv[deep], result$simulation_number[deep])), 0.3)
 })
+
+test_that("the quantile-retrofit method does not push a draw with a surface gap to the top below", {
+  input <- make_linked_data()
+  gap <- which(input$hzdept_r == 0)[1:20]
+  input$db[gap] <- NA
+
+  result <- apply_local_gp_adjustments(
+    input, c("db", "ph"), config = list(monte_carlo = list(vertical_correlation_method = "gp_quantile_retrofit"))
+  )
+
+  deep <- result$hzdept_r == 50
+  pct <- rank(result$db[deep]) / sum(deep)
+  expect_lt(abs(mean(pct[result$simulation_number[deep] <= 20]) - 0.5), 0.2)
+})
+
+test_that("the quantile-retrofit method keeps the order of a property flat at a non-round surface value", {
+  input <- make_linked_data()
+  input$rfv <- ifelse(input$hzdept_r == 0, 7.3, stats::runif(nrow(input), 5, 30))
+
+  result <- apply_local_gp_adjustments(
+    input, c("db", "rfv"), config = list(monte_carlo = list(vertical_correlation_method = "gp_quantile_retrofit"))
+  )
+
+  expect_equal(result$rfv, input$rfv)
+})

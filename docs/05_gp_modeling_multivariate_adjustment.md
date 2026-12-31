@@ -557,7 +557,7 @@ properties overlap with `gp_predictions`).
 **Algorithm**: Filters to valid depths, builds `[depth x simulation]` matrices via
 `convert_to_property_matrices()`, dispatches to `preserve_correlation_structure_joint()` (default)
 or `preserve_correlation_structure()` (any other method value) - or
-`apply_individual_adjustments()` when `preserve_correlations = FALSE`/fewer than 2 properties -
+`apply_individual_adjustments()` when `preserve_correlations = FALSE` or there is nothing to reorder -
 converts the result back to long format via `convert_to_long_format()`, and merges the adjusted
 values into `cokey_data` via `merge_adjusted_data()` (matched on `hzdept_r` + `simulation_number`).
 Under `"joint_copula"` with gating enabled, extracts a per-unique-depth `boundary_distinctness`
@@ -992,7 +992,7 @@ apply_gp_depth_trends() [dispatch point]
 │   ├── calculate_safe_gp_ratio()
 │   ├── apply_quantile_adjustment()
 │   └── correct_distribution_shape()
-├── (no correlation preservation / < 2 properties) -> apply_individual_adjustments()
+├── (no correlation preservation / nothing to reorder) -> apply_individual_adjustments()
 ├── convert_to_long_format()
 └── merge_adjusted_data()
 ```

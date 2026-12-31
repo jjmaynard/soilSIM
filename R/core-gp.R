@@ -2905,12 +2905,12 @@ apply_gp_depth_trends <- function(cokey_data,
   })
 
   # Without the mean step, keep only the ordering each method produced: every depth's own draws,
-  # rearranged across simulations. Gaps stay where they are. Where a method returns ties (a flat
-  # row), the draws keep their own order instead of being sorted.
+  # rearranged across simulations. Gaps stay where they are, and a draw the method gave no value
+  # keeps its own. Where a method returns ties (a flat row), the draws keep their own order.
   if (!adjust_means) {
     adjusted_matrices <- Map(function(new, old) {
       for (i in seq_len(nrow(old))) {
-        have <- which(!is.na(old[i, ]))
+        have <- which(!is.na(old[i, ]) & !is.na(new[i, ]))
         old[i, have[order(new[i, have], old[i, have])]] <- sort(old[i, have])
       }
       old
@@ -3568,7 +3568,7 @@ extract_nrcs_depth_trends <- function(gp_models, properties, depths = seq(0, 200
 #' The adjustment redraws each column on its own and pairs them by the surface depth's correlation.
 #' This keeps only the ordering it produced: each depth's starting pairs are reused whole, matched to
 #' the adjusted pairs by repeatedly splitting both sets at their medians, alternating coordinates.
-#' The change in the adjusted medians (the depth trend) is then added.
+#'
 #' @param adjusted,start Two-column matrices of adjusted and starting coordinates.
 #' @param depth Depth of each row.
 #' @return `adjusted`, with each depth's values taken from `start`.
@@ -4470,7 +4470,10 @@ apply_quantile_adjustment <- function(reference_quantiles, curr_values, prev_val
   # unadjusted.
   tryCatch({
     quantile_values <- stats::quantile(curr_values, probs = reference_quantiles, na.rm = TRUE, names = FALSE)
-    quantile_values + (prev_values * gp_ratio - quantile_values)
+    # computed directly, not as quantile + (value - quantile), so that equal values stay exact ties
+    adjusted <- prev_values * gp_ratio
+    adjusted[is.na(quantile_values)] <- NA
+    adjusted
   }, error = function(e) {
     curr_values
   })
