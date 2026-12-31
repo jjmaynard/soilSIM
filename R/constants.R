@@ -84,5 +84,5 @@ ORGANIC_AWC_CEILING <- 0.7
 ORGANIC_CEC_CEILING <- 400
 
 # sand, silt and clay column names, in each spelling simulation data uses (clay, sand, silt order)
-texture_fraction_columns <- list(c("clay_total", "sand_total", "silt_total"),
+TEXTURE_FRACTION_COLUMNS <- list(c("clay_total", "sand_total", "silt_total"),
                                  c("claytotal", "sandtotal", "silttotal"))

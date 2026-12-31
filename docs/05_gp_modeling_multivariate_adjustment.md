@@ -677,8 +677,9 @@ as ILR coordinates. Each depth keeps its own compositions, reordered across simu
 rows sum to 100. With `preserve_correlations = FALSE` texture is left unchanged.
 **Algorithm**: Fits per-property local GP models via `fit_local_gp_models()`, generates predictions
 at the cokey's unique depths via `generate_local_predictions()`, and applies them via
-`apply_local_depth_trends()` (which calls `apply_gp_depth_trends()` with the config and the fitted
-local models).
+`apply_local_depth_trends()` (which calls `apply_gp_depth_trends()` with the config, the fitted
+local models and `adjust_means = FALSE`). Draws are only reordered across simulations, so each depth
+keeps its values; the predicted means are not applied.
 
 #### `fit_local_gp_models()` (internal)
 

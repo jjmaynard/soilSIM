@@ -2781,6 +2781,9 @@ apply_depth_gp_to_simulation <- function(simulation_results,
 #'   property's already-fitted, already-cross-validated length-scale (see
 #'   \code{extract_depth_length_scale()}) instead of falling back to a full-depth-range default.
 #'   Ignored entirely under \code{"gp_quantile_retrofit"}.
+#' @param adjust_means If `TRUE` (default), move each depth's mean to its GP prediction. If `FALSE`,
+#'   draws are only reordered across simulations, so each depth keeps its values;
+#'   `apply_local_gp_adjustments()` uses this.
 #' @return `cokey_data` with the adjusted property columns merged back in (same rows and order);
 #'   returned unchanged when there are fewer than two rows or valid depths, no property with a GP
 #'   prediction, or an internal step fails. The copula draws use the global RNG (not seeded here).
@@ -2793,7 +2796,8 @@ apply_gp_depth_trends <- function(cokey_data,
                                   primary_property = NULL,
                                   verbose = getOption("ssurgo.verbose", FALSE),
                                   config = NULL,
-                                  gp_models = NULL) {
+                                  gp_models = NULL,
+                                  adjust_means = TRUE) {
 
   .old_log_cfg <- set_verbose_logging(verbose)
   on.exit(options(soil_workflow_log_config = .old_log_cfg), add = TRUE)
@@ -2862,8 +2866,10 @@ apply_gp_depth_trends <- function(cokey_data,
 
   # Apply multivariate adjustment with error handling
   adjusted_matrices <- tryCatch({
-    if (preserve_correlations && length(property_matrices) >= 2) {
-      if (identical(vertical_correlation_method, "joint_copula")) {
+    joint <- identical(vertical_correlation_method, "joint_copula")
+    # one property still has draws to reorder, unless there is only one draw
+    if (preserve_correlations && (length(property_matrices) >= 2 || (joint && length(sim_numbers) > 1))) {
+      if (joint) {
         # bound_sd (OSD boundary distinctness) is broadcast identically across every simulation realization at a given depth
         # (simulate_cokey_generalized()), so the first non-NA value per unique depth is that
         # depth's boundary_distinctness for build_depth_correlation_kernel()'s discontinuity
@@ -2888,13 +2894,26 @@ apply_gp_depth_trends <- function(cokey_data,
           property_matrices, gp_predictions, unique_depths, primary_property
         )
       }
-    } else {
+    } else if (adjust_means) {
       apply_individual_adjustments(property_matrices, gp_predictions, unique_depths)
+    } else {
+      property_matrices
     }
   }, error = function(e) {
     handle_workflow_error(e, "GP adjustment application", "warn")
     return(property_matrices)  # Return original if adjustment fails
   })
+
+  # Without the mean step, keep only the ordering each method produced: every depth's own draws,
+  # rearranged across simulations.
+  if (!adjust_means) {
+    adjusted_matrices <- Map(function(new, old) {
+      for (i in which(!is.na(rowSums(old + new)))) {
+        new[i, ] <- sort(old[i, ])[rank(new[i, ], ties.method = "first")]
+      }
+      new
+    }, adjusted_matrices, property_matrices[names(adjusted_matrices)])
+  }
 
   # Convert back to long format
   adjusted_data <- tryCatch({
@@ -3058,8 +3077,13 @@ apply_copula_to_marginals <- function(Z, property_matrices, gp_predictions = NUL
       }
 
       if (isTRUE(stats::var(target_values, na.rm = TRUE) > 0)) {
-        u <- stats::pnorm(Z[i, p, ])
-        adjusted_matrix[i, ] <- unname(stats::quantile(target_values, probs = u, na.rm = TRUE))
+        # reorder the draws themselves, so their mean and spread carry over exactly. With gaps,
+        # fill every draw from the quantiles of those present.
+        adjusted_matrix[i, ] <- if (anyNA(target_values)) {
+          unname(stats::quantile(target_values, probs = stats::pnorm(Z[i, p, ]), na.rm = TRUE))
+        } else {
+          unname(sort(target_values)[rank(Z[i, p, ], ties.method = "first")])
+        }
       } else {
         adjusted_matrix[i, ] <- target_values
       }
@@ -3254,7 +3278,12 @@ preserve_correlation_structure_joint <- function(property_matrices,
   } else {
     R_prop <- tryCatch({
       surface_data <- sapply(property_matrices, function(x) x[1, ])
-      ensure_positive_definite_matrix(stats::cor(surface_data, use = "complete.obs"))
+      # a property that is flat or missing at the surface has no correlation there. Only its own
+      # pairs become zero, so the others keep theirs.
+      surface_cor <- suppressWarnings(stats::cor(surface_data, use = "pairwise.complete.obs"))
+      surface_cor[is.na(surface_cor)] <- 0
+      diag(surface_cor) <- 1
+      ensure_positive_definite_matrix(surface_cor)
     }, error = function(e) {
       handle_workflow_error(e, "Property correlation estimation for joint copula", "warn")
       NULL
@@ -3568,8 +3597,9 @@ restore_depth_spread <- function(adjusted, start, depth) {
 
 #' Apply Local GP Adjustments
 #'
-#' Fits per-component Gaussian-process depth models for the requested properties and
-#' applies their predicted trends to the component's simulation data.
+#' Fits per-component Gaussian-process depth models for the requested properties and uses them to
+#' link the component's draws across depths. Draws are reordered across simulations, so each depth
+#' keeps its values: the models' predicted means are not applied.
 #'
 #' When the data hold all three texture fractions in percent (`sand_total`/`silt_total`/`clay_total`
 #' or `sandtotal`/`silttotal`/`claytotal`) and any of them is requested, all three are adjusted
@@ -3621,7 +3651,7 @@ apply_local_gp_adjustments <- function(cokey_data,
   # So fit and adjust them as two ILR coordinates, then transform back.
   # any one requested fraction brings the other two with it, since they can only move together
   texture <- Find(function(members) any(members %in% properties) && all(members %in% names(cokey_data)),
-                  texture_fraction_columns)
+                  TEXTURE_FRACTION_COLUMNS)
   if (!is.null(texture)) {
     parts <- lapply(cokey_data[texture], pmax, 1e-6)  # a zero fraction has no logarithm
     z <- unname(ilr_forward(parts[[1]], parts[[2]], parts[[3]]))
@@ -3635,7 +3665,8 @@ apply_local_gp_adjustments <- function(cokey_data,
     start <- cbind(result$texture_start1, result$texture_start2)
     moved <- restore_depth_spread(cbind(result$texture_ilr1, result$texture_ilr2), start, result$hzdept_r)
     # rows the adjustment did not move keep their fractions exactly as they came in
-    write <- which(is.finite(rowSums(moved)) & rowSums(moved != start | is.na(start)) > 0)
+    # a row that came in with a gap stays as it was
+    write <- which(rowSums(moved != start) > 0)
     result[write, texture] <- as.data.frame(ilr_inverse(moved[write, 1], moved[write, 2]))
     result$texture_ilr1 <- result$texture_ilr2 <- result$texture_start1 <- result$texture_start2 <- NULL
     return(result)
@@ -3778,7 +3809,8 @@ apply_local_depth_trends <- function(cokey_data,
       names(local_predictions),
       preserve_correlations,
       config = config,
-      gp_models = gp_models
+      gp_models = gp_models,
+      adjust_means = FALSE
     )
   }, error = function(e) {
     handle_workflow_error(e, "Local depth trend application", "warn")
@@ -4829,7 +4861,7 @@ get_property_constraints <- function(property) {
   )
 
   # Property-specific constraints
-  if (property %in% unlist(texture_fraction_columns)) {
+  if (property %in% unlist(TEXTURE_FRACTION_COLUMNS)) {
     constraints$range <- c(0, 100)
     constraints$preserve_distribution <- TRUE
     constraints$cross_property_rules <- "texture_sum"
@@ -4905,7 +4937,7 @@ correct_property_distribution <- function(adjusted_values, original_values, cons
 #' @keywords internal
 apply_cross_property_constraints <- function(data, properties) {
   # texture sum constraint
-  texture_props <- intersect(unlist(texture_fraction_columns),
+  texture_props <- intersect(unlist(TEXTURE_FRACTION_COLUMNS),
                              properties)
 
   if (length(texture_props) >= 2) {

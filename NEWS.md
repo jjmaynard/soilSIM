@@ -1,18 +1,29 @@
 # soilSIM (development version)
 
+## The local depth adjustment no longer moves depth means
+
+* `apply_local_gp_adjustments()`, used by `simulate_ssurgo_mapunit_draws()`, now only reorders
+  draws across simulations. It no longer moves each depth's mean to the GP prediction, which did
+  not pass through the simulated means and could shift a horizon by more than 10 points. With
+  `preserve_correlations = FALSE` it changes nothing. Regional models (`"nrcs_gp"`) are unchanged.
+
 ## One constant property switched off the whole depth adjustment
 
 * A property that was the same at every depth (often `gypsum`, `sar` or `ec`), or had values at
   fewer than three depths, discarded every local GP model for that component, so nothing was
   adjusted. Only that property is skipped now. Many more components are adjusted, so simulated
   values change.
+* Each depth's draws are now reordered rather than redrawn, a single fitted property keeps each
+  depth's values, and a property that is flat at the surface no longer removes the correlations
+  among the others.
 
 ## Simulated texture did not sum to 100 after the depth adjustment
 
 * `apply_local_gp_adjustments()` remapped sand, silt and clay one at a time, so components with
   three or more horizons could be several percent off 100. The three are now adjusted together,
   and each depth keeps its own compositions. Simulated texture, and results derived from it,
-  change. Applying regional GP models (`"nrcs_gp"`) is not covered.
+  change. Applying regional GP models (`"nrcs_gp"`) is not covered. Asking for any one fraction adjusts
+  all three.
 
 ## AWC from water-retention posteriors was 100 times too small
 

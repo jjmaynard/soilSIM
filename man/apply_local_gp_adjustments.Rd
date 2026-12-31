@@ -40,8 +40,9 @@ than \code{GPfit::GP_fit()}'s own default.}
 Adjusted simulation data
 }
 \description{
-Fits per-component Gaussian-process depth models for the requested properties and
-applies their predicted trends to the component's simulation data.
+Fits per-component Gaussian-process depth models for the requested properties and uses them to
+link the component's draws across depths. Draws are reordered across simulations, so each depth
+keeps its values: the models' predicted means are not applied.
 }
 \details{
 When the data hold all three texture fractions in percent (\code{sand_total}/\code{silt_total}/\code{clay_total}

@@ -192,7 +192,7 @@ the file; "Exp" = how many of them (or exported constants) are exported.
 | `io.R` | S | 237 | 4 | 0 | Robust CSV/Excel reading and writing |
 | `parallel.R` | S | 100 | 1 | 0 | The single `future`-based parallel helper |
 | `classes.R` | S | 342 | 22 | 6 | S3 result classes and their methods |
-| `constants.R` | S | 84 | 0 | 0 | Package-wide numeric constants |
+| `constants.R` | S | 84 | 0 | 0 | Package-wide constants |
 | `geometry.R` | S | 763 | 11 | 1 | WKT/geometry validation |
 | `property-names.R` | S | 453 | 7 | 3 | Property synonym resolution |
 | `soilSIM-package.R` | S | 180 | 1 | 0 | Package documentation, `.onLoad`, `globalVariables` |
@@ -1260,6 +1260,7 @@ simulation rows (cokey, hzdept_r, simulation_number, props)
 |---|---|---|---|---|
 | `preserve_correlation_structure_joint` | N | The `"joint_copula"` method. Builds `R_prop` from the correlation of the surface-depth draws (positive-definite repaired), a depth kernel whose length-scale is the mean of the GP length-scales (fallbacks: depth range, then 1), samples the joint copula and maps to marginals. Sampling or mapping failure returns the unadjusted matrices. | `property_matrices`, `gp_predictions`, `depths`, `primary_property` (unused), `gp_models = NULL`, `boundary_distinctness = NULL`, `kernel = c("exponential","matern")` -> named list of adjusted matrices | Calls `extract_depth_length_scale`, `build_depth_correlation_kernel`, `sample_joint_depth_property_copula`, `apply_copula_to_marginals`, `ensure_positive_definite_matrix`. Used by `apply_gp_depth_trends`. |
 | `build_depth_correlation_kernel` | N | Builds the n x n depth correlation matrix: `exp(-d/length_scale)` or Matern(nu) via `besselK`. Optional discontinuity gating multiplies in a compounding gate per horizon boundary from `boundary_distinctness`. Non-finite/non-positive `length_scale` gives identity; result is made positive definite. | `depths`, `length_scale`, `kernel`, `nu = 1.5`, `boundary_distinctness = NULL`, `distinctness_range = c(min = 1, max = 10)`, `min_gate_weight = 0.05` -> correlation matrix | Calls `ensure_positive_definite_matrix`. Used by `preserve_correlation_structure_joint`. |
+| `restore_depth_spread` | N | After the adjustment, gives each depth its own starting compositions back, matched to the adjusted ordering, plus the change in medians. | `adjusted`, `start` (two-column matrices), `depth` -> matrix | Used by `apply_local_gp_adjustments`. |
 | `sample_joint_depth_property_copula` | N | Draws standard-normal `n_depths x k x n_sims` arrays with Kronecker structure `Z = L_depth Eps t(L_prop)` (Cholesky factors). Calls `set.seed(seed)` only if `seed` is non-NULL. | `R_depth`, `R_prop`, `n_sims`, `seed = NULL` -> 3-d array | Used by `preserve_correlation_structure_joint` (never passes `seed`). |
 | `apply_copula_to_marginals` | N | Gaussian-copula mapping: optionally re-centers each depth's draws on the GP mean, then `u = pnorm(Z)` and empirical quantiles of the draws. Zero variance leaves values unchanged. | `Z`, `property_matrices`, `gp_predictions = NULL` -> named list of `n_depths x n_sims` matrices | Used by `preserve_correlation_structure_joint`. |
 
@@ -1950,6 +1951,7 @@ The same file also holds: the `"_PACKAGE"` block (the `?soilSIM` topic with one 
 | `ORGANIC_BD_RANGE_FRAC` | N | 0.2: nominal +/-20 % band around the organic bulk-density point estimate. | SSURGO infill |
 | `ORGANIC_LAYER_STRIP_MAX_THICKNESS_CM` | N | 20 cm: `remove_organic_layer` returns a group unchanged when its total O thickness is >= 20 cm. | `core-simulation.R` |
 | `ORGANIC_WTHIRDBAR_CEILING`, `ORGANIC_WFIFTEENBAR_CEILING`, `ORGANIC_AWC_CEILING`, `ORGANIC_CEC_CEILING` | N | 90, 70, 0.7, 400: upper range limits for organic horizons (the CEC ceiling is shared by cec7, cec82 and ecec). | SSURGO infill (`apply_basic_range_limits`) |
+| `TEXTURE_FRACTION_COLUMNS` | N | The clay, sand and silt column names, in each spelling simulation data uses. | `core-gp.R` |
 | `kssl_property_matrices`, `kssl_texture_matrices` (in `R/sysdata.rda`) | N | Two bundled reference tables of KSSL-derived correlation matrices keyed by generalized horizon (`genhz`): property-property matrices, and sand/silt/clay matrices. Built from `data-raw/` scripts; reached only through `.kssl_property_matrices()` and `.kssl_texture_matrices()` in `core-correlations.R`. They cover the original property vocabulary; newer properties get an identity extension. | `build_kssl_fallback_matrix`, `simulate_ssurgo_mapunit_draws` |
 
 Related constants defined elsewhere: `OM_TO_SOC_FACTOR` (`core-simulation.R`), `SOLUS_RESTRICTION_CENSOR_CM` (`adapter-solus.R`), `CACHE_TTL_SECONDS` (`cache.R`, exported), `SSURGO_SIM_PROPERTY_COLUMNS` (`adapter-ssurgo-simulate.R`, exported).
