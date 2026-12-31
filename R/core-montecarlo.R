@@ -822,7 +822,7 @@ prepare_simulation_parameters <- function(simulation_data, properties, config, c
           r = horizon_data[[paste0(m, "_r")]],
           h = horizon_data[[paste0(m, "_h")]]
         )
-        lrh <- lapply(group$members, get_lrh)  # role order per group$members (default: sand, silt, clay)
+        lrh <- lapply(group$members, get_lrh)  # role order per group$members (default: clay, sand, silt)
 
         if (all(vapply(lrh, function(x) all(is.finite(x)), logical(1)))) {
           moments <- estimate_ilr_moments_mc(

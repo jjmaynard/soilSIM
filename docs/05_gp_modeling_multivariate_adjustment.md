@@ -7,17 +7,24 @@ This functional area lives in one file, `R/core-gp.R` (two help-topic anchors, `
 Gaussian Process (GP) models of how each soil property trends with depth, stratified by soil group
 (series, taxonomic class, particle-size class, etc., with hierarchical fallback to coarser groupings
 when a stratum is too sparse). The second half takes Monte Carlo simulation output (see the Monte
-Carlo simulation engine module), fits or looks up GP depth trends per component (cokey), and adds
-realistic vertical (depth-to-depth) correlation on top of the GP mean trend while preserving the
-*within-depth* correlation structure between properties (e.g. clay vs. bulk density vs. pH). The
-result is a GP-depth-adjusted, correlation-preserving set of property realizations per cokey, ready
-for downstream statistical summarization and validation.
+Carlo simulation engine module) and, per component (cokey), adds vertical (depth-to-depth)
+correlation while preserving the *within-depth* correlation structure between properties (e.g. clay
+vs. bulk density vs. pH).
+
+A GP depth model can supply two separate things, and the two entry paths use them differently:
+
+| From the GP | Local path (SSURGO simulation) | Regional path (user-driven) |
+|---|---|---|
+| Mean trend: the predicted value at each depth | Not applied | Depth means move to the prediction |
+| Length scale: how fast correlation fades with distance | Sets the depth correlation | Sets the depth correlation |
 
 In the SSURGO simulation pipeline the entry point is the per-cokey local GP step
 (`apply_local_gp_adjustments()`, called through `maybe_adjust_soil_data_depth_trend()` in
-`adapter-ssurgo-simulate.R`). The regional NRCS GP models (`fit_depth_gp_models()`) and the
-whole-dataset integrator (`apply_depth_gp_to_simulation()`) are user-driven and have no caller
-elsewhere in the package.
+`adapter-ssurgo-simulate.R`). It only reorders each depth's draws across simulations, so every depth
+keeps the values, mean and spread it was simulated with; what changes is which values go together in
+one simulated profile. The regional NRCS GP models (`fit_depth_gp_models()`) and the whole-dataset
+integrator (`apply_depth_gp_to_simulation()`) are user-driven and have no caller elsewhere in the
+package.
 
 Two vertical-correlation methods are available, selected via
 `config$monte_carlo$vertical_correlation_method` (read by `apply_gp_depth_trends()`; the config must
@@ -509,8 +516,8 @@ returned unchanged with a warning for fewer than two depths).
 **Algorithm**: Computes an ECDF of the primary property's surface-depth (`depths[1]`) values to fix
 per-simulation `reference_quantiles`; for each property with a matching, depth-length GP prediction
 vector, walks depths 2..n computing a safety-clamped GP ratio (`calculate_safe_gp_ratio()`, clamped
-to `[0.1, 10]`), forms `previous_adjusted_value * gp_ratio` (`apply_quantile_adjustment()`; the
-reference-quantile term added and subtracted inside cancels algebraically), then remaps the result
+to `[0.1, 10]`), forms `previous_adjusted_value * gp_ratio` (`apply_quantile_adjustment()`, `NA` where the
+reference quantile is `NA`), then remaps the result
 onto the current property's original ECDF (`correct_distribution_shape()`) to preserve its marginal
 shape. Properties lacking a usable GP prediction are passed through unchanged.
 **Known limitation** (the motivation for the `"joint_copula"` default): each realization keeps the

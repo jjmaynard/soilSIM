@@ -4455,8 +4455,8 @@ calculate_safe_gp_ratio <- function(gp_means, i) {
 # quantile adjustment
 #' Quantile Adjustment Step of the Retrofit Method
 #'
-#' Computes `quantile(curr_values, reference_quantiles) + (prev_values * gp_ratio - that)`, which
-#' algebraically equals `prev_values * gp_ratio`; returns `curr_values` on error.
+#' Computes `prev_values * gp_ratio`, `NA` where the reference quantile is `NA`; returns
+#' `curr_values` on error.
 #'
 #' @param reference_quantiles,curr_values,prev_values,gp_ratio Per-realization inputs.
 #' @param n_sims Unused.

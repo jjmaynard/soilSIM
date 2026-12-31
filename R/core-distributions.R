@@ -22,8 +22,8 @@
 #'   when the number of interior percentiles equals the number of terms (agrees with
 #'   `rmetalog::metalog()` to ~1e-12), so the `rmetalog` package is not required.
 #'
-#'   The ILR transform equals `compositions::ilr()`, so the `compositions` package is not
-#'   required either.
+#'   `ilr_forward(clay, sand, silt)` equals `compositions::ilr()` of (silt, sand, clay) with the
+#'   two columns swapped, so the `compositions` package is not required either.
 #' @name distributions
 NULL
 
@@ -600,7 +600,8 @@ validate_fit_parameters <- function(family, fit) {
 # 2. ILR (ISOMETRIC LOG-RATIO) TRANSFORM + MONTE CARLO MOMENTS
 # ==============================================================================
 #
-# Matches compositions::ilr() exactly and round-trips to ~1e-14.
+# Equals compositions::ilr() of (silt, sand, clay) with its two columns swapped, and
+# round-trips to ~1e-14.
 # NOTE: the balance hierarchy (position 1 vs {2,3}, then 2 vs 3) is
 # FIXED by these formulas. The `clay`/`sand`/`silt` parameter and output
 # names below are POSITIONAL-ROLE placeholders (position 1/2/3 in the
