@@ -230,17 +230,16 @@ test_that("end-to-end ILR texture simulation: every realization sums to 100 and 
   expect_true(all(texture_arr >= 0 & texture_arr <= 100))
 })
 
-test_that("REGRESSION: composition_groups$texture$members role order is an internal reparameterization - simulated clay/sand/silt marginals are statistically invariant to the old (clay,sand,silt) order vs the new default (sand,silt,clay)", {
-  # The default role order changed (to align soilSIM's ILR convention with
-  # the optional KSSL reference-correlation fallback's convention - see
-  # core-correlations.R). ilr_forward()/ilr_inverse() themselves
-  # were NOT touched - only which real property occupies position 1/2/3.
+test_that("REGRESSION: composition_groups$texture$members role order is an internal reparameterization - simulated clay/sand/silt marginals are statistically invariant to the default (clay,sand,silt) order vs (sand,silt,clay)", {
+  # The default role order is (clay,sand,silt), the order of the SSURGO pipeline and the KSSL
+  # reference matrices. ilr_forward()/ilr_inverse() do not depend on it - only which real
+  # property occupies position 1/2/3.
   # This locks in the claim (made in default_monte_carlo_config()'s doc
   # comment) that simulated clay/sand/silt output is statistically
   # unaffected by which role order is used.
   texture_data <- make_texture_only_soil_data(15)
   old_role_order_config <- list(composition_groups = list(
-    texture = list(members = c("claytotal", "sandtotal", "silttotal"), pseudo = c("ilr1", "ilr2"))
+    texture = list(members = c("sandtotal", "silttotal", "claytotal"), pseudo = c("ilr1", "ilr2"))
   ))
 
   res_new_default <- simulate_monte_carlo(
@@ -784,4 +783,13 @@ test_that("apply_sum_constraints() vectorized rescale matches the original per-c
   expect_equal(actual$summary$adjustments, expected$summary$adjustments)
   expect_equal(unname(actual$data[1, 1:3, 1]), c(0, 0, 0))
   expect_equal(unname(actual$data[2, 1:3, 1]), c(33.33, 33.33, 33.34))
+})
+
+test_that("simulate_monte_carlo()'s default ilr1 is the clay balance, as in the SSURGO pipeline", {
+  soil <- make_texture_only_soil_data(1)
+  res <- simulate_monte_carlo(soil, properties = c("sandtotal", "silttotal", "claytotal"),
+                              n_realizations = 50, seed = 1)
+  z <- ilr_forward(soil$claytotal_r, soil$sandtotal_r, soil$silttotal_r)
+  expect_equal(res$parameters[[1]]$ilr1$fit$mean, unname(z[1, "z1"]), tolerance = 0.1)
+  expect_equal(res$parameters[[1]]$ilr2$fit$mean, unname(z[1, "z2"]), tolerance = 0.1)
 })

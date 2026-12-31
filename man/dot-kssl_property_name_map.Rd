@@ -22,12 +22,10 @@ organic-matter-based approximation (real SOC correlations may differ slightly), 
 simulated \code{soc} \emph{values} as genuine SOC-scale estimates, not raw OM.
 }
 \details{
-\code{ilr1}/\code{ilr2} map directly (same names) - valid only because
-\code{core-montecarlo.R}'s \code{composition_groups$texture$members} default is
-\verb{(sandtotal, silttotal, claytotal)}, matching the sequential binary
-partition \code{compositions::ilr()} uses to build the KSSL matrix (sand vs
-silt+clay, then silt vs clay). See \code{core-distributions.R}'s ILR section
-header for the positional-role convention this depends on.
+\code{ilr1}/\code{ilr2} map directly (same names): the shipped matrices are in the coordinates of
+\code{ilr_forward(clay, sand, silt)} (\code{ilr1} is the clay balance, \code{ilr2} is sand against silt), the
+order both simulation pipelines use. \code{data-raw/build_kssl_reference_correlations.R} turns the
+fitted coordinates into these.
 
 \code{caco3}/\code{ec}/\code{ecec}/\code{gypsum}/\code{sar} -> themselves: these 5 chemistry
 properties have \strong{no} entry in

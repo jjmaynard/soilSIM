@@ -544,7 +544,7 @@ simulate_cokey_generalized <- function(sim_cokey, correlation_matrices, txt_corr
       texture_result <- tryCatch({
         sim_txt <- simulate_correlated_triangular(as.integer(row$sim_comppct), params_txt, txt_corr)
 
-        # ilr_forward()'s validated-to-match-compositions::ilr() transform, fed the physical
+        # ilr_forward() in the KSSL matrices' coordinate order (clay, sand, silt), fed the physical
         # sand/silt/clay values by role (not by column position) - see file header.
         sim_txt_ilr <- ilr_forward(clay = sim_txt[, 3], sand = sim_txt[, 1], silt = sim_txt[, 2])
         ilr1_vals <- sim_txt_ilr[, "z1"]

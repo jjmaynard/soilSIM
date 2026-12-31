@@ -1707,8 +1707,8 @@ validate_simulation_output <- function(simulation_results, properties, config,
 #'   \item `property_distributions = list()`: per-property overrides, e.g.
 #'     `list(claytotal = list(family = "beta", bounds = c(0, 100)))` (`family`, `bounds`,
 #'     `lh_percentile`).
-#'   \item `composition_groups`: `list(texture = list(members = c("sandtotal", "silttotal",
-#'     "claytotal"), pseudo = c("ilr1", "ilr2")))`; `members` fixes the ILR role order.
+#'   \item `composition_groups`: `list(texture = list(members = c("claytotal", "sandtotal",
+#'     "silttotal"), pseudo = c("ilr1", "ilr2")))`; `members` fixes the ILR role order.
 #'   \item `max_depth = 250` (cm), `auto_correlation = FALSE`, `correlation_fallback =
 #'     "identity"` (or `"kssl_global"`), `parallel_threshold = 1000`.
 #'   \item `vertical_correlation_method = "joint_copula"` (or `"gp_quantile_retrofit"`) and
@@ -1768,13 +1768,12 @@ default_monte_carlo_config <- function(verbose = getOption("ssurgo.verbose", FAL
     # (core-distributions.R). `members` sets which real property occupies
     # `ilr_forward()`/`ilr_inverse()`'s position 1/2/3 (their `clay`/`sand`/
     # `silt` parameter names are positional roles, not an identity requirement.
-    # This default, (sandtotal, silttotal, claytotal), matches the sequential binary
-    # partition `compositions::ilr()` uses to build the optional KSSL reference correlation
-    # matrices (sand vs {silt,clay}, then silt vs clay), so those ilr1/ilr2 correlations are
-    # directly reusable. Simulated clay/sand/silt output is statistically invariant to the
-    # role order (see test-core-distributions.R's role-order invariance test).
+    # This default, (claytotal, sandtotal, silttotal), matches the SSURGO pipeline and the
+    # shipped KSSL reference correlation matrices (clay vs {sand,silt}, then sand vs silt), so
+    # those ilr1/ilr2 correlations apply directly. Without correlations, simulated
+    # clay/sand/silt is statistically invariant to the role order (test-core-montecarlo.R).
     composition_groups = list(
-      texture = list(members = c("sandtotal", "silttotal", "claytotal"), pseudo = c("ilr1", "ilr2"))
+      texture = list(members = c("claytotal", "sandtotal", "silttotal"), pseudo = c("ilr1", "ilr2"))
     ),
     max_depth = DEFAULT_MAX_DEPTH_CM,
     auto_correlation = FALSE,

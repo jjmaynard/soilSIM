@@ -1,5 +1,17 @@
 # soilSIM (development version)
 
+## BREAKING: `ilr1` and `ilr2` mean the same thing everywhere
+
+* The shipped KSSL correlation matrices applied their texture correlations to the wrong
+  coordinates: they were fitted on (sand, silt, clay), while the SSURGO pipeline simulates
+  (clay, sand, silt), and `simulate_monte_carlo()` used a third order. The matrices are now in the
+  (clay, sand, silt) coordinates: `ilr1` is the clay balance, `ilr2` is sand against silt.
+  Simulated values change.
+* `simulate_monte_carlo()`'s default `composition_groups$texture$members` is now
+  `c("claytotal", "sandtotal", "silttotal")`. If you pass your own correlation matrices with
+  `ilr1`/`ilr2` entries to it, refit them in these coordinates, or set `members` to
+  `c("sandtotal", "silttotal", "claytotal")` to keep the old ones.
+
 ## The local depth adjustment no longer moves depth means
 
 * `apply_local_gp_adjustments()`, used by `simulate_ssurgo_mapunit_draws()`, now only reorders
