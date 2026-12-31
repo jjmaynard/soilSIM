@@ -3,8 +3,9 @@
 ## The local depth adjustment no longer moves depth means
 
 * `apply_local_gp_adjustments()`, used by `simulate_ssurgo_mapunit_draws()`, now only reorders
-  draws across simulations. It no longer moves each depth's mean to the GP prediction, which did
-  not pass through the simulated means and could shift a horizon by more than 10 points. With
+  draws across simulations. It no longer moves each depth's mean to the GP prediction. The fitted
+  curve normally passes through the simulated means, so that step had no depth trend to add, yet
+  it redrew values and could shift a horizon by more than 10 points. With
   `preserve_correlations = FALSE` it changes nothing. Regional models (`"nrcs_gp"`) are unchanged.
 
 ## One constant property switched off the whole depth adjustment

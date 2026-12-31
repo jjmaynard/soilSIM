@@ -1229,7 +1229,7 @@ test_that("apply_local_gp_adjustments() keeps each depth's values: it reorders d
   set.seed(9)
   n <- 100
   depths <- c(0, 8, 20, 50, 100)
-  # jagged depth means, which a fitted depth curve does not pass through
+  # jagged depth means, the hardest shape for a fitted depth curve
   input <- do.call(rbind, lapply(seq_along(depths), function(i) {
     clay <- stats::rnorm(n, c(10, 45, 12, 40, 15)[i], 2)
     sand <- stats::rnorm(n, c(60, 20, 55, 25, 50)[i], 2)
