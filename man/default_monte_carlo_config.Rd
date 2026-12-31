@@ -29,7 +29,7 @@ taken to represent.
 \item \code{property_distributions = list()}: per-property overrides, e.g.
 \code{list(claytotal = list(family = "beta", bounds = c(0, 100)))} (\code{family}, \code{bounds},
 \code{lh_percentile}).
-\item \code{composition_groups}: \code{list(texture = list(members = c("sandtotal", "silttotal", "claytotal"), pseudo = c("ilr1", "ilr2")))}; \code{members} fixes the ILR role order.
+\item \code{composition_groups}: \code{list(texture = list(members = c("claytotal", "sandtotal", "silttotal"), pseudo = c("ilr1", "ilr2")))}; \code{members} fixes the ILR role order.
 \item \code{max_depth = 250} (cm), \code{auto_correlation = FALSE}, \code{correlation_fallback = "identity"} (or \code{"kssl_global"}), \code{parallel_threshold = 1000}.
 \item \code{vertical_correlation_method = "joint_copula"} (or \code{"gp_quantile_retrofit"}) and
 \code{vertical_correlation_gating = FALSE}: validated here but consumed by the GP

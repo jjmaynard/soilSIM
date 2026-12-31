@@ -1,5 +1,47 @@
 # soilSIM (development version)
 
+## BREAKING: `ilr1` and `ilr2` mean the same thing everywhere
+
+* The shipped KSSL correlation matrices applied their texture correlations to the wrong
+  coordinates: they were fitted on (sand, silt, clay), while the SSURGO pipeline simulates
+  (clay, sand, silt), and `simulate_monte_carlo()` used a third order. The matrices are now in the
+  (clay, sand, silt) coordinates: `ilr1` is the clay balance, `ilr2` is sand against silt.
+  Simulated values change.
+* `simulate_monte_carlo()`'s default `composition_groups$texture$members` is now
+  `c("claytotal", "sandtotal", "silttotal")`. Set `members` to
+  `c("sandtotal", "silttotal", "claytotal")` to keep the old coordinates.
+* The fusion cache version changed, so SSURGO results cached by earlier code are recomputed.
+
+## The local depth adjustment no longer moves depth means
+
+* `apply_local_gp_adjustments()`, used by `simulate_ssurgo_mapunit_draws()`, now only reorders
+  draws across simulations. It no longer moves each depth's mean to the GP prediction. The fitted
+  curve normally passes through the simulated means, so that step had no depth trend to add, yet
+  it redrew values and could shift a horizon by more than 10 points. With
+  `preserve_correlations = FALSE` it changes nothing.
+* Regional models (`"nrcs_gp"`) and direct `apply_gp_depth_trends()` calls still move depth means,
+  but return different values than before: with `preserve_correlations = TRUE` and the default
+  method, a single property now takes the same path as several, so its depth means are set to the
+  GP predictions instead of being ratio-scaled.
+
+## One constant property switched off the whole depth adjustment
+
+* A property that was the same at every depth (often `gypsum`, `sar` or `ec`), or had values at
+  fewer than three depths, discarded every local GP model for that component, so nothing was
+  adjusted. Only that property is skipped now. Many more components are adjusted, so simulated
+  values change.
+* Each depth's draws are now reordered rather than redrawn, a single fitted property keeps each
+  depth's values, and a property that is flat at the surface no longer removes the correlations
+  among the others.
+
+## Simulated texture did not sum to 100 after the depth adjustment
+
+* `apply_local_gp_adjustments()` remapped sand, silt and clay one at a time, so components with
+  three or more horizons could be several percent off 100. The three are now adjusted together,
+  and each depth keeps its own compositions. Simulated texture, and results derived from it,
+  change. Applying regional GP models (`"nrcs_gp"`) is not covered. Asking for any one fraction adjusts
+  all three.
+
 ## AWC from water-retention posteriors was 100 times too small
 
 * `remarginalize_awc(method = "direct")` divided `wr_3b` - `wr_15b` by 100, but the simulation

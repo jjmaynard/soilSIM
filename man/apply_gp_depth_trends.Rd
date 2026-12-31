@@ -12,7 +12,8 @@ apply_gp_depth_trends(
   primary_property = NULL,
   verbose = getOption("ssurgo.verbose", FALSE),
   config = NULL,
-  gp_models = NULL
+  gp_models = NULL,
+  adjust_means = TRUE
 )
 }
 \arguments{
@@ -50,6 +51,10 @@ when \code{vertical_correlation_method = "joint_copula"}, so its depth kernel ca
 property's already-fitted, already-cross-validated length-scale (see
 \code{extract_depth_length_scale()}) instead of falling back to a full-depth-range default.
 Ignored entirely under \code{"gp_quantile_retrofit"}.}
+
+\item{adjust_means}{If \code{TRUE} (default), move each depth's mean to its GP prediction. If \code{FALSE},
+draws are only reordered across simulations, so each depth keeps its values;
+\code{apply_local_gp_adjustments()} uses this.}
 }
 \value{
 \code{cokey_data} with the adjusted property columns merged back in (same rows and order);

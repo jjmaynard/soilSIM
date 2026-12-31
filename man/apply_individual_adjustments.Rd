@@ -18,7 +18,7 @@ Named list of adjusted matrices.
 }
 \description{
 Scales each property's previous depth by the clamped (\verb{[0.1, 10]}) GP ratio, with no quantile step
-and no cross-property linkage. Used when \code{preserve_correlations = FALSE} or fewer than two
-properties are present.
+and no cross-property linkage. Used when \code{preserve_correlations = FALSE}, and when there is
+nothing to reorder (one draw, or one property under \code{"gp_quantile_retrofit"}).
 }
 \keyword{internal}

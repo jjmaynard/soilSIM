@@ -1082,6 +1082,178 @@ test_that("apply_local_gp_adjustments() returns cokey_data unchanged when there 
   expect_identical(result, cokey_data)
 })
 
+test_that("apply_local_gp_adjustments() keeps texture summing to 100 while adding depth correlation", {
+  set.seed(1)
+  n <- 200
+  depths <- c(0, 15, 40, 80)
+  sim_data <- do.call(rbind, lapply(seq_along(depths), function(i) {
+    clay <- stats::rnorm(n, c(18, 20, 34, 30)[i], 3)
+    sand <- stats::rnorm(n, c(45, 43, 32, 36)[i], 4)
+    data.frame(cokey = "1", hzdept_r = depths[i], simulation_number = seq_len(n),
+               sand_total = sand, silt_total = 100 - sand - clay, clay_total = clay)
+  }))
+
+  # one draw with no silt at all, which has no logarithm
+  sim_data[1, c("sand_total", "silt_total", "clay_total")] <- c(82, 0, 18)
+
+  # both spellings of the three fraction columns that simulation data uses
+  for (names_used in list(c("sand_total", "silt_total", "clay_total"),
+                          c("sandtotal", "silttotal", "claytotal"))) {
+    input <- sim_data
+    names(input)[4:6] <- names_used
+
+    result <- apply_local_gp_adjustments(input, names_used)
+
+    expect_equal(rowSums(result[names_used]), rep(100, nrow(result)), ignore_attr = TRUE)
+    expect_named(result, names(input))
+    # each fraction keeps its own level at every depth (no mix-up between the three)
+    means <- function(d) stats::aggregate(d[names_used], list(depth = d$hzdept_r), mean)[-1]
+    expect_lt(max(abs(means(result) - means(input))), 1)
+    expect_gt(stats::cor(result[[names_used[3]]][result$hzdept_r == 0],
+                         result[[names_used[3]]][result$hzdept_r == 15]), 0.3)
+  }
+})
+
+# texture draws whose sand/clay correlation is negative at the surface and positive below, plus a
+# property that is missing at the surface
+make_texture_data <- function(n = 400, depths = c(0, 20, 50, 100)) {
+  set.seed(7)
+  do.call(rbind, lapply(seq_along(depths), function(i) {
+    clay <- stats::rnorm(n, c(18, 22, 32, 28)[i], 3)
+    sand <- stats::rnorm(n, c(45, 40, 32, 36)[i], 4) + (if (i == 1) -0.8 else 0.8) * (clay - mean(clay))
+    data.frame(cokey = "1", hzdept_r = depths[i], simulation_number = seq_len(n),
+               sand_total = sand, silt_total = 100 - sand - clay, clay_total = clay,
+               soc = if (i == 1) NA_real_ else stats::rnorm(n, 2 - i / 4, 0.2))
+  }))
+}
+texture_cols <- c("sand_total", "silt_total", "clay_total")
+
+test_that("apply_local_gp_adjustments() keeps each depth's texture spread and correlation", {
+  input <- make_texture_data()
+  result <- apply_local_gp_adjustments(input, c(texture_cols, "soc"))
+
+  expect_equal(rowSums(result[texture_cols]), rep(100, nrow(result)), ignore_attr = TRUE)
+  for (d in unique(input$hzdept_r)) {
+    before <- input[input$hzdept_r == d, texture_cols]
+    after <- result[result$hzdept_r == d, texture_cols]
+    expect_lt(max(abs(vapply(after, stats::sd, 0) / vapply(before, stats::sd, 0) - 1)), 0.15)
+    expect_lt(max(abs(stats::cor(after) - stats::cor(before))), 0.1)
+  }
+})
+
+test_that("apply_local_gp_adjustments() leaves texture alone without preserve_correlations", {
+  input <- make_texture_data()
+  result <- apply_local_gp_adjustments(input, texture_cols, preserve_correlations = FALSE)
+  expect_identical(result[texture_cols], input[texture_cols])
+})
+
+test_that("apply_local_gp_adjustments() closes texture when only two fractions are requested", {
+  input <- make_texture_data()
+  result <- apply_local_gp_adjustments(input, c("sand_total", "clay_total"))
+  expect_equal(rowSums(result[texture_cols]), rep(100, nrow(result)), ignore_attr = TRUE)
+  expect_false(isTRUE(all.equal(result$clay_total, input$clay_total)))
+})
+
+test_that("apply_local_gp_adjustments() returns its input when no texture model can be fitted", {
+  depths <- c(0, 20, 50)
+  input <- data.frame(cokey = "1", hzdept_r = rep(depths, each = 5), simulation_number = 1:5,
+                      sand_total = 0.4, silt_total = 0.4, clay_total = 0.2)
+  expect_identical(apply_local_gp_adjustments(input, texture_cols), input)
+})
+
+test_that("apply_local_gp_adjustments() tolerates a missing fraction", {
+  input <- make_texture_data()
+  input[3, "clay_total"] <- NA
+  result <- apply_local_gp_adjustments(input, texture_cols)
+  expect_equal(rowSums(result[-3, texture_cols]), rep(100, nrow(result) - 1), ignore_attr = TRUE)
+  expect_false(isTRUE(all.equal(result$clay_total[-3], input$clay_total[-3])))
+  # the row with a gap is not filled in with made-up values
+  expect_identical(result[3, texture_cols], input[3, texture_cols])
+})
+
+test_that("restore_depth_spread() keeps the adjusted ordering and the starting values", {
+  start <- cbind(c(1, 2, 3, 4), c(10, 20, 30, 40))
+  expected <- start[c(3, 1, 4, 2), ]
+  # same ordering as expected, but stretched at the ends
+  adjusted <- expected
+  adjusted[c(2, 3), ] <- adjusted[c(2, 3), ] + rbind(c(-9, -90), c(9, 90))
+  expect_equal(restore_depth_spread(adjusted, start, rep(0, 4)), expected)
+})
+
+test_that("fit_local_gp_models() skips only the property it cannot fit", {
+  d <- data.frame(hzdept_r = rep(c(0, 20, 50, 100), each = 3),
+                  db = rep(c(1.3, 1.35, 1.45, 1.5), each = 3),
+                  gypsum = 0,  # the same at every depth
+                  ec = rep(c(1, 2, NA, NA), each = 3),  # only two depths
+                  ph = rep(c(6, 6.3, 6.8, 7), each = 3))
+  expect_named(fit_local_gp_models(d, c("db", "gypsum", "ec", "ph")), c("db", "ph"))
+})
+
+# two properties that move together within every depth
+make_linked_data <- function(n = 200, depths = c(0, 20, 50, 100)) {
+  set.seed(3)
+  do.call(rbind, lapply(seq_along(depths), function(i) {
+    db <- stats::rnorm(n, c(1.3, 1.35, 1.45, 1.5)[i], 0.05)
+    data.frame(cokey = "1", hzdept_r = depths[i], simulation_number = seq_len(n), db = db,
+               ph = 6 + i / 3 + 4 * (db - mean(db)) + stats::rnorm(n, 0, 0.05),
+               rfv = if (i == 1) 0 else stats::rnorm(n, 10 + i, 1), gypsum = 0,
+               soc = if (i == 1) NA_real_ else stats::rnorm(n, 2 - i / 4, 0.2))
+  }))
+}
+
+test_that("apply_local_gp_adjustments() keeps correlations when a property is flat or missing at the surface", {
+  input <- make_linked_data()
+  expect_no_warning(result <- apply_local_gp_adjustments(input, c("db", "ph", "rfv", "gypsum", "soc")))
+  for (d in unique(input$hzdept_r)) {
+    at <- result$hzdept_r == d
+    expect_gt(stats::cor(result$db[at], result$ph[at]), 0.8)
+  }
+})
+
+test_that("apply_local_gp_adjustments() keeps each depth's values when only one property can be fitted", {
+  input <- make_linked_data()
+  result <- apply_local_gp_adjustments(input, c("ph", "gypsum"))
+  spread <- function(d) tapply(d$ph, d$hzdept_r, stats::sd)
+  expect_lt(max(abs(spread(result) / spread(input) - 1)), 0.05)
+})
+
+test_that("apply_local_gp_adjustments() does not move texture by sampling noise with few draws", {
+  input <- make_texture_data(n = 10)
+  result <- apply_local_gp_adjustments(input, texture_cols)
+  # nothing to correct, so each depth's clay values are the same set, in another order
+  sorted <- function(d) unlist(lapply(split(d$clay_total, d$hzdept_r), sort))
+  expect_equal(sorted(result), sorted(input), tolerance = 0.01)
+})
+
+test_that("apply_local_gp_adjustments() keeps each depth's values: it reorders draws, never moves them", {
+  set.seed(9)
+  n <- 100
+  depths <- c(0, 8, 20, 50, 100)
+  # jagged depth means, the hardest shape for a fitted depth curve
+  input <- do.call(rbind, lapply(seq_along(depths), function(i) {
+    clay <- stats::rnorm(n, c(10, 45, 12, 40, 15)[i], 2)
+    sand <- stats::rnorm(n, c(60, 20, 55, 25, 50)[i], 2)
+    data.frame(cokey = "1", hzdept_r = depths[i], simulation_number = seq_len(n),
+               db = stats::rnorm(n, c(1.1, 1.7, 1.2, 1.65, 1.25)[i], 0.03),
+               sand_total = sand, silt_total = 100 - sand - clay, clay_total = clay)
+  }))
+  sorted <- function(d, p) unlist(lapply(split(d[[p]], d$hzdept_r), sort))
+
+  for (method in c("joint_copula", "gp_quantile_retrofit")) {
+    result <- apply_local_gp_adjustments(
+      input, c("db", texture_cols),
+      config = list(monte_carlo = list(vertical_correlation_method = method))
+    )
+    for (p in c("db", texture_cols)) {
+      expect_equal(sorted(result, p), sorted(input, p), tolerance = 1e-8)
+    }
+    expect_false(isTRUE(all.equal(result$db, input$db)))
+  }
+
+  # with nothing to reorder, nothing changes
+  expect_identical(apply_local_gp_adjustments(input, c("db", texture_cols), preserve_correlations = FALSE), input)
+})
+
 test_that("apply_local_gp_adjustments() runs end-to-end on adequately-varied synthetic data without error", {
   sim_data <- make_sim_data(cokeys = "1", depths = c(0, 20, 50, 100), n_sims = 10)
   cokey_data <- sim_data[sim_data$cokey == "1", ]
@@ -1392,4 +1564,60 @@ test_that("process_cokeys_parallel() produces the same results as process_cokeys
   ))
   expect_length(results, 2)
   expect_true(all(vapply(results, function(r) !is.null(r) && nrow(r) > 0, logical(1))))
+})
+
+test_that("apply_local_gp_adjustments() reorders only the values that are there, around gaps", {
+  input <- make_linked_data()
+  input$clay_total <- 20 + input$db + stats::rnorm(nrow(input))
+  input$sand_total <- 50 - input$db
+  input$silt_total <- 100 - input$clay_total - input$sand_total
+  input$db[input$hzdept_r == 20][7] <- NA
+  input$clay_total[input$hzdept_r == 50][9] <- NA
+  input <- input[-which(input$hzdept_r == 100)[5], ]  # one depth has a draw fewer
+
+  result <- apply_local_gp_adjustments(input, c("db", "ph", "clay_total", "sand_total", "silt_total"))
+
+  # sort() drops NA, so equal lengths and values mean gaps were neither filled nor moved between depths
+  for (p in c("db", "ph", "clay_total", "sand_total", "silt_total")) {
+    expect_equal(lapply(split(result[[p]], result$hzdept_r), sort),
+                 lapply(split(input[[p]], input$hzdept_r), sort), tolerance = 1e-8)
+  }
+  expect_equal(which(is.na(result$db)), which(is.na(input$db)))
+})
+
+test_that("the quantile-retrofit method does not sort a property that is flat at the surface", {
+  input <- make_linked_data()
+  input$rfv <- ifelse(input$hzdept_r == 0, 0, stats::runif(nrow(input), 5, 30))
+
+  result <- apply_local_gp_adjustments(
+    input, c("db", "rfv"), config = list(monte_carlo = list(vertical_correlation_method = "gp_quantile_retrofit"))
+  )
+
+  deep <- result$hzdept_r == 50
+  expect_lt(abs(stats::cor(result$rfv[deep], result$simulation_number[deep])), 0.3)
+})
+
+test_that("the quantile-retrofit method does not push a draw with a surface gap to the top below", {
+  input <- make_linked_data()
+  gap <- which(input$hzdept_r == 0)[1:20]
+  input$db[gap] <- NA
+
+  result <- apply_local_gp_adjustments(
+    input, c("db", "ph"), config = list(monte_carlo = list(vertical_correlation_method = "gp_quantile_retrofit"))
+  )
+
+  deep <- result$hzdept_r == 50
+  pct <- rank(result$db[deep]) / sum(deep)
+  expect_lt(abs(mean(pct[result$simulation_number[deep] <= 20]) - 0.5), 0.2)
+})
+
+test_that("the quantile-retrofit method keeps the order of a property flat at a non-round surface value", {
+  input <- make_linked_data()
+  input$rfv <- ifelse(input$hzdept_r == 0, 7.3, stats::runif(nrow(input), 5, 30))
+
+  result <- apply_local_gp_adjustments(
+    input, c("db", "rfv"), config = list(monte_carlo = list(vertical_correlation_method = "gp_quantile_retrofit"))
+  )
+
+  expect_equal(result$rfv, input$rfv)
 })

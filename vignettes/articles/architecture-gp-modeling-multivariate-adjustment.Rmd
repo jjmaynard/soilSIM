@@ -9,17 +9,24 @@ This functional area lives in one file, `R/core-gp.R` (two help-topic anchors, `
 Gaussian Process (GP) models of how each soil property trends with depth, stratified by soil group
 (series, taxonomic class, particle-size class, etc., with hierarchical fallback to coarser groupings
 when a stratum is too sparse). The second half takes Monte Carlo simulation output (see the Monte
-Carlo simulation engine module), fits or looks up GP depth trends per component (cokey), and adds
-realistic vertical (depth-to-depth) correlation on top of the GP mean trend while preserving the
-*within-depth* correlation structure between properties (e.g. clay vs. bulk density vs. pH). The
-result is a GP-depth-adjusted, correlation-preserving set of property realizations per cokey, ready
-for downstream statistical summarization and validation.
+Carlo simulation engine module) and, per component (cokey), adds vertical (depth-to-depth)
+correlation while preserving the *within-depth* correlation structure between properties (e.g. clay
+vs. bulk density vs. pH).
+
+A GP depth model can supply two separate things, and the two entry paths use them differently:
+
+| From the GP | Local path (SSURGO simulation) | Regional path (user-driven) |
+|---|---|---|
+| Mean trend: the predicted value at each depth | Not applied | Depth means move to the prediction |
+| Length scale: how fast correlation fades with distance | Sets the depth correlation | Sets the depth correlation |
 
 In the SSURGO simulation pipeline the entry point is the per-cokey local GP step
 (`apply_local_gp_adjustments()`, called through `maybe_adjust_soil_data_depth_trend()` in
-`adapter-ssurgo-simulate.R`). The regional NRCS GP models (`fit_depth_gp_models()`) and the
-whole-dataset integrator (`apply_depth_gp_to_simulation()`) are user-driven and have no caller
-elsewhere in the package.
+`adapter-ssurgo-simulate.R`). It only reorders each depth's draws across simulations, so every depth
+keeps the values, mean and spread it was simulated with; what changes is which values go together in
+one simulated profile. The regional NRCS GP models (`fit_depth_gp_models()`) and the whole-dataset
+integrator (`apply_depth_gp_to_simulation()`) are user-driven and have no caller elsewhere in the
+package.
 
 Two vertical-correlation methods are available, selected via
 `config$monte_carlo$vertical_correlation_method` (read by `apply_gp_depth_trends()`; the config must
@@ -511,8 +518,8 @@ returned unchanged with a warning for fewer than two depths).
 **Algorithm**: Computes an ECDF of the primary property's surface-depth (`depths[1]`) values to fix
 per-simulation `reference_quantiles`; for each property with a matching, depth-length GP prediction
 vector, walks depths 2..n computing a safety-clamped GP ratio (`calculate_safe_gp_ratio()`, clamped
-to `[0.1, 10]`), forms `previous_adjusted_value * gp_ratio` (`apply_quantile_adjustment()`; the
-reference-quantile term added and subtracted inside cancels algebraically), then remaps the result
+to `[0.1, 10]`), forms `previous_adjusted_value * gp_ratio` (`apply_quantile_adjustment()`, `NA` where the
+reference quantile is `NA`), then remaps the result
 onto the current property's original ECDF (`correct_distribution_shape()`) to preserve its marginal
 shape. Properties lacking a usable GP prediction are passed through unchanged.
 **Known limitation** (the motivation for the `"joint_copula"` default): each realization keeps the
@@ -533,7 +540,8 @@ apply_gp_depth_trends(
   primary_property = NULL,
   verbose = getOption("ssurgo.verbose", FALSE),
   config = NULL,
-  gp_models = NULL
+  gp_models = NULL,
+  adjust_means = TRUE
 )
 ```
 
@@ -543,7 +551,7 @@ back. This is the dispatch point for which vertical-correlation method is used.
 **Parameters**: `cokey_data` - long-format rows for one cokey (`hzdept_r`, `simulation_number`,
 property columns); `gp_predictions` - named list of depth-indexed GP mean predictions per property
 (one value per sorted unique depth); `properties` - properties to adjust; `preserve_correlations` -
-dispatch to a correlation-preserving method (needs >=2 properties) vs.
+dispatch to a correlation-preserving method (needs >=2 properties, or more than one draw under `"joint_copula"`) vs.
 `apply_individual_adjustments()`; `primary_property` - reference property for the
 `"gp_quantile_retrofit"` method's quantile ordering (unused by `"joint_copula"`); `config` -
 optional nested Monte Carlo config whose `monte_carlo$vertical_correlation_method` selects
@@ -558,7 +566,7 @@ properties overlap with `gp_predictions`).
 **Algorithm**: Filters to valid depths, builds `[depth x simulation]` matrices via
 `convert_to_property_matrices()`, dispatches to `preserve_correlation_structure_joint()` (default)
 or `preserve_correlation_structure()` (any other method value) - or
-`apply_individual_adjustments()` when `preserve_correlations = FALSE`/fewer than 2 properties -
+`apply_individual_adjustments()` when `preserve_correlations = FALSE` or there is nothing to reorder -
 converts the result back to long format via `convert_to_long_format()`, and merges the adjusted
 values into `cokey_data` via `merge_adjusted_data()` (matched on `hzdept_r` + `simulation_number`).
 Under `"joint_copula"` with gating enabled, extracts a per-unique-depth `boundary_distinctness`
@@ -664,7 +672,7 @@ apply_local_gp_adjustments(
 )
 ```
 
-**Purpose**: Adjust one cokey's simulated properties toward depth trends fitted *locally* from that
+**Purpose**: Reorder one cokey's draws across depths using GP models fitted *locally* from that
 cokey's own data. This is the GP step of the SSURGO simulation pipeline (`min_depths = 2` there) and
 the local half of `"local_gp"`/`"hybrid"` integration.
 **Parameters**: `min_depths` - minimum unique depths required to attempt local GP fitting (default 3);
@@ -673,10 +681,15 @@ the local half of `"local_gp"`/`"hybrid"` integration.
 `apply_gp_depth_trends()`; `gp_control` - as for `fit_individual_gp_model()`.
 **Returns**: Adjusted `cokey_data` (unchanged if too few unique depths, no local models fit, or no
 valid predictions generated).
+**Texture**: when the data hold sand, silt and clay in percent (`sand_total`/`silt_total`/`clay_total`
+or `sandtotal`/`silttotal`/`claytotal`) and any of them is requested, all three are adjusted together
+as ILR coordinates. Each depth keeps its own compositions, reordered across simulations, so adjusted
+rows sum to 100. With `preserve_correlations = FALSE` texture is left unchanged.
 **Algorithm**: Fits per-property local GP models via `fit_local_gp_models()`, generates predictions
 at the cokey's unique depths via `generate_local_predictions()`, and applies them via
-`apply_local_depth_trends()` (which calls `apply_gp_depth_trends()` with the config and the fitted
-local models).
+`apply_local_depth_trends()` (which calls `apply_gp_depth_trends()` with the config, the fitted
+local models and `adjust_means = FALSE`). Draws are only reordered across simulations, so each depth
+keeps its values; the predicted means are not applied.
 
 #### `fit_local_gp_models()` (internal)
 
@@ -737,9 +750,9 @@ rather than the fallback. `unique_depths` is unused.
   step, both given `config`); `combine_and_validate_results()` / `create_integration_results()` -
   result assembly and metadata.
 - `apply_individual_adjustments()` - the non-correlation-preserving path used by
-  `apply_gp_depth_trends()` when `preserve_correlations = FALSE` or fewer than 2 properties are
-  present: each property is scaled independently by the `[0.1, 10]`-clamped GP ratio with no
-  cross-property linkage.
+  `apply_gp_depth_trends()` when `preserve_correlations = FALSE`, or when there is nothing to
+  reorder (one draw, or one property under `"gp_quantile_retrofit"`): each property is scaled
+  independently by the `[0.1, 10]`-clamped GP ratio with no cross-property linkage.
 - `calculate_safe_gp_ratio()` (clamped consecutive-depth ratio), `apply_quantile_adjustment()` and
   `correct_distribution_shape()` (the per-depth steps inside `preserve_correlation_structure()`).
 
@@ -988,7 +1001,7 @@ apply_gp_depth_trends() [dispatch point]
 │   ├── calculate_safe_gp_ratio()
 │   ├── apply_quantile_adjustment()
 │   └── correct_distribution_shape()
-├── (no correlation preservation / < 2 properties) -> apply_individual_adjustments()
+├── (no correlation preservation / nothing to reorder) -> apply_individual_adjustments()
 ├── convert_to_long_format()
 └── merge_adjusted_data()
 ```

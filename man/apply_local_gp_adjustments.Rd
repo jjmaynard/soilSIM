@@ -40,8 +40,17 @@ than \code{GPfit::GP_fit()}'s own default.}
 Adjusted simulation data
 }
 \description{
-Fits per-component Gaussian-process depth models for the requested properties and
-applies their predicted trends to the component's simulation data.
+Fits per-component Gaussian-process depth models for the requested properties and uses them to
+link the component's draws across depths. Draws are reordered across simulations, so each depth
+keeps its values: the models' predicted means are not applied. Under
+\code{"gp_quantile_retrofit"}, a single fitted property is left in its order.
+}
+\details{
+When the data hold all three texture fractions in percent (\code{sand_total}/\code{silt_total}/\code{clay_total}
+or \code{sandtotal}/\code{silttotal}/\code{claytotal}) and any of them is requested, all three are adjusted
+together as isometric log-ratio coordinates: each depth keeps its own compositions, reordered
+across simulations, so adjusted rows sum to 100. With \code{preserve_correlations = FALSE} texture is
+left as it came in.
 }
 \seealso{
 Other gp-modeling: 

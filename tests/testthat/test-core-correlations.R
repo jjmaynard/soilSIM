@@ -80,3 +80,13 @@ test_that("build_kssl_fallback_matrix() stays positive-definite for every genhz 
     expect_true(all(eigen(result, only.values = TRUE, symmetric = TRUE)$values > -1e-10), info = g)
   }
 })
+
+test_that("the KSSL matrices' ilr1/ilr2 are ilr_forward(clay, sand, silt)'s coordinates", {
+  # soil physics, not code: water held at 15 bar rises with clay (ilr1, clay against the rest)
+  # and falls with sand against silt (ilr2)
+  for (genhz in c("A", "E", "B", "C", "Cr")) {
+    r <- build_kssl_fallback_matrix(c("wfifteenbar", "ilr1", "ilr2"), genhz = genhz)
+    expect_gt(r["wfifteenbar", "ilr1"], 0)
+    expect_lt(r["wfifteenbar", "ilr2"], 0)
+  }
+})

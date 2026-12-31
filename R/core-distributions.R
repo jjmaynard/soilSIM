@@ -22,8 +22,8 @@
 #'   when the number of interior percentiles equals the number of terms (agrees with
 #'   `rmetalog::metalog()` to ~1e-12), so the `rmetalog` package is not required.
 #'
-#'   The ILR transform equals `compositions::ilr()`, so the `compositions` package is not
-#'   required either.
+#'   `ilr_forward(clay, sand, silt)` equals `compositions::ilr()` of (silt, sand, clay) with the
+#'   two columns swapped, so the `compositions` package is not required either.
 #' @name distributions
 NULL
 
@@ -600,18 +600,17 @@ validate_fit_parameters <- function(family, fit) {
 # 2. ILR (ISOMETRIC LOG-RATIO) TRANSFORM + MONTE CARLO MOMENTS
 # ==============================================================================
 #
-# Matches compositions::ilr() exactly and round-trips to ~1e-14.
+# Equals compositions::ilr() of (silt, sand, clay) with its two columns swapped, and
+# round-trips to ~1e-14.
 # NOTE: the balance hierarchy (position 1 vs {2,3}, then 2 vs 3) is
 # FIXED by these formulas. The `clay`/`sand`/`silt` parameter and output
 # names below are POSITIONAL-ROLE placeholders (position 1/2/3 in the
 # sequential binary partition), not an identity requirement - callers
 # determine which real property occupies which position, not this file.
-# `core-montecarlo.R`'s `composition_groups$texture$members` is the single
-# source of truth for that mapping (default: sandtotal, silttotal,
-# claytotal - chosen to match the sequential binary partition
-# `compositions::ilr()` used for the optional KSSL reference correlation
-# matrices in `core-correlations.R`: sand vs {silt,clay}, then
-# silt vs clay).
+# `core-montecarlo.R`'s `composition_groups$texture$members` sets that mapping
+# (default: claytotal, sandtotal, silttotal, matching the SSURGO pipeline and
+# the shipped KSSL reference correlation matrices in `core-correlations.R`:
+# clay vs {sand,silt}, then sand vs silt).
 
 #' Forward ILR transform: 2 unconstrained coordinates from a 3-part composition
 #'

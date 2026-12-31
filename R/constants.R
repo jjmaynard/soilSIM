@@ -82,3 +82,7 @@ ORGANIC_WTHIRDBAR_CEILING <- 90
 ORGANIC_WFIFTEENBAR_CEILING <- 70
 ORGANIC_AWC_CEILING <- 0.7
 ORGANIC_CEC_CEILING <- 400
+
+# sand, silt and clay column names, in each spelling simulation data uses (clay, sand, silt order)
+TEXTURE_FRACTION_COLUMNS <- list(c("clay_total", "sand_total", "silt_total"),
+                                 c("claytotal", "sandtotal", "silttotal"))

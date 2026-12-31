@@ -26,6 +26,6 @@ arithmetic. The Beta fit is a vectorized Newton-Raphson MLE (agrees with
 when the number of interior percentiles equals the number of terms (agrees with
 \code{rmetalog::metalog()} to ~1e-12), so the \code{rmetalog} package is not required.
 
-The ILR transform equals \code{compositions::ilr()}, so the \code{compositions} package is not
-required either.
+\code{ilr_forward(clay, sand, silt)} equals \code{compositions::ilr()} of (silt, sand, clay) with the
+two columns swapped, so the \code{compositions} package is not required either.
 }
